@@ -1,4 +1,4 @@
-import { farmLabel, farmerKey, farmerReference } from '../data/officeRegistry';
+import { farmLabel, isRsbsaReference, rsbsaReference } from '../data/officeRegistry';
 import { loadDistribution } from '../utils/officeDistribution';
 import type { DistributionEntry } from '../utils/officeDistribution';
 import { formatRegistryDate, formatRegistryName } from '../data/registryPreferences';
@@ -19,6 +19,7 @@ import { getLandPhoto, getFarmerPhoto } from '../data/photos';
 import { calculateCropGrowthStage } from '../data/riceVarieties';
 import { SeasonalProductionModal } from '../components/SeasonalProductionModal';
 import { PhotoPreviewModal } from '../components/PhotoPreviewModal';
+import { OfficeRegistryVerification } from '../components/OfficeRegistryVerification';
 import { SafeImage } from '../components/SafeImage';
 import { uploadFarmPhoto, sortParcelsAlphabetically, parseFarmerName } from '../utils/supabaseClient';
 import { DaLogo, SilagoSeal, BagOngSilagoLogo } from '../components/Seals';
@@ -64,6 +65,24 @@ import {
   Eye,
   Pencil
 } from 'lucide-react';
+
+function getParcelReference(parcel: FarmParcel) {
+  return [parcel.rsbsa_no, parcel.swineNameOrId]
+    .map(value => rsbsaReference(value?.split('·')[0]))
+    .find(isRsbsaReference) ?? '';
+}
+
+function normalizeFarmerName(parcel: FarmParcel) {
+  const name = parcel.farmerFamilyName?.trim() && parcel.farmerGivenName?.trim()
+    ? `${parcel.farmerFamilyName}, ${[parcel.farmerGivenName, parcel.farmerMiddleName, parcel.farmerSuffix].filter(Boolean).join(' ')}`
+    : parcel.raiserName || '';
+  const normalized = name.trim().toUpperCase().replace(/\s*,\s*/g, ', ').replace(/\s+/g, ' ');
+  return ['UNKNOWN FARMER', 'UNNAMED FARMER'].includes(normalized) ? '' : normalized;
+}
+
+function getFarmArea(farms: FarmParcel[]) {
+  return farms.reduce((total, farm) => total + Number(farm.areaHa ?? farm.weightKg ?? 0), 0);
+}
 
 interface DatabaseViewProps {
   onSelectParcel: (parcel: FarmParcel) => void;
@@ -467,29 +486,72 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
   }, [activeAdvancedFilterCount, searchQuery, searchScope, selectedBarangay, statusFilter, showArchived]);
 
   const [expandedFarmers, setExpandedFarmers] = useState<Set<string>>(new Set());
+  const [verificationParcel, setVerificationParcel] = useState<FarmParcel | null>(null);
+  const verificationDialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    if (verificationParcel) verificationDialog.current?.showModal();
+  }, [verificationParcel]);
+
   const farmerGroups = useMemo(() => {
-    const groups = new Map<string, { key: string; farms: FarmParcel[]; matching: FarmParcel[] }>();
-    for (const parcel of filteredParcels) {
-      const key = farmerKey(parcel);
-      const existing = groups.get(key);
-      if (existing) existing.matching.push(parcel);
-      else groups.set(key, { key, farms: [], matching: [parcel] });
+    const registryParcels = parcels.filter(parcel => Boolean(parcel.isArchived || parcel.is_archived) === showArchived);
+    const identities = new Map(registryParcels.map(parcel => [parcel.tagNumber, {
+      rsbsa: getParcelReference(parcel),
+      name: normalizeFarmerName(parcel),
+      groupId: parcel.farmerGroupId?.trim(),
+    }]));
+    const groupSizes = new Map<string, number>();
+    const keysByName = new Map<string, Set<string>>();
+    const referencesByGroup = new Map<string, Set<string>>();
+    function addKey(index: Map<string, Set<string>>, value: string, key: string) {
+      const keys = index.get(value) ?? new Set<string>();
+      keys.add(key);
+      index.set(value, keys);
     }
-    for (const parcel of parcels) {
-      if (Boolean(parcel.isArchived || parcel.is_archived) === showArchived) {
-        groups.get(farmerKey(parcel))?.farms.push(parcel);
+    const uniqueKey = (keys?: Set<string>) => keys?.size === 1 ? [...keys][0] : undefined;
+
+    for (const { rsbsa, groupId } of identities.values()) {
+      if (!groupId) continue;
+      groupSizes.set(groupId, (groupSizes.get(groupId) ?? 0) + 1);
+      if (rsbsa) addKey(referencesByGroup, groupId, `rsbsa:${rsbsa}`);
+    }
+    function registeredKey({ rsbsa, groupId }: { rsbsa: string; groupId?: string }) {
+      if (rsbsa) return `rsbsa:${rsbsa}`;
+      // Legacy unregistered parcels can carry their own parcel ID as their group ID.
+      if (groupId && (groupSizes.get(groupId) ?? 0) > 1) {
+        return uniqueKey(referencesByGroup.get(groupId)) ?? `group:${groupId}`;
       }
     }
-    for (const group of groups.values()) {
+
+    for (const identity of identities.values()) {
+      const key = registeredKey(identity);
+      if (key && identity.name) addKey(keysByName, identity.name, key);
+    }
+
+    const groups = new Map<string, { key: string; farms: FarmParcel[]; matching: FarmParcel[] }>();
+    const matchingTags = new Set(filteredParcels.map(parcel => parcel.tagNumber));
+    for (const parcel of registryParcels) {
+      const identity = identities.get(parcel.tagNumber)!;
+      const key = registeredKey(identity) ?? (identity.name
+        ? uniqueKey(keysByName.get(identity.name)) ?? `name:${identity.name}`
+        : `parcel:${parcel.tagNumber}`);
+      const group = groups.get(key) ?? { key, farms: [], matching: [] };
+      group.farms.push(parcel);
+      if (matchingTags.has(parcel.tagNumber)) group.matching.push(parcel);
+      groups.set(key, group);
+    }
+
+    const result = [...groups.values()].filter(group => group.matching.length);
+    const sortedPositions = new Map(filteredParcels.map((parcel, index) => [parcel.tagNumber, index]));
+    for (const group of result) {
       group.farms.sort((a, b) => farmLabel(a).localeCompare(farmLabel(b), undefined, { numeric: true }));
+      group.matching.sort((a, b) => sortedPositions.get(a.tagNumber)! - sortedPositions.get(b.tagNumber)!);
     }
-    const result = [...groups.values()];
-    if (sortBy === 'area') {
-      const area = (farms: FarmParcel[]) => farms.reduce((total, farm) => total + Number(farm.areaHa ?? farm.weightKg ?? 0), 0);
-      result.sort((a, b) => (area(a.farms) - area(b.farms)) * (sortOrder === 'asc' ? 1 : -1));
-    }
+    result.sort((a, b) => sortBy === 'area'
+      ? (getFarmArea(a.farms) - getFarmArea(b.farms)) * (sortOrder === 'asc' ? 1 : -1)
+      : sortedPositions.get(a.matching[0].tagNumber)! - sortedPositions.get(b.matching[0].tagNumber)!);
     return result;
   }, [filteredParcels, parcels, showArchived, sortBy, sortOrder]);
+  const totalParcels = farmerGroups.reduce((total, group) => total + group.farms.length, 0);
   const totalPages = Math.ceil(farmerGroups.length / itemsPerPage) || 1;
   const page = Math.min(currentPage, totalPages);
   const paginatedFarmers = farmerGroups.slice((page - 1) * itemsPerPage, page * itemsPerPage);
@@ -950,7 +1012,7 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
           <div className="flex items-center gap-2 flex-wrap">
             <h2 className="gov-heading text-xl">{t('database.title', 'Rice Records Registry')}</h2>
             <span className="gov-badge gov-badge-green">
-              {filteredParcels.length} Parcels
+              {farmerGroups.length} {farmerGroups.length === 1 ? 'Farmer' : 'Farmers'} · {totalParcels} {totalParcels === 1 ? 'Parcel' : 'Parcels'}
             </span>
             {currentUser?.barangay && currentUser?.role !== 'Central Admin' && (
               <span className="gov-badge gov-badge-neutral">
@@ -1381,7 +1443,7 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
       <div className="overflow-x-auto rounded border border-gov-line bg-white">
         {/* Scrollable Container with Sticky Header, Sticky Left Columns, and Visible Scrollbar */}
         <div className="custom-table-scrollbar w-full overflow-x-auto overflow-y-auto max-h-[calc(100vh-240px)] min-h-[400px] divide-y divide-gov-line/60 relative">
-          <table className="w-full min-w-[950px] table-fixed text-left text-xs">
+          <table className="w-full min-w-[1300px] table-fixed text-left text-xs">
             <thead className="sticky top-0 z-20 bg-gov-canvas text-gov-muted shadow-sm">
               <tr>
                 <th className="w-10 p-3 text-center">
@@ -1394,18 +1456,21 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
                     title={isAllSelected ? "Deselect All" : "Select All Visible Records"}
                   />
                 </th>
-                <th className="w-36 p-3">RSBSA Number</th>
+                <th className="w-44 p-3">Parcel ID Tag</th>
                 <th className="p-3">Farmer Name</th>
-                <th className="w-40 p-3">Farm Locations</th>
-                <th className="w-24 p-3">Farm Count</th>
-                <th className="w-28 p-3">Total Area (ha)</th>
-                <th className="w-56 p-3">Actions</th>
+                <th className="w-44 p-3">Barangay</th>
+                <th className="w-28 p-3">Variety</th>
+                <th className="w-24 p-3">Tenure</th>
+                <th className="w-24 p-3">Area (ha)</th>
+                <th className="w-24 p-3">Production</th>
+                <th className="w-28 p-3">Ecosystem</th>
+                <th className="w-40 p-3">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-stone-200/80 text-stone-700 bg-white">
               {filteredParcels.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="py-14 text-center text-stone-400 font-medium">
+                  <td colSpan={10} className="py-14 text-center text-stone-400 font-medium">
                     <div className="flex flex-col items-center justify-center gap-2">
                       <Search className="w-8 h-8 text-stone-300 stroke-1" />
                       <p className="text-sm font-semibold text-stone-700">
@@ -1429,15 +1494,25 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
                 </tr>
               ) : (
                 paginatedFarmers.map(({ key, farms, matching }) => {
-                  const farmer = farms[0];
+                  const farmer = matching[0];
+                  const reference = farms.map(getParcelReference).find(Boolean);
+                  const multipleFarms = farms.length > 1;
+                  const farmCount = `${farms.length} ${multipleFarms ? 'Farms' : 'Farm'}`;
                   const farmerPhoto = getFarmerPhoto(farmer);
                   const locations = [...new Set(farms.filter(parcel => parcel.barangay?.trim()).map(parcel =>
                     getBarangayLabel(getDisplayBarangay(parcel.barangay), barangayProfiles)))].sort((a, b) => a.localeCompare(b));
                   const authorizedFarm = farms.find(parcel => isUserAuthorizedForBarangay(currentUser, parcel.barangay));
                   const expanded = expandedFarmers.has(key);
-                  const area = farms.reduce((sum, parcel) => sum + Number(parcel.areaHa ?? parcel.weightKg ?? 0), 0);
+                  const area = getFarmArea(farms);
+                  const crops = farms.map(parcel => cropByParcel.get(parcel.tagNumber));
+                  const summarize = (values: (string | undefined)[]) => {
+                    const recorded = [...new Set(values.filter(Boolean))];
+                    return recorded.length > 1 ? 'Mixed' : recorded[0] || 'N/A';
+                  };
+                  const production = farms.map(getSelectedProduction).filter(value => value !== undefined);
+                  const totalProduction = production.reduce((sum, value) => sum + value, 0);
                   return <React.Fragment key={key}>
-                    <tr className="cursor-pointer hover:bg-gov-canvas" onClick={() => toggleFarmer(key)}>
+                    <tr className="cursor-pointer hover:bg-gov-canvas" onClick={() => multipleFarms ? toggleFarmer(key) : onSelectParcel(farmer)}>
                       <td className="p-3 text-center" onClick={event => event.stopPropagation()}>
                         <input type="checkbox" className="accent-gov-green" aria-label={`Select matching parcels for ${farmer.raiserName}`}
                           checked={matching.every(parcel => selectedTags.includes(parcel.tagNumber))}
@@ -1449,7 +1524,15 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
                               : previous.filter(tag => !tags.includes(tag)));
                           }} />
                       </td>
-                      <td className="p-3 font-mono">{farmerReference(farmer) || 'NO RSBSA'}</td>
+                      <td className="p-3">
+                        <button type="button" className="whitespace-nowrap rounded border border-gov-line bg-gov-canvas px-2 py-1 font-mono font-semibold"
+                          onClick={event => {
+                            event.stopPropagation();
+                            onSelectParcel(farmer);
+                          }}>
+                          {reference || 'NO RSBSA'}
+                        </button>
+                      </td>
                       <th scope="row" className="p-3">
                         <div className="flex items-center gap-2">
                           <button type="button" aria-label="View farmer photo"
@@ -1461,24 +1544,30 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
                             <SafeImage src={farmerPhoto} alt="" fallbackType="farmer" className="h-6 w-6 rounded-sm object-cover" />
                           </button>
                           <span>{getFarmerDisplayName(farmer)}</span>
+                          <button type="button" aria-expanded={expanded}
+                            className="inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-100 px-2 py-1 font-semibold text-emerald-900 hover:bg-emerald-200"
+                            onClick={event => {
+                              event.stopPropagation();
+                              toggleFarmer(key);
+                            }}>
+                            {multipleFarms && <ChevronDown aria-hidden="true" className={`h-3 w-3 ${expanded ? 'rotate-180' : ''}`} />}
+                            {farmCount}
+                          </button>
                         </div>
                       </th>
                       <td className="p-3">
-                        {locations.length ? (
-                          <ul className="space-y-1">
-                            {locations.map(location => <li key={location}>{location}</li>)}
-                          </ul>
-                        ) : <span className="text-gov-muted">Unrecorded</span>}
+                        {locations.length > 1
+                          ? `${locations.length} Barangays (${locations.join(', ')})`
+                          : locations[0] || 'Unrecorded'}
+                        {!multipleFarms && farmer.purok?.trim() && <span className="block text-gov-muted">{farmer.purok}</span>}
                       </td>
-                      <td className="p-3"><span className="rounded-full bg-emerald-100 px-2 py-1 font-semibold text-emerald-900">
-                        {farms.length} {farms.length === 1 ? 'Farm' : 'Farms'}
-                      </span></td>
+                      <td className="p-3">{summarize(crops.map(crop => crop?.variety || crop?.releasedVarieties.join(', ')))}</td>
+                      <td className="p-3">{summarize(crops.map(crop => crop?.tenure))}</td>
                       <td className="p-3 font-mono font-semibold">{area.toFixed(registryPreferences.areaPrecision)} ha</td>
+                      <td className="p-3 font-mono">{production.length ? `${totalProduction.toFixed(2)} MT` : 'N/A'}</td>
+                      <td className="p-3">{summarize(crops.map(crop => crop?.ecosystem && getEcosystemBadge(crop.ecosystem).label))}</td>
                       <td className="p-3 whitespace-nowrap" onClick={event => event.stopPropagation()}>
                         <div className="flex flex-wrap gap-2">
-                          <button type="button" aria-expanded={expanded} className="rounded border px-2 py-1" onClick={() => toggleFarmer(key)}>
-                            {expanded ? 'Hide Farms' : 'View Farms'}
-                          </button>
                           {!showArchived && authorizedFarm && permissions.canAddParcels && <button type="button"
                             className="rounded bg-emerald-800 px-2 py-1 text-white" onClick={() => onOpenAddParcel(authorizedFarm)}>+ Add Farm</button>}
                           {!showArchived && authorizedFarm && currentUser && onOpenCropPlanting && <button type="button"
@@ -1486,7 +1575,7 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
                         </div>
                       </td>
                     </tr>
-                    {expanded && <tr><td colSpan={7} className="bg-slate-50 p-3">
+                    {expanded && <tr><td colSpan={10} className="bg-slate-50 p-3">
                       <div className="overflow-x-auto">
                         <table aria-label={`${farmer.raiserName} farm parcels`} className="w-full min-w-[1200px] border-collapse text-left">
                           <thead className="bg-gov-canvas text-gov-muted">
@@ -1732,9 +1821,7 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
                             className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded bg-gov-canvas hover:bg-gov-canvas/80 border border-gov-line text-gov-ink font-mono text-[11px] font-bold tracking-tight cursor-pointer transition"
                             title="Click to open Farmer Profile Dossier"
                           >
-                            <span className="text-gov-muted text-[10px]">#</span>
-                            <span>{farmLabel(parcel)}</span>
-                            <span className="text-gov-muted">{parcel.tagNumber}</span>
+                            {farmLabel(parcel)}
                           </button>
                           {(parcel.is_pending_sync || parcel.isPendingSync) && (
                             <span
@@ -1773,7 +1860,7 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
 
                       {/* 7. FARM AREA (HA) */}
                       <td className="w-24 min-w-[90px] py-2 px-2.5 text-right whitespace-nowrap font-mono font-bold text-gov-ink text-xs tabular-nums border-r border-stone-200">
-                        {(parcel.weightKg || parcel.areaHa || 0).toFixed(registryPreferences.areaPrecision)} ha
+                        {Number(parcel.areaHa ?? parcel.weightKg ?? 0).toFixed(registryPreferences.areaPrecision)} ha
                       </td>
 
                       {/* 8. EST. YIELD (MT) */}
@@ -1809,9 +1896,21 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
                             View
                           </button>
 
+                          {!showArchived && isAuthorized && permissions.canAddParcels && (
+                            <button type="button" className="rounded border px-2 py-1" onClick={() => onOpenAddParcel(parcel)}>
+                              + Add Farm
+                            </button>
+                          )}
                           {!showArchived && currentUser && isAuthorized && onOpenCropPlanting && (
                             <button type="button" className="rounded border px-2 py-1" onClick={() => onOpenCropPlanting(parcel)}>
                               Record Crop / Seed
+                            </button>
+                          )}
+                          {!showArchived && currentUser?.role === 'Central Admin' && isAuthorized && (
+                            <button type="button" className="rounded border px-2 py-1"
+                              disabled={parcel.isPendingSync || parcel.is_pending_sync}
+                              onClick={() => setVerificationParcel(parcel)}>
+                              Verify
                             </button>
                           )}
                           {/* 2. Certificate */}
@@ -2308,6 +2407,18 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
       )}
 
       {/* Photo Preview Lightbox Modal */}
+      <dialog ref={verificationDialog} onClose={() => setVerificationParcel(null)}
+        aria-label="MAO verification" className="m-auto w-[min(94vw,40rem)] rounded-lg bg-white p-4 shadow-xl backdrop:bg-black/50">
+        {verificationParcel && (
+          <>
+            <form method="dialog" className="mb-2 flex justify-end">
+              <button type="submit" className="rounded border border-gov-line px-2 py-1 text-xs">Close</button>
+            </form>
+            <OfficeRegistryVerification key={verificationParcel.tagNumber} parcel={verificationParcel} />
+          </>
+        )}
+      </dialog>
+
       <PhotoPreviewModal
         isOpen={photoPreview.isOpen}
         onClose={() => setPhotoPreview((prev) => ({ ...prev, isOpen: false }))}
