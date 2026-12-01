@@ -30,7 +30,8 @@ git push -u origin main
    - **Install Command:** `npm install`
 4. Add the following **Environment Variables** in the Vercel project settings:
    - `VITE_SUPABASE_URL` = Your Supabase Project URL (e.g. `https://wqfledwavyqtlgnpgvoi.supabase.co` or from your project)
-   - `VITE_SUPABASE_ANON_KEY` = Your Supabase Anon / Public API Key
+   - `VITE_SUPABASE_PUBLISHABLE_KEY` or `VITE_SUPABASE_ANON_KEY` = The project's public key
+   - `SUPABASE_SECRET_KEY` or `SUPABASE_SERVICE_ROLE_KEY` = The same project's server-only key for staff account creation and username sign-in
    - `GEMINI_API_KEY` = Your Google Gemini API Key (optional, for RiceSsistant AI Chatbot)
 5. Click **Deploy**.
 
@@ -49,9 +50,11 @@ git push -u origin main
 4. Apply the [LFT account scope migration](supabase/migrations/20261128052143_lft_account_scope.sql).
    It keeps existing officer records and restricts signed-in LFT parcel access
    to each officer’s assigned barangays.
-5. Set `SUPABASE_SECRET_KEY` (or `SUPABASE_SERVICE_ROLE_KEY`) as a **server-only**
-   environment variable for the deployment. Use the same project for the server
-   and client Supabase URL and publishable key.
+5. Set the server-only key in each environment that serves `/api/staff-accounts`
+   and redeploy. The API can use `SUPABASE_URL` and
+   `SUPABASE_PUBLISHABLE_KEY` (or `SUPABASE_ANON_KEY`) as server overrides.
+   Keep the server URL and all keys on the same project as the browser configuration.
+   Keep privileged keys out of `VITE_*` variables.
 6. In **User Accounts**, enter the officer’s username, email, initial password,
    and barangays. The app creates the Auth user and roster link together. The
    officer can then sign in with the username or email.
@@ -74,6 +77,10 @@ npm run dev
 # 3. Open browser at http://localhost:3000
 ```
 
+To test account creation locally, copy `.env.example` to `.env.local` and fill in
+the Supabase values for a test project, including the server-only key.
+Use `npm run dev` to serve the UI and the API together.
+
 For local interface testing, use the development-only account:
 
 - Username: `silago.test`
@@ -86,7 +93,7 @@ This account is available only with the Vite development server and is excluded 
 ## 🛠️ Project Structure & Configuration
 
 - `vercel.json` – Configured for single-page application (SPA) client-side routing rewrites and serverless API endpoints.
-- `/api` – Serverless functions for `/api/health` and `/api/gemini/chat` on Vercel.
+- `/api` – Serverless functions for `/api/health`, `/api/gemini/chat`, and `/api/staff-accounts` on Vercel.
 - `server.ts` – Full-stack Node/Express server for self-hosted or containerized environments.
 - `src/` – Complete React 19 + TypeScript + Tailwind CSS application with Leaflet GIS mapping and Supabase real-time integration.
 

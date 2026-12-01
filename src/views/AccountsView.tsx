@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { useApp } from '../context/AppContext';
 import {
   BARANGAYS,
@@ -103,6 +103,10 @@ export const AccountsView: React.FC = () => {
   const [initialPassword, setInitialPassword] = useState('');
   const [showInitialPassword, setShowInitialPassword] = useState(false);
   const [saveError, setSaveError] = useState('');
+  const saveErrorRef = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (saveError) saveErrorRef.current?.scrollIntoView({ block: 'nearest' });
+  }, [saveError]);
   const [isSaving, setIsSaving] = useState(false);
 
   const [isUploadingPhoto, setIsUploadingPhoto] = useState(false);
@@ -360,7 +364,7 @@ export const AccountsView: React.FC = () => {
       if (!editingAccount) void syncWithSupabase();
       setInitialPassword('');
       setShowInitialPassword(false);
-      showToast(editingAccount ? 'LFT account updated.' : 'LFT account created and ready to sign in.');
+      showToast(editingAccount ? 'LFT account updated.' : 'LFT account created.');
       setIsModalOpen(false);
       setEditingAccount(null);
     } catch (error) {
@@ -828,8 +832,6 @@ export const AccountsView: React.FC = () => {
                 </div>
               </fieldset>
 
-              {saveError && <p role="alert" className="text-xs text-red-700">{saveError}</p>}
-
               {/* Profile Picture URL Field */}
               <div className="space-y-1">
                 <div className="flex items-center justify-between">
@@ -920,6 +922,12 @@ export const AccountsView: React.FC = () => {
                   ))}
                 </div>
               </div>
+
+              {saveError && (
+                <p ref={saveErrorRef} role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">
+                  {saveError}
+                </p>
+              )}
 
               <div className="flex items-center justify-end gap-3 pt-4 border-t border-slate-100 shrink-0">
                 <button
