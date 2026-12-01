@@ -1,4 +1,4 @@
-import { farmLabel, isRsbsaReference, rsbsaReference } from '../data/officeRegistry';
+import { farmLabel, farmerReference, formatParcelArea, getParcelArea, getSurveyCoordinates, VERIFICATION_STATUSES } from '../data/officeRegistry';
 import { loadDistribution } from '../utils/officeDistribution';
 import type { DistributionEntry } from '../utils/officeDistribution';
 import { formatRegistryDate, formatRegistryName } from '../data/registryPreferences';
@@ -66,12 +66,6 @@ import {
   Pencil
 } from 'lucide-react';
 
-function getParcelReference(parcel: FarmParcel) {
-  return [parcel.rsbsa_no, parcel.swineNameOrId]
-    .map(value => rsbsaReference(value?.split('·')[0]))
-    .find(isRsbsaReference) ?? '';
-}
-
 function normalizeFarmerName(parcel: FarmParcel) {
   const name = parcel.farmerFamilyName?.trim() && parcel.farmerGivenName?.trim()
     ? `${parcel.farmerFamilyName}, ${[parcel.farmerGivenName, parcel.farmerMiddleName, parcel.farmerSuffix].filter(Boolean).join(' ')}`
@@ -81,7 +75,12 @@ function normalizeFarmerName(parcel: FarmParcel) {
 }
 
 function getFarmArea(farms: FarmParcel[]) {
-  return farms.reduce((total, farm) => total + Number(farm.areaHa ?? farm.weightKg ?? 0), 0);
+  let total: number | undefined;
+  for (const farm of farms) {
+    const area = getParcelArea(farm);
+    if (area !== undefined) total = (total ?? 0) + area;
+  }
+  return total;
 }
 
 interface DatabaseViewProps {
@@ -442,8 +441,8 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
         const dateB = new Date(b.registrationDate || 0).getTime();
         cmp = dateA - dateB;
       } else if (sortBy === 'area') {
-        const areaA = Number(a.weightKg || a.areaHa || 0);
-        const areaB = Number(b.weightKg || b.areaHa || 0);
+        const areaA = getParcelArea(a) ?? 0;
+        const areaB = getParcelArea(b) ?? 0;
         cmp = areaA - areaB;
       } else if (sortBy === 'tag') {
         const tagA = (a.swineNameOrId || a.tagNumber || '').toLowerCase();
@@ -495,44 +494,32 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
   const farmerGroups = useMemo(() => {
     const registryParcels = parcels.filter(parcel => Boolean(parcel.isArchived || parcel.is_archived) === showArchived);
     const identities = new Map(registryParcels.map(parcel => [parcel.tagNumber, {
-      rsbsa: getParcelReference(parcel),
+      rsbsa: farmerReference(parcel),
       name: normalizeFarmerName(parcel),
       groupId: parcel.farmerGroupId?.trim(),
     }]));
-    const groupSizes = new Map<string, number>();
     const keysByName = new Map<string, Set<string>>();
-    const referencesByGroup = new Map<string, Set<string>>();
-    function addKey(index: Map<string, Set<string>>, value: string, key: string) {
-      const keys = index.get(value) ?? new Set<string>();
-      keys.add(key);
-      index.set(value, keys);
-    }
-    const uniqueKey = (keys?: Set<string>) => keys?.size === 1 ? [...keys][0] : undefined;
-
-    for (const { rsbsa, groupId } of identities.values()) {
-      if (!groupId) continue;
-      groupSizes.set(groupId, (groupSizes.get(groupId) ?? 0) + 1);
-      if (rsbsa) addKey(referencesByGroup, groupId, `rsbsa:${rsbsa}`);
-    }
     function registeredKey({ rsbsa, groupId }: { rsbsa: string; groupId?: string }) {
+      if (groupId) return `group:${groupId}`;
       if (rsbsa) return `rsbsa:${rsbsa}`;
-      // Legacy unregistered parcels can carry their own parcel ID as their group ID.
-      if (groupId && (groupSizes.get(groupId) ?? 0) > 1) {
-        return uniqueKey(referencesByGroup.get(groupId)) ?? `group:${groupId}`;
-      }
     }
 
     for (const identity of identities.values()) {
       const key = registeredKey(identity);
-      if (key && identity.name) addKey(keysByName, identity.name, key);
+      if (key && identity.name) {
+        const keys = keysByName.get(identity.name) ?? new Set<string>();
+        keys.add(key);
+        keysByName.set(identity.name, keys);
+      }
     }
 
     const groups = new Map<string, { key: string; farms: FarmParcel[]; matching: FarmParcel[] }>();
     const matchingTags = new Set(filteredParcels.map(parcel => parcel.tagNumber));
     for (const parcel of registryParcels) {
       const identity = identities.get(parcel.tagNumber)!;
-      const key = registeredKey(identity) ?? (identity.name
-        ? uniqueKey(keysByName.get(identity.name)) ?? `name:${identity.name}`
+      const nameMatches = keysByName.get(identity.name);
+      const key = registeredKey(identity) ?? (nameMatches?.size === 1
+        ? [...nameMatches][0]
         : `parcel:${parcel.tagNumber}`);
       const group = groups.get(key) ?? { key, farms: [], matching: [] };
       group.farms.push(parcel);
@@ -547,7 +534,7 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
       group.matching.sort((a, b) => sortedPositions.get(a.tagNumber)! - sortedPositions.get(b.tagNumber)!);
     }
     result.sort((a, b) => sortBy === 'area'
-      ? (getFarmArea(a.farms) - getFarmArea(b.farms)) * (sortOrder === 'asc' ? 1 : -1)
+      ? ((getFarmArea(a.farms) ?? 0) - (getFarmArea(b.farms) ?? 0)) * (sortOrder === 'asc' ? 1 : -1)
       : sortedPositions.get(a.matching[0].tagNumber)! - sortedPositions.get(b.matching[0].tagNumber)!);
     return result;
   }, [filteredParcels, parcels, showArchived, sortBy, sortOrder]);
@@ -595,7 +582,7 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
 
   // Total area and seasonal production statistics
   const totalAreaMapped = useMemo(() => {
-    return filteredParcels.reduce((acc, p) => acc + (p.weightKg || 0), 0);
+    return getFarmArea(filteredParcels) ?? 0;
   }, [filteredParcels]);
 
   const avgFarmSize = useMemo(() => {
@@ -638,7 +625,7 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
       farmLocation: parcel.farmLocation || getFarmLocation(parcel),
       lat: parcel.lat || 10.5312,
       lng: parcel.lng || 125.1643,
-      weightKg: parcel.weightKg || 0,
+      weightKg: getParcelArea(parcel) ?? 0,
     });
   };
 
@@ -681,6 +668,7 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
 
     updateParcel(tagNumber, {
       swineNameOrId: inlineEditData.swineNameOrId.trim(),
+      rsbsa_no: inlineEditData.swineNameOrId.trim(),
       farmerFamilyName: fam,
       farmerGivenName: giv,
       farmerMiddleName: mid,
@@ -695,6 +683,8 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
       lat: Number(inlineEditData.lat) || 0,
       lng: Number(inlineEditData.lng) || 0,
       weightKg: Number(inlineEditData.weightKg) || 0,
+      areaHa: Number(inlineEditData.weightKg) || 0,
+      farm_area_ha: Number(inlineEditData.weightKg) || 0,
       photoUrl: inlineEditData.photoUrl,
       farmerPhotoUrl: inlineEditData.photoUrl,
       fieldPhotoUrl: inlineEditData.fieldPhotoUrl,
@@ -1398,7 +1388,7 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
               </span>
               <span className="text-blue-300 text-xs">&bull;</span>
               <span className="text-xs font-mono font-bold text-emerald-300">
-                {selectedParcels.reduce((sum, p) => sum + (p.weightKg || 0), 0).toFixed(2)} ha
+                {formatParcelArea(getFarmArea(selectedParcels), registryPreferences.areaPrecision)}
               </span>
             </div>
 
@@ -1440,13 +1430,13 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
       )}
 
       {/* 4. Official DA / LGU RSBSA Rice Farm Records Registry Table */}
-      <div className="overflow-x-auto rounded border border-gov-line bg-white">
+      <div className="min-w-0 rounded border border-gov-line bg-white">
         {/* Scrollable Container with Sticky Header, Sticky Left Columns, and Visible Scrollbar */}
         <div className="custom-table-scrollbar w-full overflow-x-auto overflow-y-auto max-h-[calc(100vh-240px)] min-h-[400px] divide-y divide-gov-line/60 relative">
-          <table className="w-full min-w-[1300px] table-fixed text-left text-xs">
+          <table className="w-full min-w-[680px] table-fixed text-left text-xs">
             <thead className="sticky top-0 z-20 bg-gov-canvas text-gov-muted shadow-sm">
               <tr>
-                <th className="w-10 p-3 text-center">
+                <th className="w-[5%] p-2 text-center">
                   <input
                     type="checkbox"
                     ref={headerCheckboxRef}
@@ -1456,15 +1446,15 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
                     title={isAllSelected ? "Deselect All" : "Select All Visible Records"}
                   />
                 </th>
-                <th className="w-44 p-3">Parcel ID Tag</th>
+                <th className="w-[15%] p-2">RSBSA Reference</th>
                 <th className="p-3">Farmer Name</th>
-                <th className="w-44 p-3">Barangay</th>
-                <th className="w-28 p-3">Variety</th>
-                <th className="w-24 p-3">Tenure</th>
-                <th className="w-24 p-3">Area (ha)</th>
-                <th className="w-24 p-3">Production</th>
-                <th className="w-28 p-3">Ecosystem</th>
-                <th className="w-40 p-3">Actions</th>
+                <th className="w-[12%] p-2">Barangay</th>
+                <th className="w-[9%] p-2">Variety</th>
+                <th className="w-[8%] p-2">Tenure</th>
+                <th className="w-[8%] p-2">Area (ha)</th>
+                <th className="w-[8%] p-2">Production</th>
+                <th className="w-[9%] p-2">Ecosystem</th>
+                <th className="w-[16%] p-2">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-stone-200/80 text-stone-700 bg-white">
@@ -1495,7 +1485,7 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
               ) : (
                 paginatedFarmers.map(({ key, farms, matching }) => {
                   const farmer = matching[0];
-                  const reference = farms.map(getParcelReference).find(Boolean);
+                  const reference = farms.map(farmerReference).find(Boolean);
                   const multipleFarms = farms.length > 1;
                   const farmCount = `${farms.length} ${multipleFarms ? 'Farms' : 'Farm'}`;
                   const farmerPhoto = getFarmerPhoto(farmer);
@@ -1532,7 +1522,7 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
                           }} />
                       </td>
                       <td className="p-3">
-                        <button type="button" className="whitespace-nowrap rounded border border-gov-line bg-gov-canvas px-2 py-1 font-mono font-semibold"
+                        <button type="button" className="max-w-full wrap-anywhere rounded border border-gov-line bg-gov-canvas px-2 py-1 font-mono font-semibold"
                           onClick={event => {
                             event.stopPropagation();
                             onSelectParcel(farmer);
@@ -1541,7 +1531,7 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
                         </button>
                       </td>
                       <th scope="row" className="p-3">
-                        <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
                           <button type="button" aria-label="View farmer photo"
                             className="shrink-0 rounded border border-gov-line p-0.5 hover:border-gov-green"
                             onClick={event => {
@@ -1550,7 +1540,7 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
                             }}>
                             <SafeImage src={farmerPhoto} alt="" fallbackType="farmer" className="h-6 w-6 rounded-sm object-cover" />
                           </button>
-                          <button type="button" className="text-left hover:underline"
+                          <button type="button" className="min-w-0 wrap-anywhere text-left hover:underline"
                             onClick={event => {
                               event.stopPropagation();
                               onSelectParcel(farmer);
@@ -1567,6 +1557,9 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
                             {farmCount}
                           </button>
                         </div>
+                        <span className="mt-1 block text-[11px] font-normal text-gov-muted">
+                          Farmer · {summarize(farms.map(parcel => parcel.farmerVerificationStatus ?? VERIFICATION_STATUSES[0]))}
+                        </span>
                       </th>
                       <td className="p-3">
                         {locations.length > 1
@@ -1576,10 +1569,10 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
                       </td>
                       <td className="p-3">{summarize(crops.map(crop => crop?.variety || crop?.releasedVarieties.join(', ')))}</td>
                       <td className="p-3">{summarize(crops.map(crop => crop?.tenure))}</td>
-                      <td className="p-3 font-mono font-semibold">{area.toFixed(registryPreferences.areaPrecision)} ha</td>
+                      <td className="p-3 font-mono font-semibold">{formatParcelArea(area, registryPreferences.areaPrecision)}</td>
                       <td className="p-3 font-mono">{production.length ? `${totalProduction.toFixed(2)} MT` : 'N/A'}</td>
                       <td className="p-3">{summarize(crops.map(crop => crop?.ecosystem && getEcosystemBadge(crop.ecosystem).label))}</td>
-                      <td className="p-3 whitespace-nowrap" onClick={event => event.stopPropagation()}>
+                      <td className="p-2" onClick={event => event.stopPropagation()}>
                         <div className="flex flex-wrap gap-2">
                           {!showArchived && authorizedFarm && permissions.canAddParcels && <button type="button"
                             className="rounded bg-emerald-800 px-2 py-1 text-white" onClick={() => onOpenAddParcel(authorizedFarm)}>+ Add Farm</button>}
@@ -1589,13 +1582,12 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
                       </td>
                     </tr>
                     {expanded && <tr><td colSpan={10} className="bg-slate-50 p-3">
-                      <div className="overflow-x-auto">
-                        <table aria-label={`${farmer.raiserName} farm parcels`} className="w-full min-w-[1200px] border-collapse text-left">
+                      <table aria-label={`${farmer.raiserName} farm parcels`} className="w-full table-fixed border-collapse text-left wrap-anywhere">
                           <thead className="bg-gov-canvas text-gov-muted">
                             <tr className="border-b border-gov-line text-[10px] uppercase tracking-wider">
                               {['Select parcel', 'Farm Parcel', 'Barangay', 'Rice Variety', 'Tenure',
-                                'Area (ha)', 'Production (MT)', 'Ecosystem', 'Date', 'Verification', 'Actions'].map((label, index) => (
-                                <th key={label} scope="col" className="whitespace-nowrap px-3 py-2">
+                                'Area (ha)', 'Production (MT)', 'Ecosystem', 'Registered', 'Parcel Verification', 'Actions'].map((label, index) => (
+                                <th key={label} scope="col" className="px-1.5 py-2" style={{ width: ['4%', '10%', '10%', '10%', '8%', '7%', '9%', '8%', '8%', '10%', '16%'][index] }}>
                                   <span className={index === 0 ? 'sr-only' : undefined}>{label}</span>
                                 </th>
                               ))}
@@ -1607,14 +1599,7 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
                   const isEditing = editingTag === parcel.tagNumber && inlineEditData !== null;
                   const isSelected = selectedTags.includes(parcel.tagNumber);
                   const rowBg = idx % 2 === 1 ? 'bg-[#f8fafc]' : 'bg-white';
-                  const hasGpsCoordinates = Boolean(
-                    parcel.lat &&
-                    parcel.lng &&
-                    parcel.lat !== 0 &&
-                    parcel.lng !== 0 &&
-                    !isNaN(parcel.lat) &&
-                    !isNaN(parcel.lng)
-                  );
+                  const hasGpsCoordinates = Boolean(getSurveyCoordinates(parcel.lat, parcel.lng));
                   const crop = cropByParcel.get(parcel.tagNumber);
                   const releasedVarieties = crop?.releasedVarieties.join(', ') || '';
                   const activeVariety = crop?.variety || releasedVarieties;
@@ -1630,12 +1615,12 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
                         className="bg-amber-50/70 ring-2 ring-emerald-500/80 transition shadow-inner font-normal text-xs"
                       >
                         {/* 1. [Checkbox Selection] */}
-                        <td className="w-10 min-w-[40px] max-w-[40px] py-2 px-2 text-center whitespace-nowrap border-r border-amber-300">
+                        <td className="py-2 px-1.5 text-center border-r border-amber-300">
                           <span className="w-4 h-4 inline-block bg-stone-200/50 rounded border border-stone-300"></span>
                         </td>
 
                         {/* Parcel identity and farmer details */}
-                        <td className="min-w-[220px] space-y-2 px-2 py-2 border-r border-amber-300">
+                        <td className="space-y-2 px-1.5 py-2 border-r border-amber-300">
                           <span className="block font-semibold">{farmLabel(parcel)} · {parcel.tagNumber}</span>
                           <input
                             type="text"
@@ -1695,7 +1680,7 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
                         </td>
 
                         {/* 4. BARANGAY */}
-                        <td className="w-36 min-w-[130px] py-2 px-2 whitespace-nowrap border-r border-amber-300">
+                        <td className="py-2 px-1.5 border-r border-amber-300">
                           <select
                             value={inlineEditData.barangay}
                             onChange={(e) =>
@@ -1712,17 +1697,17 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
                         </td>
 
                         {/* 5. RICE VARIETY */}
-                        <td className="w-44 min-w-[160px] py-2 px-2 whitespace-nowrap border-r border-amber-300">
+                        <td className="py-2 px-1.5 border-r border-amber-300">
                           {activeVariety || 'N/A'}
                         </td>
 
                         {/* 6. TENURE */}
-                        <td className="w-28 min-w-[100px] py-2 px-2 text-center whitespace-nowrap border-r border-amber-300">
+                        <td className="py-2 px-1.5 text-center border-r border-amber-300">
                           {tenure || 'N/A'}
                         </td>
 
                         {/* 7. FARM AREA (HA) */}
-                        <td className="w-24 min-w-[90px] py-2 px-2 text-right whitespace-nowrap border-r border-amber-300">
+                        <td className="py-2 px-1.5 text-right border-r border-amber-300">
                           <input
                             type="number"
                             step="0.01"
@@ -1740,17 +1725,17 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
                         </td>
 
                         {/* 8. EST. YIELD (MT) */}
-                        <td className="w-24 min-w-[90px] py-2 px-2 text-right whitespace-nowrap border-r border-amber-300 font-mono text-xs text-gov-ink">
+                        <td className="py-2 px-1.5 text-right border-r border-amber-300 font-mono text-xs text-gov-ink">
                           {displayProduction(parcel)}
                         </td>
 
                         {/* 9. AGRO-ECOSYSTEM */}
-                        <td className="w-36 min-w-[130px] py-2 px-2 whitespace-nowrap border-r border-amber-300">
+                        <td className="py-2 px-1.5 border-r border-amber-300">
                           {ecoBadge.label}
                         </td>
 
                         {/* 10. DATE REGISTERED */}
-                        <td className="w-28 min-w-[100px] py-2 px-2 text-center whitespace-nowrap border-r border-amber-300">
+                        <td className="py-2 px-1.5 text-center border-r border-amber-300">
                           <input
                             type="text"
                             value={inlineEditData.birthday}
@@ -1763,15 +1748,15 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
                         </td>
 
                         {/* 11. STATUS */}
-                        <td className="w-24 min-w-[90px] py-2 px-2 text-center whitespace-nowrap border-r border-amber-300">
-                          <span className="inline-block px-2 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-300">
+                        <td className="py-2 px-1.5 text-center border-r border-amber-300">
+                          <span className="inline-block px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-300">
                             Editing
                           </span>
                         </td>
 
                         {/* 12. ACTIONS */}
-                        <td className="w-32 min-w-[120px] py-2 px-2 text-center whitespace-nowrap border-l border-amber-300">
-                          <div className="flex items-center justify-center gap-1.5">
+                        <td className="py-2 px-1.5 text-center border-l border-amber-300">
+                          <div className="flex flex-wrap items-center justify-center gap-1.5">
                             <button
                               type="button"
                               onClick={() => handleSaveInlineEdit(parcel.tagNumber)}
@@ -1807,7 +1792,7 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
                       }`}
                     >
                       {/* 1. [Checkbox Selection] */}
-                      <td className="w-10 min-w-[40px] max-w-[40px] py-2.5 px-2 text-center whitespace-nowrap border-r border-stone-200">
+                      <td className="py-2.5 px-1.5 text-center border-r border-stone-200">
                         <input
                           type="checkbox"
                           checked={isSelected}
@@ -1819,7 +1804,7 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
                       </td>
 
                       {/* 2. PARCEL ID TAG */}
-                      <td className="w-40 min-w-[150px] py-2.5 px-3 text-left whitespace-nowrap border-r border-stone-200">
+                      <td className="py-2.5 px-1.5 text-left border-r border-stone-200">
                         <div className="flex flex-col items-start gap-1">
                           <button
                             type="button"
@@ -1827,10 +1812,10 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
                               e.stopPropagation();
                               onSelectParcel(parcel);
                             }}
-                            className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded bg-gov-canvas hover:bg-gov-canvas/80 border border-gov-line text-gov-ink font-mono text-[11px] font-bold tracking-tight cursor-pointer transition"
+                            className="inline-flex items-center gap-1.5 px-1.5 py-0.5 rounded bg-gov-canvas hover:bg-gov-canvas/80 border border-gov-line text-gov-ink font-mono text-[11px] font-bold tracking-tight cursor-pointer transition"
                             title="Click to open Farmer Profile Dossier"
                           >
-                            {farmLabel(parcel)}
+                            {parcel.farmLabel || parcel.tagNumber}
                           </button>
                           {(parcel.is_pending_sync || parcel.isPendingSync) && (
                             <span
@@ -1845,15 +1830,15 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
                       </td>
 
                       {/* 4. BARANGAY */}
-                      <td className="w-36 min-w-[130px] py-2 px-3 whitespace-nowrap text-xs font-semibold text-gov-ink border-r border-stone-200">
+                      <td className="py-2 px-1.5 text-xs font-semibold text-gov-ink border-r border-stone-200">
                         {getBarangayLabel(getDisplayBarangay(parcel.barangay), barangayProfiles)}
                         {parcel.purok?.trim() && <span className="block font-normal text-gov-muted">{parcel.purok}</span>}
                       </td>
 
                       {/* 5. RICE VARIETY */}
-                      <td className="w-44 min-w-[160px] py-2 px-3 whitespace-nowrap border-r border-stone-200">
+                      <td className="py-2 px-1.5 border-r border-stone-200">
                         <div className="flex flex-col">
-                          <span className="font-semibold text-gov-ink text-xs truncate max-w-[150px]" title={activeVariety}>
+                          <span className="font-semibold text-gov-ink text-xs" title={activeVariety}>
                             {activeVariety || 'N/A'}
                           </span>
                           <span className="text-[10px] text-gov-muted font-normal">
@@ -1863,38 +1848,38 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
                       </td>
 
                       {/* 6. TENURE */}
-                      <td className="w-28 min-w-[100px] py-2 px-2 text-center whitespace-nowrap text-xs text-gov-muted border-r border-stone-200">
+                      <td className="py-2 px-1.5 text-center text-xs text-gov-muted border-r border-stone-200">
                         {tenure || 'N/A'}
                       </td>
 
                       {/* 7. FARM AREA (HA) */}
-                      <td className="w-24 min-w-[90px] py-2 px-2.5 text-right whitespace-nowrap font-mono font-bold text-gov-ink text-xs tabular-nums border-r border-stone-200">
-                        {Number(parcel.areaHa ?? parcel.weightKg ?? 0).toFixed(registryPreferences.areaPrecision)} ha
+                      <td className="py-2 px-1.5 text-right font-mono font-bold text-gov-ink text-xs tabular-nums border-r border-stone-200">
+                        {formatParcelArea(getParcelArea(parcel), registryPreferences.areaPrecision)}
                       </td>
 
                       {/* 8. EST. YIELD (MT) */}
-                      <td className="w-24 min-w-[90px] py-2 px-2.5 text-right whitespace-nowrap font-mono font-medium text-gov-muted text-xs tabular-nums border-r border-stone-200">
+                      <td className="py-2 px-1.5 text-right font-mono font-medium text-gov-muted text-xs tabular-nums border-r border-stone-200">
                         {displayProduction(parcel)}
                       </td>
 
                       {/* 9. AGRO-ECOSYSTEM */}
-                      <td className="w-36 min-w-[130px] py-2 px-3 text-left whitespace-nowrap text-xs text-gov-ink border-r border-stone-200">
+                      <td className="py-2 px-1.5 text-left text-xs text-gov-ink border-r border-stone-200">
                         {ecoBadge.label}
                       </td>
 
                       {/* 10. DATE REGISTERED */}
-                      <td className="w-28 min-w-[100px] py-2 px-2 text-center whitespace-nowrap text-[11px] text-gov-muted font-mono border-r border-stone-200">
-                        {formatBirthday(parcel.registrationDate || parcel.birthday || '2026-06-15')}
+                      <td className="py-2 px-1.5 text-center text-[11px] text-gov-muted font-mono border-r border-stone-200">
+                        {formatBirthday(parcel.registrationDate)}
                       </td>
 
                       {/* 11. STATUS */}
-                      <td className="w-24 min-w-[90px] py-2 px-2 text-center whitespace-nowrap border-r border-stone-200">
-                        {parcel.parcelVerificationStatus || 'Pending Verification'}
+                      <td className="py-2 px-1.5 text-center border-r border-stone-200">
+                        {parcel.parcelVerificationStatus ?? VERIFICATION_STATUSES[0]}
                       </td>
 
                       {/* 12. ACTIONS */}
-                      <td className="w-32 min-w-[120px] py-2 px-2.5 text-center whitespace-nowrap border-l border-gov-line">
-                        <div className="flex items-center justify-center gap-1" onClick={(e) => e.stopPropagation()}>
+                      <td className="py-2 px-1.5 text-center border-l border-gov-line">
+                        <div className="flex flex-wrap items-center justify-center gap-1" onClick={(e) => e.stopPropagation()}>
                           {/* 1. View Dossier */}
                           <button
                             type="button"
@@ -1906,17 +1891,17 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
                           </button>
 
                           {!showArchived && isAuthorized && permissions.canAddParcels && (
-                            <button type="button" className="rounded border px-2 py-1" onClick={() => onOpenAddParcel(parcel)}>
+                            <button type="button" className="rounded border px-1.5 py-1" onClick={() => onOpenAddParcel(parcel)}>
                               + Add Farm
                             </button>
                           )}
                           {!showArchived && currentUser && isAuthorized && onOpenCropPlanting && (
-                            <button type="button" className="rounded border px-2 py-1" onClick={() => onOpenCropPlanting(parcel)}>
+                            <button type="button" className="rounded border px-1.5 py-1" onClick={() => onOpenCropPlanting(parcel)}>
                               Record Crop / Seed
                             </button>
                           )}
                           {!showArchived && currentUser?.role === 'Central Admin' && isAuthorized && (
-                            <button type="button" className="rounded border px-2 py-1"
+                            <button type="button" className="rounded border px-1.5 py-1"
                               disabled={parcel.isPendingSync || parcel.is_pending_sync}
                               onClick={() => setVerificationParcel(parcel)}>
                               Verify
@@ -1973,8 +1958,7 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
                   );
                 })}
                           </tbody>
-                        </table>
-                      </div>
+                      </table>
                     </td></tr>}
                   </React.Fragment>;
                 })

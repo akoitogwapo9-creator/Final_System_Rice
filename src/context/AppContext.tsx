@@ -436,7 +436,7 @@ interface AppContextType {
   setActiveTab: (tab: PortalTab) => void;
 
   // Farm Parcels Supabase Fetch & Mapping Methods
-  fetchParcels: () => Promise<void>;
+  fetchParcels: (requireServer?: boolean) => Promise<void>;
   mapFarmerToParcel: (row: any) => FarmParcel;
 
   barangayProfiles: BarangayProfiles;
@@ -786,7 +786,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode; syncPortalNaviga
   const parcelMutationVersion = useRef(0);
 
   // Fetch Parcels: reads directly from 'farmers' table using supabase.from("farmers").select("*")
-  const fetchParcels = useCallback(async () => {
+  const fetchParcels = useCallback(async (requireServer = false) => {
     if (activeParcelOwner.current !== parcelOwner) return;
     const fetchId = ++parcelFetchId.current;
     const mutationVersion = parcelMutationVersion.current;
@@ -807,13 +807,17 @@ export const AppProvider: React.FC<{ children: React.ReactNode; syncPortalNaviga
         mapped.push(...data.map(mapFarmerToParcel));
         if (data.length < size) break;
       }
-      if (!canApply()) return;
+      if (!canApply()) {
+        if (requireServer) throw new Error('Registry refresh was superseded.');
+        return;
+      }
       const indexed = new Map(mapped.map(parcel => [parcel.tagNumber, parcel]));
       for (const pending of getOfflinePendingFarms()) indexed.set(pending.tagNumber, pending);
       const sorted = sortParcelsAlphabetically([...indexed.values()]);
       setParcels(sorted);
       cacheParcels(sorted);
     } catch (error) {
+      if (requireServer) throw error;
       if (!canApply()) return;
       console.warn('Registry fetch used the staff cache:', error);
       try {

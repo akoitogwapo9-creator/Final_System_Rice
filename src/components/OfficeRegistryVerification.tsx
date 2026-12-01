@@ -16,16 +16,20 @@ export function OfficeRegistryVerification({ parcel }: { parcel: FarmParcel }) {
   async function verify(scope: 'farmer' | 'parcel', status: string) {
     setSaving(true);
     setFeedback('');
+    let saved = false;
     try {
       const { error } = await supabaseClient.rpc('registry_set_verification', {
         parcel_id: parcel.tagNumber, verification_scope: scope, status
       });
       if (error) throw error;
-      await fetchParcels();
+      saved = true;
+      await fetchParcels(true);
       setDrafts(previous => ({ ...previous, [scope]: undefined }));
       setFeedback('Verification saved.');
     } catch (error) {
-      setFeedback(error?.message || 'Unable to save verification.');
+      setFeedback(saved
+        ? 'Verification saved, but the registry could not refresh. Reload the records to see the latest status.'
+        : error?.message || 'Unable to save verification.');
     } finally {
       setSaving(false);
     }
@@ -33,7 +37,7 @@ export function OfficeRegistryVerification({ parcel }: { parcel: FarmParcel }) {
 
   return <section className="rounded-lg border border-slate-200 bg-white p-3">
     <h3 className="mb-2 text-sm font-bold">MAO verification · {farmLabel(parcel)}</h3>
-    <div className="grid gap-3 sm:grid-cols-2">{(['farmer', 'parcel'] as const).map(scope => {
+    <div className="grid gap-3">{(['farmer', 'parcel'] as const).map(scope => {
       const status = (scope === 'farmer' ? latest.farmerVerificationStatus : latest.parcelVerificationStatus) || VERIFICATION_STATUSES[0];
       const name = scope === 'farmer' ? latest.farmerVerifiedBy : latest.parcelVerifiedBy;
       const date = scope === 'farmer' ? latest.farmerVerifiedAt : latest.parcelVerifiedAt;
@@ -41,13 +45,13 @@ export function OfficeRegistryVerification({ parcel }: { parcel: FarmParcel }) {
       return <div className="space-y-2" key={scope}>
         <p className="text-sm"><strong>{scope === 'farmer' ? 'Farmer' : 'Farm parcel'}</strong> · {status}</p>
         {name && date && <p className="text-xs text-slate-600">{name} · {new Date(date).toLocaleString()}</p>}
-        {isAdmin && <div className="flex gap-2">
+        {isAdmin && <div className="flex flex-wrap gap-2">
           <select aria-label={`${scope} verification status`} className={OFFICE_SELECT_CLASS} value={choice}
             onChange={event => setDrafts(previous => ({ ...previous, [scope]: event.target.value }))}>
             {VERIFICATION_STATUSES.map(option => <option key={option}>{option}</option>)}
           </select>
           <button className="rounded-lg bg-emerald-800 px-3 text-xs font-semibold text-white disabled:opacity-50"
-            type="button" disabled={saving || latest.isPendingSync || choice === status}
+            type="button" disabled={saving || latest.isPendingSync || latest.is_pending_sync || choice === status}
             onClick={() => void verify(scope, choice)}>Save status</button>
         </div>}
       </div>;

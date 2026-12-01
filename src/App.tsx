@@ -126,6 +126,8 @@ const AppContent: React.FC = () => {
 
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
 
+  const [registryUtilities, setRegistryUtilities] = useState<HTMLDivElement | null>(null);
+
   // Modal states
   const [selectedParcel, setSelectedParcel] = useState<FarmParcel | null>(null);
   const [openCertificateOnLoad, setOpenCertificateOnLoad] = useState(false);
@@ -396,6 +398,7 @@ const AppContent: React.FC = () => {
     );
   }
 
+  const inRegistry = viewMode === 'portal' && activeTab === 'eartags';
   return (
     <div className="min-h-screen bg-slate-100 text-slate-900 relative selection:bg-emerald-700 selection:text-white">
       {/* Dynamic Background Image Layer */}
@@ -915,6 +918,15 @@ const AppContent: React.FC = () => {
 
               {activeTab === 'gis_measure' && isCentralAdmin && <GisMeasureView key={measureBarangay.name} barangay={measureBarangay} onSaveAndReturn={() => setActiveTab('barangays')} />}
 
+              {inRegistry && syncNotification && (
+                <div className="mb-2 flex items-center justify-between gap-3 rounded border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-900" role="status">
+                  {syncNotification}
+                  <button type="button" aria-label="Dismiss sync notification" onClick={() => setSyncNotification(null)}>
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+              )}
+              {inRegistry && <div ref={setRegistryUtilities} />}
               {activeTab === 'eartags' && (
                 <DatabaseView
                   initialSearchQuery={databaseSearchFilter}
@@ -1107,7 +1119,7 @@ const AppContent: React.FC = () => {
       />
 
       {/* Floating Offline Sync Notification Banner */}
-      {syncNotification && (
+      {!inRegistry && syncNotification && (
         <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 animate-bounce">
           <div className="bg-[#0c2340] border-2 border-emerald-500/80 text-white px-4 py-2.5 rounded-xl shadow-2xl flex items-center gap-3 backdrop-blur-md">
             <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0" />
@@ -1127,6 +1139,7 @@ const AppContent: React.FC = () => {
       <RiceSsistantChat
         viewMode={viewMode}
         activeTab={activeTab}
+        inlineTarget={inRegistry ? registryUtilities : undefined}
         onNavigateTab={(tab) => {
           handleNavigateToPortalTab(tab);
         }}

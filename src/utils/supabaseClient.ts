@@ -1,4 +1,4 @@
-import { farmerKey, farmLabel, farmerReference, rsbsaReference } from '../data/officeRegistry';
+import { farmerKey, farmLabel, farmerReference, getParcelArea, getSurveyCoordinates, rsbsaReference } from '../data/officeRegistry';
 import { readRegistryPreferences } from '../data/registryPreferences';
 import { SupabaseClient, RealtimeChannel } from '@supabase/supabase-js';
 import { supabase as sharedSupabaseClient, memoryAuthStorage } from '../supabase';
@@ -126,21 +126,17 @@ export function mapFarmerRowToParcel(row: any): FarmParcel {
     ? `${farmerFamilyName}, ${[farmerGivenName, farmerMiddleName, farmerSuffix].filter(Boolean).join(' ')}`
     : farmerName;
 
-  const areaHa = Number(row.farm_area_ha ?? row.farmAreaHa ?? row.area_ha ?? row.areaHa ?? row.weight_kg ?? row.weightKg ?? 1.25);
+  const rawArea = row.area_ha ?? row.areaHa ?? row.farm_area_ha ?? row.farmAreaHa ?? row.weight_kg ?? row.weightKg;
+  const parsedArea = rawArea == null || String(rawArea).trim() === '' ? NaN : Number(rawArea);
+  const areaHa = (row.areaHa === null || !Number.isFinite(parsedArea)) ? null : parsedArea;
   const barangay = (row.barangay || '').trim();
-  const residentialAddress = (row.residential_address || row.residentialAddress || row.address || (barangay ? `${barangay}, Silago, Southern Leyte` : 'Silago, Southern Leyte')).trim();
-  const rsbsaNo = String(
-    row.rsbsa_number ||
-    row.rsbsaNumber ||
-    row.rsbsa_no ||
-    row.rsbsaNo ||
-    row.swineNameOrId ||
-    row.swine_name_or_id ||
-    row.rsbsaId ||
-    'NO RSBSA'
-  ).trim();
+  const residentialAddress = getRecordedCropValue(row.residential_address, row.residentialAddress, row.address);
+  const rsbsaNo = farmerReference({
+    rsbsa_no: getRecordedCropValue(row.rsbsa_number, row.rsbsaNumber, row.rsbsa_no, row.rsbsaNo),
+    swineNameOrId: getRecordedCropValue(row.swineNameOrId, row.swine_name_or_id, row.rsbsaId),
+  });
   const commodity = row.commodity || row.commodity_planted || row.commodityPlanted || 'Rice';
-  const season = getRecordedCropValue(row.season ?? row.croppingSeason ?? row.cropping_season);
+  const season = getRecordedCropValue(row.cropping_season, row.croppingSeason, row.season);
   const fieldPhotoUrl = row.field_photo_url || row.fieldPhotoUrl || '';
   const photoUrl = row.photo_url || row.photoUrl || row.farmer_photo_url || row.farmerPhotoUrl || '';
 
@@ -149,19 +145,19 @@ export function mapFarmerRowToParcel(row: any): FarmParcel {
   const digits = rawContact.replace(/\D/g, '');
   const contactNumber = digits.length === 11 && digits.startsWith('09') ? digits : (rawContact || '');
 
-  // Parse GPS coordinates
-  let lat = Number(row.lat ?? row.latitude);
-  let lng = Number(row.lng ?? row.longitude ?? row.long);
-  if ((isNaN(lat) || isNaN(lng) || !lat || !lng) && row.gps_coordinates) {
-    const parts = String(row.gps_coordinates).split(',').map((s) => parseFloat(s.trim()));
-    if (parts.length === 2 && !isNaN(parts[0]) && !isNaN(parts[1])) {
-      lat = parts[0];
-      lng = parts[1];
-    }
-  }
-  if (isNaN(lat) || !lat) lat = 10.5312;
-  if (isNaN(lng) || !lng) lng = 125.1643;
+  const parseCoordinate = (value: unknown) =>
+    value == null || String(value).trim() === '' ? NaN : Number(value);
+  const storedCoordinates = String(row.gps_coordinates || '').split(',');
+  const coordinates = getSurveyCoordinates(
+    parseCoordinate(row.lat ?? row.latitude ?? row.coordinates?.lat),
+    parseCoordinate(row.lng ?? row.longitude ?? row.long ?? row.coordinates?.lng)
+  ) ?? (storedCoordinates.length === 2
+    ? getSurveyCoordinates(parseCoordinate(storedCoordinates[0]), parseCoordinate(storedCoordinates[1]))
+    : undefined);
+  const [lat, lng] = coordinates ?? [0, 0];
 
+  const rawTarget = row.target_yield_mt ?? row.targetYieldMt;
+  const targetYieldMt = rawTarget == null || String(rawTarget).trim() === '' ? NaN : Number(rawTarget);
   const isPendingSync = Boolean(row.is_pending_sync || row.isPendingSync);
 
   const parcel: FarmParcel = {
@@ -170,7 +166,7 @@ export function mapFarmerRowToParcel(row: any): FarmParcel {
     rsbsa_no: rsbsaNo || 'NO RSBSA',
     raiserName: displayName.toUpperCase() || 'UNKNOWN FARMER',
     registeredFarmerName: row.farmer_name || row.registeredFarmerName,
-    farmLabel: row.farm_label || row.farmLabel || 'Farm 1',
+    farmLabel: getRecordedCropValue(row.farm_label, row.farmLabel),
     farmerGroupId: row.farmer_group_id || row.farmerGroupId || row.farmer_id,
     offlineBatchId: row.offlineBatchId,
     parcelVerificationStatus: row.parcel_verification_status || row.parcelVerificationStatus,
@@ -186,7 +182,7 @@ export function mapFarmerRowToParcel(row: any): FarmParcel {
     farmerMiddleName,
     farmerSuffix,
     barangay,
-    purok: row.purok || 'Purok 1',
+    purok: getRecordedCropValue(row.purok, row.sitio),
     address: residentialAddress,
     residential_address: residentialAddress,
     contactNumber,
@@ -194,28 +190,27 @@ export function mapFarmerRowToParcel(row: any): FarmParcel {
     farmLocation: row.farmLocation || row.farm_location || barangay.toUpperCase(),
     lat,
     lng,
-    gps_coordinates: `${lat}, ${lng}`,
-    weightKg: areaHa,
+    gps_coordinates: coordinates?.join(', ') || '',
+    weightKg: areaHa ?? 0,
     areaHa,
-    farm_area_ha: areaHa,
+    farm_area_ha: areaHa ?? undefined,
     sex: getRecordedCropValue(row.tenure, row.sex, row.tenurial_status),
     ageMonths: Number(row.ageMonths ?? row.age_months ?? 0),
-    scale: row.scale || (areaHa < 2 ? 'Smallholder (<2 ha)' : areaHa <= 5 ? 'Medium Farm (2-5 ha)' : 'Commercial (>5 ha)'),
+    scale: row.scale || (areaHa === null ? '' : areaHa < 2 ? 'Smallholder (<2 ha)' : areaHa <= 5 ? 'Medium Farm (2-5 ha)' : 'Commercial (>5 ha)'),
     purpose: getRecordedCropValue(row.ecosystem, row.purpose),
-    vaccinationStatus: row.vaccinationStatus || row.vaccination_status || 'RSBSA Enrolled & PCIC Insured',
+    vaccinationStatus: getRecordedCropValue(row.vaccination_status, row.vaccinationStatus, row.insurance_status),
     healthStatus: row.healthStatus || row.health_status || row.standingCropStage || 'Not recorded',
     biosecurityScore: row.biosecurityScore || row.biosecurity_score || 'Georeferenced (GPS Polygon Mapped)',
-    registrationDate: row.registrationDate || row.registration_date || row.createdAt || row.created_at || new Date().toISOString().split('T')[0],
+    registrationDate: row.registrationDate || row.registration_date || row.createdAt || row.created_at || '',
     syncStatus: isPendingSync ? 'Offline / Pending Sync' : (row.syncStatus || row.sync_status || 'Live Synced'),
     is_pending_sync: isPendingSync,
     isPendingSync,
-    targetYieldMt: row.targetYieldMt != null || row.target_yield_mt != null
-      ? Number(row.targetYieldMt ?? row.target_yield_mt) : undefined,
+    targetYieldMt: Number.isFinite(targetYieldMt) ? targetYieldMt : undefined,
     commodity,
     commodity_planted: commodity,
     breed: getRecordedCropValue(row.variety, row.seed_variety, row.breed),
     variety: getRecordedCropValue(row.variety, row.seed_variety, row.breed),
-    seedType: getRecordedCropValue(row.seedType ?? row.seed_type),
+    seedType: getRecordedCropValue(row.seed_type, row.seedType),
     ecosystem: getRecordedCropValue(row.ecosystem, row.purpose),
     tenure: getRecordedCropValue(row.tenure, row.sex, row.tenurial_status),
     focalPerson: row.focalPerson || row.focal_person || row.technician || '',
@@ -225,7 +220,7 @@ export function mapFarmerRowToParcel(row: any): FarmParcel {
     croppingSeason: season,
     season,
     waterSource: row.waterSource || row.water_source || '',
-    irrigationAssociation: getRecordedCropValue(row.irrigationAssociation ?? row.irrigation_association),
+    irrigationAssociation: getRecordedCropValue(row.irrigation_association, row.irrigationAssociation),
     photoUrl,
     photo_url: photoUrl,
     fieldPhotoUrl,
@@ -240,6 +235,11 @@ export function mapFarmerRowToParcel(row: any): FarmParcel {
         seedVariety: getRecordedCropValue(record.seedVariety, record.varietyPlanted, record.seed_variety, record.variety),
         seedType: record.seedType || record.seed_type,
         tenure: getRecordedCropValue(record.tenure, record.tenurial_status),
+        ecosystem: getRecordedCropValue(record.ecosystem, record.agro_ecosystem),
+        irrigationAssociation: getRecordedCropValue(record.irrigationAssociation, record.irrigation_association),
+        targetYieldMt: record.targetYieldMt ?? record.target_yield_mt,
+        estimatedHarvestDate: record.estimatedHarvestDate || record.estimated_harvest_date,
+        growthStage: record.growthStage || record.growth_stage,
         plantingDate: record.plantingDate || record.planting_date,
         actualHarvestDate: record.actualHarvestDate || record.actual_harvest_date,
         actualProductionVolumeMt: record.actualProductionVolumeMt ?? record.actual_production_volume_mt ?? record.production_mt,
@@ -898,7 +898,7 @@ function formatFarmerNameForStorage(parcel: FarmParcel): string {
  */
 export function sanitizeFarmerPayload(parcel: FarmParcel) {
   const norm = mapFarmerRowToParcel(parcel);
-  const areaHa = Number(norm.weightKg || norm.areaHa || norm.farm_area_ha || 1.0);
+  const areaHa = getParcelArea(norm) ?? null;
   const rawContact = norm.contactNumber || '';
   const digits = rawContact.replace(/\D/g, '');
   const contact_number = digits.length === 11 && digits.startsWith('09') ? digits : digits.slice(0, 11);
@@ -926,7 +926,7 @@ export function sanitizeFarmerPayload(parcel: FarmParcel) {
     ? registeredName : formattedName;
 
   const exactBarangay = (parcel.barangay || norm.barangay || '').trim();
-  const exactAddress = (parcel.residential_address || parcel.address || norm.residential_address || norm.address || (exactBarangay ? `${exactBarangay}, Silago, Southern Leyte` : 'Silago, Southern Leyte')).trim();
+  const exactAddress = (parcel.residential_address || parcel.address || norm.residential_address || norm.address).trim();
 
   return {
     id: formattedId,
@@ -940,8 +940,8 @@ export function sanitizeFarmerPayload(parcel: FarmParcel) {
     farmer_name: storedName,
     barangay: exactBarangay,
     contact_number,
-    lat: Number(norm.lat || 10.5335),
-    lng: Number(norm.lng || 125.1620),
+    lat: norm.lat,
+    lng: norm.lng,
     area_ha: areaHa,
     address: exactAddress,
     purok: norm.purok || '',

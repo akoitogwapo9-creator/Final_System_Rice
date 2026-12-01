@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom';
 import React, { useState, useEffect, useRef } from 'react';
 import { useApp } from '../context/AppContext';
 import { PortalTab, FarmParcel } from '../types';
@@ -553,6 +554,7 @@ export const isConfusionOrCasualFollowUp = (raw: string): boolean => {
 export interface AgriGisChatbotProps {
   viewMode: 'landing' | 'portal';
   activeTab?: PortalTab;
+  inlineTarget?: HTMLElement | null;
   onNavigateTab?: (tab: PortalTab) => void;
   onOpenAddParcelModal?: () => void;
   onLocateParcelOnMap?: (parcel: FarmParcel) => void;
@@ -1092,6 +1094,7 @@ export const IDLE_ATTENTION_GREETINGS = [
 export const AgriGisChatbot: React.FC<AgriGisChatbotProps> = ({
   viewMode,
   activeTab,
+  inlineTarget,
   onNavigateTab,
   onOpenAddParcelModal,
   onLocateParcelOnMap,
@@ -3979,10 +3982,22 @@ ${JSON.stringify(parcelsSummary)}`;
     setMessages([getFreshWelcomeMessage()]);
   };
 
-  return (
-    <div className="no-print">
+  const inRegistry = inlineTarget !== undefined;
+  const chat = (
+    <div className={inRegistry ? 'no-print mb-2 flex justify-end' : 'no-print'}>
+      {inRegistry && (!isOpen || isMinimized) && (
+        <button type="button" className="gov-btn gov-btn-secondary text-xs" onClick={() => {
+          setIsOpen(true);
+          setIsMinimized(false);
+          setMessages([getFreshWelcomeMessage()]);
+          setTimeout(() => inputRef.current?.focus(), 150);
+        }}>
+          <RiceSsistantLogo size={20} />
+          RiceSsistant
+        </button>
+      )}
       {/* 1. Sleek Draggable Circular Floating Button (Unobtrusive circular launcher) */}
-      {(!isOpen || isMinimized) && (
+      {!inRegistry && (!isOpen || isMinimized) && (
         <div
           onPointerDown={handlePointerDown}
           onPointerMove={handlePointerMove}
@@ -4083,8 +4098,8 @@ ${JSON.stringify(parcelsSummary)}`;
               await processExcelFile(droppedFiles[0]);
             }
           }}
-          className="fixed z-[9999] w-[380px] sm:w-[420px] h-[580px] max-h-[85vh] flex flex-col bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden animate-in fade-in slide-in-from-bottom-4 duration-200 ring-1 ring-black/5"
-          style={getChatWindowStyle()}
+          className={`${inRegistry ? 'w-full max-w-xl' : 'fixed z-[9999] w-[380px] sm:w-[420px]'} h-[580px] max-h-[85vh] flex flex-col bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden animate-in fade-in slide-in-from-bottom-4 duration-200 ring-1 ring-black/5`}
+          style={inRegistry ? undefined : getChatWindowStyle()}
         >
           {/* Drag and Drop Visual Dropzone Overlay (Hidden by default with pointer-events-none opacity-0, strictly scoped within chat window) */}
           <div
@@ -4665,4 +4680,5 @@ ${JSON.stringify(parcelsSummary)}`;
       )}
     </div>
   );
+  return inRegistry ? (inlineTarget && createPortal(chat, inlineTarget)) : chat;
 };
