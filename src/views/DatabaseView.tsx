@@ -1452,7 +1452,7 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
                     ref={headerCheckboxRef}
                     checked={isAllSelected}
                     onChange={handleToggleSelectAll}
-                    className="w-3.5 h-3.5 accent-gov-green rounded cursor-pointer transition"
+                    className="w-3.5 h-3.5 accent-blue-600 rounded cursor-pointer transition"
                     title={isAllSelected ? "Deselect All" : "Select All Visible Records"}
                   />
                 </th>
@@ -1503,6 +1503,8 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
                     getBarangayLabel(getDisplayBarangay(parcel.barangay), barangayProfiles)))].sort((a, b) => a.localeCompare(b));
                   const authorizedFarm = farms.find(parcel => isUserAuthorizedForBarangay(currentUser, parcel.barangay));
                   const expanded = expandedFarmers.has(key);
+                  const selectedCount = matching.filter(parcel => selectedTags.includes(parcel.tagNumber)).length;
+                  const allMatchingSelected = selectedCount === matching.length;
                   const area = getFarmArea(farms);
                   const crops = farms.map(parcel => cropByParcel.get(parcel.tagNumber));
                   const summarize = (values: (string | undefined)[]) => {
@@ -1512,10 +1514,15 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
                   const production = farms.map(getSelectedProduction).filter(value => value !== undefined);
                   const totalProduction = production.reduce((sum, value) => sum + value, 0);
                   return <React.Fragment key={key}>
-                    <tr className="cursor-pointer hover:bg-gov-canvas" onClick={() => multipleFarms ? toggleFarmer(key) : onSelectParcel(farmer)}>
+                    <tr className={`cursor-pointer ${selectedCount > 0 ? 'bg-blue-50 hover:bg-blue-100/60' : 'hover:bg-gov-canvas'}`}
+                      onClick={() => multipleFarms ? toggleFarmer(key) : onSelectParcel(farmer)}>
                       <td className="p-3 text-center" onClick={event => event.stopPropagation()}>
-                        <input type="checkbox" className="accent-gov-green" aria-label={`Select matching parcels for ${farmer.raiserName}`}
-                          checked={matching.every(parcel => selectedTags.includes(parcel.tagNumber))}
+                        <input type="checkbox" className="h-4 w-4 cursor-pointer accent-blue-600" aria-label={`Select matching parcels for ${farmer.raiserName}`}
+                          onClick={event => event.stopPropagation()}
+                          checked={allMatchingSelected}
+                          ref={input => {
+                            if (input) input.indeterminate = selectedCount > 0 && !allMatchingSelected;
+                          }}
                           onChange={event => {
                             const tags = matching.map(parcel => parcel.tagNumber);
                             const checked = event.target.checked;
@@ -1543,7 +1550,13 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
                             }}>
                             <SafeImage src={farmerPhoto} alt="" fallbackType="farmer" className="h-6 w-6 rounded-sm object-cover" />
                           </button>
-                          <span>{getFarmerDisplayName(farmer)}</span>
+                          <button type="button" className="text-left hover:underline"
+                            onClick={event => {
+                              event.stopPropagation();
+                              onSelectParcel(farmer);
+                            }}>
+                            {getFarmerDisplayName(farmer)}
+                          </button>
                           <button type="button" aria-expanded={expanded}
                             className="inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-100 px-2 py-1 font-semibold text-emerald-900 hover:bg-emerald-200"
                             onClick={event => {
@@ -1787,12 +1800,10 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
                     <tr
                       key={parcel.tagNumber}
                       onClick={() => onSelectParcel(parcel)}
-                      className={`hover:bg-emerald-50/40 transition-colors group cursor-pointer ${
+                      className={`transition-colors group cursor-pointer ${
                         isSelected
-                          ? 'bg-emerald-50/80 font-medium ring-1 ring-inset ring-emerald-300'
-                          : idx % 2 === 1
-                          ? 'bg-[#fcfdfa]'
-                          : 'bg-white'
+                          ? 'bg-blue-50 hover:bg-blue-100/60 font-medium ring-1 ring-inset ring-blue-300'
+                          : `${rowBg} hover:bg-emerald-50/40`
                       }`}
                     >
                       {/* 1. [Checkbox Selection] */}
@@ -1800,11 +1811,9 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
                         <input
                           type="checkbox"
                           checked={isSelected}
-                          onChange={(e) => {
-                            e.stopPropagation();
-                            handleToggleSelectRow(parcel.tagNumber);
-                          }}
-                          className="w-4 h-4 text-emerald-600 rounded border-stone-300 focus:ring-emerald-500 cursor-pointer transition"
+                          onClick={event => event.stopPropagation()}
+                          onChange={() => handleToggleSelectRow(parcel.tagNumber)}
+                          className="h-4 w-4 cursor-pointer rounded accent-blue-600 focus-visible:ring-2 focus-visible:ring-blue-500"
                           title={`Select ${parcel.swineNameOrId || parcel.raiserName}`}
                         />
                       </td>
