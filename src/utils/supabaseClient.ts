@@ -1237,6 +1237,7 @@ export const supabaseDb = {
     if (result.error?.code === '42501' || result.error?.code === '42703') {
       result = await supabaseClient.from('lft_technicians').select(columns);
     }
+    if (result.error) throw result.error;
     return (result.data || []).map(normalizeLftAccount);
   },
 

@@ -1,3 +1,4 @@
+import { provisionLftAccount } from '../utils/staffAccounts';
 import { distributionQueueKey, readDistributionQueue, syncDistributionQueue } from '../utils/officeDistribution';
 import { boundaryKey, farmerKey, farmLabel } from '../data/officeRegistry';
 import { RegistryPreferences, REGISTRY_PREFERENCES_KEY, normalizeRegistryPreferences, readRegistryPreferences } from '../data/registryPreferences';
@@ -228,6 +229,7 @@ interface AppContextType {
 
   // LFT Officer Accounts Management
   lftAccounts: LftAccount[];
+  createLftAccount: (account: Omit<LftAccount, 'id'>, password: string) => Promise<void>;
   updateLftAccount: (id: string, updated: Partial<LftAccount>) => Promise<boolean>;
   deleteLftAccount: (id: string) => Promise<boolean>;
   resetLftAccounts: () => void;
@@ -771,6 +773,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode; syncPortalNaviga
 
   // LFT Accounts State (Pure Async Remote Supabase Source of Truth)
   const [lftAccounts, setLftAccounts] = useState<LftAccount[]>([]);
+  const lftRosterRead = useRef(0);
 
   // Offline state & pending synchronization queue tracker
   const [isOnline, setIsOnline] = useState<boolean>(typeof navigator !== 'undefined' ? navigator.onLine : true);
@@ -846,33 +849,31 @@ export const AppProvider: React.FC<{ children: React.ReactNode; syncPortalNaviga
     }
   }, [parcelOwner]);
 
-  useEffect(() => {
-    let active = true;
-    if (!currentUser) {
-      setLftAccounts([]);
-      return;
+  const fetchLftAccounts = useCallback(async () => {
+    if (!parcelOwner || activeParcelOwner.current !== parcelOwner) return;
+    const readId = ++lftRosterRead.current;
+    const accounts = await supabaseDb.getLftAccounts();
+    if (activeParcelOwner.current === parcelOwner && lftRosterRead.current === readId) {
+      setLftAccounts(accounts);
     }
-    void supabaseDb.getLftAccounts().then((accounts) => {
-      if (active) setLftAccounts(accounts);
-    });
-    return () => { active = false; };
-  }, [currentUser?.id, currentUser?.role]);
+  }, [parcelOwner]);
+
+  useEffect(() => {
+    setLftAccounts([]);
+    void fetchLftAccounts().catch(error => console.warn('Unable to load the LFT roster:', error));
+  }, [fetchLftAccounts]);
 
   // Manual & Automated Trigger to re-sync with Supabase tables directly
   const syncWithSupabase = useCallback(async () => {
     setIsRealtimeSyncing(true);
     try {
-      const [, cloudLfts] = await Promise.all([
-        fetchParcels(),
-        supabaseDb.getLftAccounts(),
-      ]);
-      if (activeParcelOwner.current === parcelOwner) setLftAccounts(cloudLfts);
+      await Promise.all([fetchParcels(), fetchLftAccounts()]);
     } catch (err) {
       console.warn('Manual sync note:', err);
     } finally {
       if (activeParcelOwner.current === parcelOwner) setIsRealtimeSyncing(false);
     }
-  }, [fetchParcels, parcelOwner]);
+  }, [fetchParcels, fetchLftAccounts, parcelOwner]);
 
   // Manual & Automated Trigger to sync offline pending queue to Supabase
   const syncOfflineQueue = useCallback(async () => {
@@ -1349,6 +1350,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode; syncPortalNaviga
     void updateParcel(parcelTag, {
       seasonalRecords: (parcel.seasonalRecords || []).filter((record) => record.id !== recordId)
     });
+  };
+
+  const createLftAccount = async (account: Omit<LftAccount, 'id'>, password: string) => {
+    if (!canUserManageLftAccounts(currentUser)) throw new Error('Sign in as Central Admin and try again.');
+    const created = await provisionLftAccount(account, password);
+    if (activeParcelOwner.current !== parcelOwner) return;
+    // A roster read started before provisioning can omit the newly committed row.
+    lftRosterRead.current++;
+    setLftAccounts(previous => [created, ...previous.filter(item => item.id !== created.id)]);
   };
 
   const updateLftAccount = async (id: string, updates: Partial<LftAccount>) => {
@@ -2621,6 +2631,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode; syncPortalNaviga
         deleteBulkParcels,
         resetParcels,
         lftAccounts,
+        createLftAccount,
         updateLftAccount,
         deleteLftAccount,
         resetLftAccounts,

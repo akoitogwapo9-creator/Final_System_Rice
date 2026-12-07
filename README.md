@@ -50,12 +50,14 @@ git push -u origin main
 4. Apply the [LFT account scope migration](supabase/migrations/20261128052143_lft_account_scope.sql).
    It keeps existing officer records and restricts signed-in LFT parcel access
    to each officer’s assigned barangays.
-5. Set the server-only key in each environment that serves `/api/staff-accounts`
+5. Apply the [staff service roster grants migration](supabase/migrations/20261201041153_staff_service_roster_grants.sql).
+   It gives the server role explicit read and insert privileges on the LFT roster.
+6. Set the server-only key in each environment that serves `/api/staff-accounts`
    and redeploy. The API can use `SUPABASE_URL` and
    `SUPABASE_PUBLISHABLE_KEY` (or `SUPABASE_ANON_KEY`) as server overrides.
    Keep the server URL and all keys on the same project as the browser configuration.
    Keep privileged keys out of `VITE_*` variables.
-6. In **User Accounts**, enter the officer’s username, email, initial password,
+7. In **User Accounts**, enter the officer’s username, email, initial password,
    and barangays. The app creates the Auth user and roster link together. The
    officer can then sign in with the username or email.
 

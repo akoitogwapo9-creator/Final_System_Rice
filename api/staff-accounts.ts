@@ -29,6 +29,9 @@ function serviceError(res: any, stage: string, error?: UpstreamError) {
   if (['42P01', '42703', 'PGRST202', 'PGRST204', 'PGRST205'].includes(error?.code ?? '')) {
     return res.status(503).json({ error: 'The staff database schema is incomplete. Ask the deployment administrator to apply the staff accounts migrations.' });
   }
+  if (error?.code === '42501' && stage.includes('LFT')) {
+    return res.status(503).json({ error: 'The server cannot access the LFT roster. Ask the deployment administrator to apply the staff service grants migration and check the server-only Supabase key.' });
+  }
   if (error?.status === 401 || error?.status === 403 || error?.code === '42501') {
     return res.status(503).json({ error: 'Supabase rejected the staff service credentials or permissions. Ask the deployment administrator to verify the project keys and staff database grants.' });
   }
@@ -51,9 +54,12 @@ export default async function handler(req: any, res: any) {
   const url = envValue('SUPABASE_URL', 'VITE_SUPABASE_URL');
   const publicKey = envValue('SUPABASE_PUBLISHABLE_KEY', 'SUPABASE_ANON_KEY', 'VITE_SUPABASE_PUBLISHABLE_KEY', 'VITE_SUPABASE_ANON_KEY');
   const secret = envValue('SUPABASE_SECRET_KEY', 'SUPABASE_SERVICE_ROLE_KEY');
-  if (!url || !isProjectUrl(url) || !publicKey || publicKey.startsWith('sb_secret_') ||
-      !secret || secret === publicKey || secret.startsWith('sb_publishable_')) {
-    return res.status(503).json({ error: 'The staff account service is misconfigured. Ask the deployment administrator to set the Supabase project URL, public key, and server-only secret or service-role key.' });
+  const missingConfig = !url || !isProjectUrl(url) ? 'SUPABASE_URL (or VITE_SUPABASE_URL)'
+    : !publicKey || publicKey.startsWith('sb_secret_') ? 'the Supabase publishable or anon key'
+    : !secret || secret === publicKey || secret.startsWith('sb_publishable_') ? 'SUPABASE_SECRET_KEY or SUPABASE_SERVICE_ROLE_KEY'
+    : '';
+  if (missingConfig) {
+    return res.status(503).json({ error: `Staff account setup is incomplete. Ask the deployment administrator to verify ${missingConfig} in the API environment.` });
   }
 
   const username = text(body.username, 61).toLowerCase();
@@ -124,15 +130,18 @@ export default async function handler(req: any, res: any) {
 
     const id = crypto.randomUUID();
     const authUserId = created.user.id;
-    const { error: rosterError, status: rosterStatus } = await service.from('lft_technicians').insert({
+    const rosterEntry = {
       id, auth_user_id: authUserId, username, name, email,
       barangay: assigned.join(', '), assigned_barangays: assigned,
       contact_number: text(body.contactNumber, 30), terrain: text(body.terrain),
       area_ha: Math.max(0, Number(body.areaHa) || 0), puroks: Math.max(0, Math.trunc(Number(body.puroks) || 0)),
       photo_url: text(body.photoUrl, 2048), status
-    });
+    };
+    const rosterColumns = Object.keys(rosterEntry).join(',');
+    const { data: savedAccount, error: rosterError, status: rosterStatus } = await service.from('lft_technicians')
+      .insert(rosterEntry).select(rosterColumns).single();
     if (rosterError) {
-      const check = await service.from('lft_technicians').select('id').eq('id', id).maybeSingle();
+      const check = await service.from('lft_technicians').select(rosterColumns).eq('id', id).maybeSingle();
       if (check.error) return res.status(503).json({ error: 'Supabase could not confirm the roster entry. Check whether the officer was saved before retrying.' });
       if (!check.data) {
         const cleanup = await service.auth.admin.deleteUser(authUserId);
@@ -145,8 +154,9 @@ export default async function handler(req: any, res: any) {
         }
         return serviceError(res, 'save LFT roster (Auth user rolled back)', { code: rosterError.code, status: rosterStatus });
       }
+      return res.status(201).json({ id, account: check.data });
     }
-    return res.status(201).json({ id });
+    return res.status(201).json({ id, account: savedAccount });
   } catch {
     return serviceError(res, 'unexpected staff request failure');
   }

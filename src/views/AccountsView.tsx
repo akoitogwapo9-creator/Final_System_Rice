@@ -48,7 +48,6 @@ import {
   EyeOff
 } from 'lucide-react';
 import { uploadFarmPhoto } from '../utils/supabaseClient';
-import { provisionLftAccount } from '../utils/staffAccounts';
 import { SafeImage } from '../components/SafeImage';
 
 export const AccountsView: React.FC = () => {
@@ -58,7 +57,7 @@ export const AccountsView: React.FC = () => {
     parcels,
     lftAccounts,
     barangayProfiles,
-    syncWithSupabase,
+    createLftAccount,
     updateLftAccount,
     deleteLftAccount,
     resetLftAccounts,
@@ -354,14 +353,16 @@ export const AccountsView: React.FC = () => {
     }
     setIsSaving(true);
     try {
-      const saved = editingAccount
-        ? await updateLftAccount(editingAccount.id, account)
-        : Boolean(await provisionLftAccount(account, initialPassword));
-      if (!saved) {
-        setSaveError('Supabase could not save this LFT account. Check your connection and admin access.');
-        return;
+      if (editingAccount) {
+        const saved = await updateLftAccount(editingAccount.id, account);
+        if (!saved) {
+          setSaveError('Supabase could not save this LFT account. Check your connection and admin access.');
+          return;
+        }
+      } else {
+        await createLftAccount(account, initialPassword);
+        setSearchTerm('');
       }
-      if (!editingAccount) void syncWithSupabase();
       setInitialPassword('');
       setShowInitialPassword(false);
       showToast(editingAccount ? 'LFT account updated.' : 'LFT account created.');
@@ -446,7 +447,7 @@ export const AccountsView: React.FC = () => {
     );
   }, [searchTerm, currentUser]);
 
-  const totalAccountsCount = (adminMatches ? 1 : 0) + filteredAccounts.length;
+  const totalAccountsCount = 1 + lftAccounts.length;
 
 
   return (
@@ -651,7 +652,7 @@ export const AccountsView: React.FC = () => {
               )}
 
               {/* Empty State */}
-              {totalAccountsCount === 0 && (
+              {!adminMatches && filteredAccounts.length === 0 && (
                 <tr>
                   <td colSpan={6} className="px-5 py-12 text-center text-xs text-slate-400">
                     No system accounts match your search criteria.
