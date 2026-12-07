@@ -24,6 +24,25 @@ export const BARANGAY_PARCEL_CODES: Record<OfficialBarangay, string> = {
   'Sap-ang': 'SAP'
 };
 
+// PSA PSGC correspondence codes for the barangays of Silago (08-64-16).
+export const BARANGAY_RSBSA_CODES: Record<OfficialBarangay, string> = {
+  Balagawan: '002',
+  Catmon: '003',
+  'Poblacion District 1': '004',
+  'Poblacion District 2': '005',
+  Hingatungan: '006',
+  Katipunan: '007',
+  Laguma: '008',
+  Mercedes: '009',
+  Puntana: '010',
+  Salvacion: '011',
+  'Sap-ang': '012',
+  Sudmon: '013',
+  'Tuba-on': '014',
+  Tubod: '015',
+  Imelda: '016'
+};
+
 // Default terrain groups for barangays with existing classifications.
 export const COASTAL_BARANGAYS: OfficialBarangay[] = [
   'Balagawan',

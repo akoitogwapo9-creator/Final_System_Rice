@@ -1,3 +1,4 @@
+import { parcelAreaHa } from '../utils/parcelGeometry';
 import { farmLabel, farmerKey } from '../data/officeRegistry';
 import { formatRegistryName } from '../data/registryPreferences';
 import React, { useEffect, useRef, useState, useMemo, useCallback } from 'react';
@@ -244,19 +245,8 @@ function calculateDistanceMeters(lat1: number, lon1: number, lat2: number, lon2:
 }
 
 function calculatePolygonAreaHectares(points: [number, number][]): { sqMeters: number; hectares: number } {
-  if (points.length < 3) return { sqMeters: 0, hectares: 0 };
-  const R = 6378137;
-  let total = 0;
-  const radPoints = points.map(([lat, lng]) => [lat * (Math.PI / 180), lng * (Math.PI / 180)]);
-  const n = radPoints.length;
-  for (let i = 0; i < n; i++) {
-    const p1 = radPoints[i];
-    const p2 = radPoints[(i + 1) % n];
-    total += (p2[1] - p1[1]) * (2 + Math.sin(p1[0]) + Math.sin(p2[0]));
-  }
-  const sqMeters = Math.abs((total * R * R) / 2.0);
-  const hectares = sqMeters / 10000;
-  return { sqMeters, hectares };
+  const hectares = parcelAreaHa(points);
+  return { sqMeters: hectares * 10_000, hectares };
 }
 
 function calculatePolygonCentroid(points: [number, number][]): { lat: number; lng: number } {

@@ -3,12 +3,13 @@ import { farmerKey, farmerReference, groupFarmerParcels } from '../data/officeRe
 import type { FarmParcel } from '../types';
 import { OFFICE_INPUT_CLASS, OFFICE_LABEL_CLASS } from './OfficeFormPrimitives';
 
-export function FarmerCombobox({ parcels, value, onChange, label = 'Registered Farmer', clearLabel }: {
+export function FarmerCombobox({ parcels, value, onChange, label = 'Registered Farmer', clearLabel, registrationLabels = false }: {
   parcels: FarmParcel[];
   value: string;
   onChange: (key: string) => void;
   label?: string;
   clearLabel?: string;
+  registrationLabels?: boolean;
 }) {
   const id = useId();
   const [query, setQuery] = useState('');
@@ -16,10 +17,15 @@ export function FarmerCombobox({ parcels, value, onChange, label = 'Registered F
   const [active, setActive] = useState(0);
   const farmers = useMemo(() => groupFarmerParcels(parcels), [parcels]);
   const selected = farmers.find(parcel => farmerKey(parcel) === value);
-  const getLabel = (parcel: FarmParcel) => `${parcel.raiserName} · ${farmerReference(parcel) || parcel.tagNumber}`;
+  const getLabel = (parcel: FarmParcel) => {
+    if (!registrationLabels) return `${parcel.raiserName} · ${farmerReference(parcel) || parcel.tagNumber}`;
+    const { farmerFamilyName, farmerGivenName } = parcel;
+    const name = farmerFamilyName && farmerGivenName ? `${farmerFamilyName}, ${farmerGivenName}` : parcel.raiserName;
+    return `${name.toUpperCase()} · ${farmerReference(parcel) || 'NO RSBSA'}`;
+  };
   const terms = query.toLowerCase().trim().split(/[\s,]+/).filter(Boolean);
   const matches = farmers.filter(parcel => {
-    const name = getLabel(parcel).toLowerCase();
+    const name = `${getLabel(parcel)} ${parcel.raiserName}`.toLowerCase();
     const reference = farmerReference(parcel).replace(/-/g, '');
     return terms.every(term => name.includes(term) || (/^[\d-]+$/.test(term) && reference.includes(term.replace(/-/g, ''))));
   }).slice(0, 50);
