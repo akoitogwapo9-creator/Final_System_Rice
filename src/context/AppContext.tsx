@@ -1359,6 +1359,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode; syncPortalNaviga
     // A roster read started before provisioning can omit the newly committed row.
     lftRosterRead.current++;
     setLftAccounts(previous => [created, ...previous.filter(item => item.id !== created.id)]);
+    void fetchLftAccounts().catch(error => console.warn('Unable to refresh the LFT roster after account creation:', error));
   };
 
   const updateLftAccount = async (id: string, updates: Partial<LftAccount>) => {

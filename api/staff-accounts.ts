@@ -1,5 +1,6 @@
 import { createClient } from '@supabase/supabase-js';
 import { OFFICIAL_15_BARANGAYS } from '../src/data/officialBarangayNames.ts';
+import { DEFAULT_SUPABASE_URL, DEFAULT_SUPABASE_PUBLISHABLE_KEY } from '../src/data/supabaseProject.ts';
 import { isAccountActive } from '../src/types.ts';
 
 const validUsername = /^[a-z0-9][a-z0-9._-]{1,59}$/;
@@ -22,20 +23,26 @@ function isProjectUrl(url: string) {
   }
 }
 
-type UpstreamError = { code?: string; status?: number };
+type UpstreamError = { code?: string; status?: number; message?: string };
+
+function failureReason(stage: string, error?: UpstreamError) {
+  const code = error?.code || (error?.status ? `HTTP ${error.status}` : '');
+  return `${stage} failed${code ? ` (${code})` : ''}${error?.message ? `: ${error.message}` : '.'}`;
+}
 
 function serviceError(res: any, stage: string, error?: UpstreamError) {
   console.warn('Staff account backend error', { stage, code: error?.code, status: error?.status });
+  const reason = failureReason(stage, error);
   if (['42P01', '42703', 'PGRST202', 'PGRST204', 'PGRST205'].includes(error?.code ?? '')) {
-    return res.status(503).json({ error: 'The staff database schema is incomplete. Ask the deployment administrator to apply the staff accounts migrations.' });
+    return res.status(503).json({ error: `${reason} Ask the deployment administrator to apply the staff accounts migrations.` });
   }
   if (error?.code === '42501' && stage.includes('LFT')) {
-    return res.status(503).json({ error: 'The server cannot access the LFT roster. Ask the deployment administrator to apply the staff service grants migration and check the server-only Supabase key.' });
+    return res.status(503).json({ error: `${reason} Ask the deployment administrator to apply the staff service grants migration and check the server-only Supabase key.` });
   }
   if (error?.status === 401 || error?.status === 403 || error?.code === '42501') {
-    return res.status(503).json({ error: 'Supabase rejected the staff service credentials or permissions. Ask the deployment administrator to verify the project keys and staff database grants.' });
+    return res.status(503).json({ error: `${reason} Ask the deployment administrator to verify the project keys and staff database grants.` });
   }
-  return res.status(503).json({ error: 'Supabase could not complete the staff account request. Check the account list before retrying. If it persists, ask the deployment administrator to check the function logs.' });
+  return res.status(503).json({ error: `${reason} Check the account list before retrying.` });
 }
 
 export default async function handler(req: any, res: any) {
@@ -51,10 +58,11 @@ export default async function handler(req: any, res: any) {
     return res.status(401).json({ error: 'Sign in as Central Admin and try again.' });
   }
 
-  const url = envValue('SUPABASE_URL', 'VITE_SUPABASE_URL');
-  const publicKey = envValue('SUPABASE_PUBLISHABLE_KEY', 'SUPABASE_ANON_KEY', 'VITE_SUPABASE_PUBLISHABLE_KEY', 'VITE_SUPABASE_ANON_KEY');
+  const url = envValue('SUPABASE_URL', 'VITE_SUPABASE_URL') ?? DEFAULT_SUPABASE_URL;
+  const publicKey = envValue('SUPABASE_PUBLISHABLE_KEY', 'SUPABASE_ANON_KEY', 'VITE_SUPABASE_ANON_KEY', 'VITE_SUPABASE_PUBLISHABLE_KEY')
+    ?? (url.replace(/\/$/, '') === DEFAULT_SUPABASE_URL ? DEFAULT_SUPABASE_PUBLISHABLE_KEY : undefined);
   const secret = envValue('SUPABASE_SECRET_KEY', 'SUPABASE_SERVICE_ROLE_KEY');
-  const missingConfig = !url || !isProjectUrl(url) ? 'SUPABASE_URL (or VITE_SUPABASE_URL)'
+  const missingConfig = !isProjectUrl(url) ? 'SUPABASE_URL (or VITE_SUPABASE_URL)'
     : !publicKey || publicKey.startsWith('sb_secret_') ? 'the Supabase publishable or anon key'
     : !secret || secret === publicKey || secret.startsWith('sb_publishable_') ? 'SUPABASE_SECRET_KEY or SUPABASE_SERVICE_ROLE_KEY'
     : '';
@@ -97,24 +105,25 @@ export default async function handler(req: any, res: any) {
 
     const name = text(body.name);
     const email = text(body.email, 255).toLowerCase();
-    const status = ['Active / Certified', 'Pending Activation', 'Disabled / Inactive'].includes(body.status)
-      ? body.status : 'Active / Certified';
+    const status = body.status;
     const assigned: string[] = Array.isArray(body.assignedBarangays) ? [...new Set<string>(body.assignedBarangays)] : [];
     const allowed = new Set<string>(OFFICIAL_15_BARANGAYS);
     const validationError = !name ? 'Enter the officer’s full name.'
       : !validEmail.test(email) ? 'Enter a valid email address for the officer.'
       : !validUsername.test(username) || reservedUsernames.has(username) ? 'Choose a non-reserved username of 2–60 letters, digits, periods, underscores, or hyphens.'
       : password.length < 8 || password.length > 1024 ? 'Enter an initial password of 8–1024 characters.'
+      : !['Active / Certified', 'Pending Activation', 'Disabled / Inactive'].includes(status) ? 'Select a valid account status.'
       : !assigned.length || assigned.some(value => !allowed.has(value)) ? 'Select at least one official Silago barangay.'
       : '';
     if (validationError) return res.status(400).json({ error: validationError });
 
     const { data: usernames, error: lookupError, status: lookupStatus } = await service.from('lft_technicians')
       .select('id').ilike('username', username.replaceAll('_', '\\_')).limit(1);
-    if (lookupError) return serviceError(res, 'check LFT username', { code: lookupError.code, status: lookupStatus });
+    if (lookupError) return serviceError(res, 'Checking the LFT username', { ...lookupError, status: lookupStatus });
     if (usernames?.length) return res.status(409).json({ error: 'This username is already in use.' });
 
     const { data: created, error: createError } = await service.auth.admin.createUser({
+      // Roster status gates portal access. Pre-confirming also lets an admin activate a pending officer through the roster.
       email, password, email_confirm: true
     });
     if (createError || !created?.user) {
@@ -123,9 +132,9 @@ export default async function handler(req: any, res: any) {
       }
       if (createError?.code === 'weak_password' || createError?.code === 'email_address_invalid' ||
           createError?.code === 'validation_failed') {
-        return res.status(400).json({ error: 'Supabase rejected the email or password. Check the address and choose a stronger initial password.' });
+        return res.status(400).json({ error: failureReason('Creating the authentication user', createError) });
       }
-      return serviceError(res, 'create Auth user', createError ?? undefined);
+      return serviceError(res, 'Creating the authentication user', createError ?? { message: 'Supabase returned no user ID.' });
     }
 
     const id = crypto.randomUUID();
@@ -142,17 +151,25 @@ export default async function handler(req: any, res: any) {
       .insert(rosterEntry).select(rosterColumns).single();
     if (rosterError) {
       const check = await service.from('lft_technicians').select(rosterColumns).eq('id', id).maybeSingle();
-      if (check.error) return res.status(503).json({ error: 'Supabase could not confirm the roster entry. Check whether the officer was saved before retrying.' });
+      if (check.error) {
+        return res.status(503).json({
+          error: `${failureReason('Saving the LFT roster entry', rosterError)} ${failureReason('Checking whether the entry was saved', check.error)} Check the account list before retrying.`
+        });
+      }
       if (!check.data) {
         const cleanup = await service.auth.admin.deleteUser(authUserId);
         if (cleanup.error) {
           console.warn('Staff account rollback failed', { rosterCode: rosterError.code, authCode: cleanup.error.code });
-          return res.status(503).json({ error: 'The roster entry failed and the new sign-in could not be removed. Ask the deployment administrator to check Supabase Auth before retrying.' });
+          return res.status(503).json({
+            error: `${failureReason('Saving the LFT roster entry', rosterError)} ${failureReason('Removing the new authentication user', cleanup.error)} Ask the deployment administrator to check Supabase Auth before retrying.`
+          });
         }
         if (rosterError.code === '23505') {
-          return res.status(409).json({ error: 'The roster entry conflicts with an existing account. Check the username and email. The new sign-in was rolled back.' });
+          return res.status(409).json({
+            error: `${failureReason('Saving the LFT roster entry', rosterError)} Check the username and email. The new authentication user was removed.`
+          });
         }
-        return serviceError(res, 'save LFT roster (Auth user rolled back)', { code: rosterError.code, status: rosterStatus });
+        return serviceError(res, 'Saving the LFT roster entry (authentication user removed)', { ...rosterError, status: rosterStatus });
       }
       return res.status(201).json({ id, account: check.data });
     }
