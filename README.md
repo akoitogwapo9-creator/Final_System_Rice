@@ -57,7 +57,7 @@ git push -u origin main
    `SUPABASE_PUBLISHABLE_KEY` (or `SUPABASE_ANON_KEY`) as server overrides.
    Keep the server URL and all keys on the same project as the browser configuration.
    Keep privileged keys out of `VITE_*` variables.
-7. Apply the [direct LFT account creation migration](supabase/migrations/20261208150719_direct_lft_account_creation.sql)
+7. Apply the [direct LFT account creation migration](supabase/migrations/20261208152702_direct_lft_account_creation.sql)
    before deploying the updated client.
 8. In **User Accounts**, enter the officer’s full name, username, and initial
    password. Email, contact number, profile photo, and barangay assignments are
