@@ -290,14 +290,14 @@ export function normalizeLftAccount(row: any): LftAccount {
     id,
     authUserId: row.auth_user_id || row.authUserId || undefined,
     name: row.name || row.full_name || 'LFT Technician',
-    barangay: row.barangay || (assigned.length > 0 ? assigned.join(', ') : 'Silago'),
+    barangay: row.barangay || assigned.join(', '),
     assignedBarangays: assigned,
     username: row.username || id.toLowerCase().replace(/[^a-z0-9]/g, '.'),
     contactNumber: row.contactNumber || row.contact_number || row.phone || '',
     terrain: row.terrain || 'Lowland & Rice Sector',
     areaHa: Number(row.areaHa ?? row.area_ha ?? 0),
     status: row.status || 'Certified Field LFT (Active)',
-    email: row.email || `${row.username || 'lft'}@silago-agriculture.gov.ph`,
+    email: row.email ?? '',
     puroks: Number(row.puroks || 0),
     photoUrl: row.photoUrl || row.photo_url,
     ...(row.password ? { password: row.password } : {})
@@ -1248,6 +1248,16 @@ export const supabaseDb = {
       photo: account.photoUrl ?? null
     });
     if (error) throw error;
+  },
+
+  async createLftAccount(account: Omit<LftAccount, 'id'>, password: string): Promise<LftAccount> {
+    const { data, error } = await supabaseClient.rpc('registry_create_lft_account', {
+      account: { ...account, password }
+    });
+    if (error?.code === '23505') throw new Error('This username is already in use.');
+    if (error) throw new Error(error.message);
+    if (!data?.id) throw new Error('The database did not confirm that the account was saved.');
+    return normalizeLftAccount(data);
   },
 
   /**

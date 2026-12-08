@@ -1,19 +1,15 @@
 import { supabase } from '../supabase';
-import { normalizeLftAccount } from './supabaseClient';
-import type { LftAccount } from '../types';
 
-async function requestStaffAccount(body: object, token?: string) {
+async function requestStaffAccount(body: object) {
   let response: Response;
   try {
     response = await fetch('/api/staff-accounts', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body)
     });
   } catch {
-    throw new Error(token
-      ? 'Could not reach the staff account API. Check your connection and the account list before retrying.'
-      : 'Could not reach staff sign-in. Check your connection and try again.');
+    throw new Error('Could not reach staff sign-in. Check your connection and try again.');
   }
 
   const result = await response.json().catch(() => null);
@@ -25,16 +21,6 @@ async function requestStaffAccount(body: object, token?: string) {
     throw new Error(`The staff account API returned HTTP ${response.status}. Ask the deployment administrator to check the function logs.`);
   }
   return result;
-}
-
-export async function provisionLftAccount(account: Omit<LftAccount, 'id'>, password: string): Promise<LftAccount> {
-  const { data: { session }, error } = await supabase.auth.getSession();
-  if (error || !session) throw new Error('Your admin session is unavailable. Sign in as Central Admin and try again.');
-  const result = await requestStaffAccount({ ...account, password, action: 'create' }, session.access_token);
-  if (typeof result?.id !== 'string' || !result.id) {
-    throw new Error('The staff account API did not confirm creation. Check the account list before retrying.');
-  }
-  return normalizeLftAccount(result.account?.id === result.id ? result.account : { ...account, id: result.id });
 }
 
 export async function signInLftByUsername(username: string, password: string) {

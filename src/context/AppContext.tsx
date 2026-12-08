@@ -1,4 +1,3 @@
-import { provisionLftAccount } from '../utils/staffAccounts';
 import { distributionQueueKey, readDistributionQueue, syncDistributionQueue } from '../utils/officeDistribution';
 import { boundaryKey, farmerKey, farmLabel } from '../data/officeRegistry';
 import { RegistryPreferences, REGISTRY_PREFERENCES_KEY, normalizeRegistryPreferences, readRegistryPreferences } from '../data/registryPreferences';
@@ -688,7 +687,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode; syncPortalNaviga
           photoUrl: profile?.photoUrl || user.user_metadata?.avatar_url
         };
       }
-      return { ...staff, email: user.email || staff.email };
+      return staff;
     };
 
     let authChange = 0;
@@ -1353,8 +1352,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode; syncPortalNaviga
   };
 
   const createLftAccount = async (account: Omit<LftAccount, 'id'>, password: string) => {
-    if (!canUserManageLftAccounts(currentUser)) throw new Error('Sign in as Central Admin and try again.');
-    const created = await provisionLftAccount(account, password);
+    const created = await supabaseDb.createLftAccount(account, password);
     if (activeParcelOwner.current !== parcelOwner) return;
     // A roster read started before provisioning can omit the newly committed row.
     lftRosterRead.current++;

@@ -66,11 +66,6 @@ export const LoginModal: React.FC<LoginModalProps> = ({ isOpen, onClose, onSucce
     const testAccountIdentifiers = ['silago.test', 'silago.test@local.invalid'];
     const isTestAccount = testAccountIdentifiers.includes(cleanUser.toLowerCase());
 
-    if (isTestAccount && !import.meta.env.DEV) {
-      setError('The Silago test account works only in local development. Start the app with `npm run dev` and try again.');
-      return;
-    }
-
     // Development-only account for local UI and workflow review. Vite removes this branch from production builds.
     if (import.meta.env.DEV && isTestAccount && password === 'TestSilago2026!') {
       resetLoginRateLimit();
@@ -89,12 +84,6 @@ export const LoginModal: React.FC<LoginModalProps> = ({ isOpen, onClose, onSucce
       return;
     }
 
-    if (isTestAccount) {
-      const wait = recordLoginFailure();
-      setError(wait > 0 ? `Too many failed attempts. Locked for ${wait}s.` : 'Invalid username or password. Please try again.');
-      return;
-    }
-
     setIsSubmittingLogin(true);
     setError('');
     try {
@@ -103,12 +92,17 @@ export const LoginModal: React.FC<LoginModalProps> = ({ isOpen, onClose, onSucce
         return;
       }
 
-      const email = normalizedUsername.includes('@')
-        ? normalizedUsername
-        : ADMIN_USERNAMES.has(normalizedUsername) ? DEFAULT_ADMIN_EMAIL : matchedLft?.email;
-      const { data: auth, error: signInError } = email?.trim()
-        ? await supabase.auth.signInWithPassword({ email: email.trim().toLowerCase(), password })
+      const email = matchedLft
+        ? (matchedLft.id === matchedLft.authUserId ? undefined : matchedLft.email)
+        : normalizedUsername.includes('@') ? normalizedUsername
+        : ADMIN_USERNAMES.has(normalizedUsername) ? DEFAULT_ADMIN_EMAIL : undefined;
+      let result = email
+        ? await supabase.auth.signInWithPassword({ email, password })
         : await signInLftByUsername(normalizedUsername, password);
+      if (email && !matchedLft && result.error?.code === 'invalid_credentials') {
+        result = await signInLftByUsername(normalizedUsername, password);
+      }
+      const { data: auth, error: signInError } = result;
       if (signInError) {
         if (signInError.code === 'email_not_confirmed') {
           setError('Confirm the account email in Supabase before signing in.');
@@ -134,7 +128,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({ isOpen, onClose, onSucce
         return;
       }
       resetLoginRateLimit();
-      const resolved = { ...staff, email: auth.user?.email || staff.email };
+      const resolved = { ...staff, email: staff.role === 'Central Admin' ? auth.user?.email || staff.email : staff.email };
       setCurrentUser(resolved);
       onClose();
       onSuccess?.(resolved);

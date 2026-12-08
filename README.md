@@ -31,7 +31,7 @@ git push -u origin main
 4. Add the following **Environment Variables** in the Vercel project settings:
    - `VITE_SUPABASE_URL` = Your Supabase Project URL (e.g. `https://wqfledwavyqtlgnpgvoi.supabase.co` or from your project)
    - `VITE_SUPABASE_PUBLISHABLE_KEY` or `VITE_SUPABASE_ANON_KEY` = The project's public key
-   - `SUPABASE_SECRET_KEY` or `SUPABASE_SERVICE_ROLE_KEY` = The same project's server-only key for staff account creation and username sign-in
+   - `SUPABASE_SECRET_KEY` or `SUPABASE_SERVICE_ROLE_KEY` = The same project's server-only key for staff username sign-in
    - `GEMINI_API_KEY` = Your Google Gemini API Key (optional, for RiceSsistant AI Chatbot)
 5. Click **Deploy**.
 
@@ -57,9 +57,12 @@ git push -u origin main
    `SUPABASE_PUBLISHABLE_KEY` (or `SUPABASE_ANON_KEY`) as server overrides.
    Keep the server URL and all keys on the same project as the browser configuration.
    Keep privileged keys out of `VITE_*` variables.
-7. In **User Accounts**, enter the officer’s username, email, initial password,
-   and barangays. The app creates the Auth user and roster link together. The
-   officer can then sign in with the username or email.
+7. Apply the [direct LFT account creation migration](supabase/migrations/20261208150719_direct_lft_account_creation.sql)
+   before deploying the updated client.
+8. In **User Accounts**, enter the officer’s full name, username, and initial
+   password. Email, contact number, profile photo, and barangay assignments are
+   optional. The database saves the officer and sign-in credentials together.
+   New officers sign in with their username.
 
 Existing Auth users retain their credentials. Existing phone-only identities
 need their UUID linked in `lft_technicians.auth_user_id` for role lookup.

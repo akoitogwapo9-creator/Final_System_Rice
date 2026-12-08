@@ -176,7 +176,7 @@ export const AccountsView: React.FC = () => {
       name: '',
       barangay: '',
       username: '',
-      contactNumber: '0917-000-0000',
+      contactNumber: '',
       terrain: 'NIA Irrigated Lowland & River Basin Sector',
       areaHa: 20.0,
       status: 'Active / Certified',
@@ -200,7 +200,7 @@ export const AccountsView: React.FC = () => {
       terrain: acc.terrain,
       areaHa: acc.areaHa,
       status: acc.status || 'Active / Certified',
-      email: acc.email || `${acc.username.replace('@', '')}@silago-agriculture.gov.ph`,
+      email: acc.email || '',
       puroks: acc.puroks || 20,
       photoUrl: acc.photoUrl || '',
     });
@@ -316,21 +316,15 @@ export const AccountsView: React.FC = () => {
     const email = formData.email.trim().toLowerCase();
     const assignedBarangays = parseAssignedBarangays(formData.barangay);
 
-    if (!name || !email || !assignedBarangays.length) {
-      setSaveError('Enter the officer name, registered email, and at least one assigned barangay.');
+    const username = formData.username.trim().toLowerCase();
+    if (!name || !username || (!editingAccount && !initialPassword)) {
+      setSaveError(editingAccount
+        ? 'Enter the officer’s full name and login username.'
+        : 'Enter the officer’s full name, login username, and initial password.');
       return;
     }
-    if (!/^[a-z0-9][a-z0-9._-]{1,59}$/i.test(formData.username.trim()) ||
-        ['admin', 'administrator', 'mao', 'silago.test'].includes(formData.username.trim().toLowerCase())) {
-      setSaveError('Choose an available username using letters, numbers, periods, underscores, or hyphens.');
-      return;
-    }
-    if (lftAccounts.some((account) => account.id !== editingAccount?.id && account.username.toLowerCase() === formData.username.trim().toLowerCase())) {
+    if (lftAccounts.some((account) => account.id !== editingAccount?.id && account.username.toLowerCase() === username)) {
       setSaveError('This username is already assigned to another LFT account.');
-      return;
-    }
-    if (lftAccounts.some((account) => account.id !== editingAccount?.id && account.email?.toLowerCase() === email)) {
-      setSaveError('This email is already assigned to another LFT account.');
       return;
     }
 
@@ -339,7 +333,7 @@ export const AccountsView: React.FC = () => {
       email,
       assignedBarangays,
       barangay: assignedBarangays.join(', '),
-      username: formData.username.trim().toLowerCase(),
+      username,
       contactNumber: formData.contactNumber.trim(),
       terrain: formData.terrain,
       areaHa: Number(formData.areaHa) || 0,
@@ -347,10 +341,6 @@ export const AccountsView: React.FC = () => {
       puroks: Number(formData.puroks) || 20,
       photoUrl: formData.photoUrl.trim() || undefined
     };
-    if (!editingAccount && initialPassword.length < 8) {
-      setSaveError('Enter an initial password of at least 8 characters.');
-      return;
-    }
     setIsSaving(true);
     try {
       if (editingAccount) {
@@ -388,8 +378,8 @@ export const AccountsView: React.FC = () => {
 
   // Helper to extract assigned barangay array for an officer
   const getOfficerBarangays = (officer: LftAccount): string[] => {
-    if (officer.assignedBarangays && officer.assignedBarangays.length > 0) {
-      return officer.assignedBarangays;
+    if (officer.assignedBarangays?.length || officer.id === officer.authUserId) {
+      return officer.assignedBarangays ?? [];
     }
     if (officer.name.toLowerCase().includes('wella')) {
       return ['Salvacion', 'Laguna', 'Poblacion District 1', 'Poblacion District 2', 'Sap-ang'];
@@ -403,12 +393,6 @@ export const AccountsView: React.FC = () => {
   const getOfficerId = (officer: LftAccount, idx: number): string => {
     if (officer.id && officer.id.startsWith('LFT-')) return officer.id;
     return `LFT-SLG-${String(idx + 1).padStart(3, '0')}`;
-  };
-
-  const getOfficerEmail = (officer: LftAccount): string => {
-    if (officer.email && officer.email.includes('@')) return officer.email;
-    const cleanUser = (officer.username || 'lft').replace('@', '').toLowerCase();
-    return `${cleanUser}@silago-agriculture.gov.ph`;
   };
 
   const getOfficerDisplayName = (officer: LftAccount): string => {
@@ -539,7 +523,7 @@ export const AccountsView: React.FC = () => {
 
                   {/* Assigned Jurisdiction */}
                   <td className="px-5 py-4 text-slate-700 font-medium text-xs">
-                    {officer.barangay.startsWith('Brgy.') ? officer.barangay : `Brgy. ${officer.barangay}`}
+                    {officer.barangay || 'Unassigned'}
                   </td>
 
                   {/* Login Email / Username */}
@@ -547,15 +531,13 @@ export const AccountsView: React.FC = () => {
                     <div className="font-semibold text-slate-900 text-xs font-mono">
                       {officer.username}
                     </div>
-                    <div className="text-[11px] text-slate-400 mt-0.5">
-                      {officer.email || `${officer.username.replace('@', '')}@gmail.com`}
-                    </div>
+                    {officer.email && <div className="text-[11px] text-slate-400 mt-0.5">{officer.email}</div>}
                   </td>
 
                   {/* Status */}
                   <td className="px-5 py-4">
                     <span className="inline-flex items-center rounded-full bg-[#f0f9ff] border border-[#bae6fd] px-2.5 py-0.5 text-[10px] font-bold text-[#0284c7]">
-                      ACTIVE
+                      {isAccountActive(officer.status) ? 'ACTIVE' : officer.status}
                     </span>
                   </td>
 
@@ -794,10 +776,10 @@ export const AccountsView: React.FC = () => {
                 <div className="space-y-1">
                   <label htmlFor="lft-account-email" className="font-bold text-slate-700">Official Municipal Email</label>
                   <input id="lft-account-email" autoComplete="email"
-                    type="email"
-                    required
-                    readOnly={Boolean(editingAccount?.authUserId)}
-                    title={editingAccount?.authUserId ? 'This email is linked to the officer’s Supabase sign-in.' : undefined}
+                    type="text"
+                    inputMode="email"
+                    readOnly={Boolean(editingAccount?.authUserId && editingAccount.authUserId !== editingAccount.id)}
+                    title={editingAccount?.authUserId && editingAccount.authUserId !== editingAccount.id ? 'This email is linked to the officer’s Supabase sign-in.' : undefined}
                     value={formData.email}
                     onChange={(e) => setFormData({ ...formData, email: e.target.value })}
                     placeholder="e.g. wella.bongon@silago-agriculture.gov.ph"
@@ -810,7 +792,7 @@ export const AccountsView: React.FC = () => {
                     <div className="relative">
                       <input id="lft-initial-password" type={showInitialPassword ? 'text' : 'password'}
                         value={initialPassword} onChange={(event) => setInitialPassword(event.target.value)}
-                        minLength={8} required autoComplete="new-password"
+                        required autoComplete="new-password"
                         className="w-full rounded-xl border border-slate-300 px-3 py-2 pr-10 text-xs focus:outline-none focus:ring-2 focus:ring-emerald-600" />
                       <button type="button" onClick={() => setShowInitialPassword(!showInitialPassword)}
                         aria-label={showInitialPassword ? 'Hide initial password' : 'Show initial password'} className="absolute right-2 top-2 text-slate-600">
@@ -820,8 +802,8 @@ export const AccountsView: React.FC = () => {
                   </div>
                 )}
                 <div className="space-y-1">
-                  <label htmlFor="lft-account-status" className="font-bold text-slate-700">Account Status *</label>
-                  <select id="lft-account-status" required
+                  <label htmlFor="lft-account-status" className="font-bold text-slate-700">Account Status</label>
+                  <select id="lft-account-status"
                     value={isAccountActive(formData.status) ? 'Active / Certified' : formData.status}
                     onChange={(e) => setFormData({ ...formData, status: e.target.value })}
                     className="w-full px-2.5 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-emerald-600 focus:outline-none text-xs bg-white font-medium"
@@ -863,7 +845,8 @@ export const AccountsView: React.FC = () => {
                     )}
                   </div>
                   <input id="lft-account-photo" autoComplete="url"
-                    type="url"
+                    type="text"
+                    inputMode="url"
                     value={formData.photoUrl}
                     onChange={(e) => setFormData({ ...formData, photoUrl: e.target.value })}
                     placeholder="Paste direct URL or upload photo"
