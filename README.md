@@ -58,8 +58,8 @@ git push -u origin main
    Keep the server URL and all keys on the same project as the browser configuration.
    Keep privileged keys out of `VITE_*` variables.
 7. Apply the [direct LFT account creation migration](supabase/migrations/20261208152702_direct_lft_account_creation.sql),
-   the [direct LFT sign-in migration](supabase/migrations/20261209154928_direct_lft_sign_in.sql),
-   and the [LFT account insert migration](supabase/migrations/20261209160530_insert_lft_officer_account.sql)
+   the [direct LFT sign-in migration](supabase/migrations/20261209162604_direct_lft_sign_in.sql),
+   and the [LFT account insert migration](supabase/migrations/20261209162608_insert_lft_officer_account.sql)
    before deploying the updated client.
 8. In **User Accounts**, enter the officer’s full name, username, and initial
    password, and select at least one barangay. Email, contact number, and
