@@ -47,6 +47,7 @@ import {
   readSessionActiveTab,
   writeSessionActiveTab
 } from '../utils/sessionAuth';
+import { encodeLftPassword, isInternalLftLoginEmail } from '../utils/staffAccounts';
 
 export const DEFAULT_OFFICE_CONTACT_INFO: OfficeContactInfo = {
   schedule: 'Monday – Friday: 8:00 AM – 5:00 PM',
@@ -1352,6 +1353,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode; syncPortalNaviga
   };
 
   const createLftAccount = async (account: Omit<LftAccount, 'id'>, password: string) => {
+    if (!canUserManageLftAccounts(currentUser)) throw new Error('Sign in as Central Admin to create LFT accounts.');
     const created = await supabaseDb.createLftAccount(account, password);
     if (activeParcelOwner.current !== parcelOwner) return;
     // A roster read started before provisioning can omit the newly committed row.
@@ -1748,14 +1750,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode; syncPortalNaviga
       const { data: { user }, error: userError } = await supabase.auth.getUser();
       if (userError || !user || user.is_anonymous) return 'Sign in before changing your password.';
       const credentials = user.email ? { email: user.email } : { phone: user.phone || '' };
+      const internalLogin = isInternalLftLoginEmail(user.email);
+      const verifiedPassword = internalLogin ? await encodeLftPassword(currentPassword) : currentPassword;
       const { error: verificationError } = await supabase.auth.signInWithPassword({
         ...credentials,
-        password: currentPassword
+        password: verifiedPassword
       });
       if (verificationError) return 'Unable to verify the current password.';
       const { error } = await supabase.auth.updateUser({
-        password: newPassword,
-        current_password: currentPassword
+        password: internalLogin ? await encodeLftPassword(newPassword) : newPassword,
+        current_password: verifiedPassword
       });
       return error?.message || null;
     } catch {

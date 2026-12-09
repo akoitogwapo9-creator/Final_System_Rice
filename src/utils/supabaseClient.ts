@@ -1255,7 +1255,9 @@ export const supabaseDb = {
       account: { ...account, password }
     });
     if (error?.code === '23505') throw new Error('This username is already in use.');
-    if (error) throw new Error(error.message);
+    if (error?.code === '42501') throw new Error('Sign in as Central Admin to create LFT accounts.');
+    if (error?.code === '22023') throw new Error(error.message);
+    if (error) throw new Error('Supabase could not save the LFT account. Please try again.');
     if (!data?.id) throw new Error('The database did not confirm that the account was saved.');
     return normalizeLftAccount(data);
   },

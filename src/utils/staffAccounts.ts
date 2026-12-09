@@ -1,5 +1,22 @@
 import { supabase } from '../supabase';
 
+export const isInternalLftLoginEmail = (email: string | undefined) =>
+  /^lft-[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}@silago\.invalid$/i.test(email || '');
+
+export async function encodeLftPassword(password: string): Promise<string> {
+  // The account creation RPC prehashes the password before bcrypt.
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(password));
+  return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
+}
+
+export async function signInDirectLft(identifier: string, password: string) {
+  const { data: email, error } = await supabase.rpc('registry_lft_login_email', { identifier });
+  if (error) throw error;
+  if (email === null) return null;
+  if (!email) throw new Error('Invalid username or password.');
+  return supabase.auth.signInWithPassword({ email, password: await encodeLftPassword(password) });
+}
+
 async function requestStaffAccount(body: object) {
   let response: Response;
   try {

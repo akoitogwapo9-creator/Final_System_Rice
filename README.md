@@ -31,7 +31,7 @@ git push -u origin main
 4. Add the following **Environment Variables** in the Vercel project settings:
    - `VITE_SUPABASE_URL` = Your Supabase Project URL (e.g. `https://wqfledwavyqtlgnpgvoi.supabase.co` or from your project)
    - `VITE_SUPABASE_PUBLISHABLE_KEY` or `VITE_SUPABASE_ANON_KEY` = The project's public key
-   - `SUPABASE_SECRET_KEY` or `SUPABASE_SERVICE_ROLE_KEY` = The same project's server-only key for staff username sign-in
+   - `SUPABASE_SECRET_KEY` or `SUPABASE_SERVICE_ROLE_KEY` = The same project's server-only key for legacy staff username sign-in
    - `GEMINI_API_KEY` = Your Google Gemini API Key (optional, for RiceSsistant AI Chatbot)
 5. Click **Deploy**.
 
@@ -52,17 +52,18 @@ git push -u origin main
    to each officer’s assigned barangays.
 5. Apply the [staff service roster grants migration](supabase/migrations/20261201041153_staff_service_roster_grants.sql).
    It gives the server role explicit read and insert privileges on the LFT roster.
-6. Set the server-only key in each environment that serves `/api/staff-accounts`
+6. For legacy staff username sign-in, set the server-only key in each environment that serves `/api/staff-accounts`
    and redeploy. The API can use `SUPABASE_URL` and
    `SUPABASE_PUBLISHABLE_KEY` (or `SUPABASE_ANON_KEY`) as server overrides.
    Keep the server URL and all keys on the same project as the browser configuration.
    Keep privileged keys out of `VITE_*` variables.
 7. Apply the [direct LFT account creation migration](supabase/migrations/20261208152702_direct_lft_account_creation.sql)
+   and the [direct LFT sign-in migration](supabase/migrations/20261209154928_direct_lft_sign_in.sql)
    before deploying the updated client.
 8. In **User Accounts**, enter the officer’s full name, username, and initial
    password. Email, contact number, profile photo, and barangay assignments are
    optional. The database saves the officer and sign-in credentials together.
-   New officers sign in with their username.
+   New officers sign in directly through Supabase with their username or a unique email on their officer record.
 
 Existing Auth users retain their credentials. Existing phone-only identities
 need their UUID linked in `lft_technicians.auth_user_id` for role lookup.
