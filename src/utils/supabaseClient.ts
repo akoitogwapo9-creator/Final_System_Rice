@@ -1251,9 +1251,24 @@ export const supabaseDb = {
   },
 
   async createLftAccount(account: Omit<LftAccount, 'id'>, password: string): Promise<LftAccount> {
-    const { data, error } = await supabaseClient.rpc('registry_create_lft_account', {
-      account: { ...account, password }
-    });
+    const { data, error } = await supabaseClient
+      .from('lft_officer_accounts')
+      .insert({
+        name: account.name,
+        username: account.username,
+        email: account.email ?? '',
+        password,
+        contact_number: account.contactNumber,
+        photo_url: account.photoUrl ?? '',
+        assigned_barangays: account.assignedBarangays ?? [],
+        role: 'LFT_OFFICER',
+        status: account.status || 'Active / Certified',
+        terrain: account.terrain,
+        area_ha: account.areaHa,
+        puroks: account.puroks ?? 0
+      })
+      .select('id, auth_user_id, name, username, email, contact_number, photo_url, barangay, assigned_barangays, status, terrain, area_ha, puroks')
+      .single();
     if (error?.code === '23505') throw new Error('This username is already in use.');
     if (error?.code === '42501') throw new Error('Sign in as Central Admin to create LFT accounts.');
     if (error?.code === '22023') throw new Error(error.message);

@@ -57,12 +57,13 @@ git push -u origin main
    `SUPABASE_PUBLISHABLE_KEY` (or `SUPABASE_ANON_KEY`) as server overrides.
    Keep the server URL and all keys on the same project as the browser configuration.
    Keep privileged keys out of `VITE_*` variables.
-7. Apply the [direct LFT account creation migration](supabase/migrations/20261208152702_direct_lft_account_creation.sql)
-   and the [direct LFT sign-in migration](supabase/migrations/20261209154928_direct_lft_sign_in.sql)
+7. Apply the [direct LFT account creation migration](supabase/migrations/20261208152702_direct_lft_account_creation.sql),
+   the [direct LFT sign-in migration](supabase/migrations/20261209154928_direct_lft_sign_in.sql),
+   and the [LFT account insert migration](supabase/migrations/20261209160530_insert_lft_officer_account.sql)
    before deploying the updated client.
 8. In **User Accounts**, enter the officer’s full name, username, and initial
-   password. Email, contact number, profile photo, and barangay assignments are
-   optional. The database saves the officer and sign-in credentials together.
+   password, and select at least one barangay. Email, contact number, and
+   profile photo are optional. The database saves the officer and sign-in credentials together.
    New officers sign in directly through Supabase with their username or a unique email on their officer record.
 
 Existing Auth users retain their credentials. Existing phone-only identities

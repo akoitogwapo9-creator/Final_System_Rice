@@ -281,6 +281,12 @@ export const AccountsView: React.FC = () => {
       .filter(Boolean);
   };
 
+  const assignedBarangays = parseAssignedBarangays(formData.barangay);
+  const canCreateAccount = Boolean(
+    formData.name.trim() && formData.username.trim() && initialPassword && assignedBarangays.length
+  );
+  const isSubmitDisabled = isSaving || (!editingAccount && !canCreateAccount);
+
   const isBarangayAssigned = (bName: string, currentAssignedStr: string): boolean => {
     const list = parseAssignedBarangays(currentAssignedStr);
     return list.some((item) => matchBarangay(item, bName) || matchBarangay(bName, item));
@@ -314,13 +320,11 @@ export const AccountsView: React.FC = () => {
     setSaveError('');
     const name = formData.name.trim();
     const email = formData.email.trim().toLowerCase();
-    const assignedBarangays = parseAssignedBarangays(formData.barangay);
-
     const username = formData.username.trim().toLowerCase();
-    if (!name || !username || (!editingAccount && !initialPassword)) {
+    if (!name || !username || (!editingAccount && !canCreateAccount)) {
       setSaveError(editingAccount
         ? 'Enter the officer’s full name and login username.'
-        : 'Enter the officer’s full name, login username, and initial password.');
+        : 'Enter the officer’s full name, login username, and initial password, and select at least one barangay.');
       return;
     }
     if (lftAccounts.some((account) => account.id !== editingAccount?.id && account.username.toLowerCase() === username)) {
@@ -879,7 +883,7 @@ export const AccountsView: React.FC = () => {
                       <span className="text-red-500">*</span>
                     </label>
                     <span className="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-100 text-emerald-800 border border-emerald-300">
-                      {parseAssignedBarangays(formData.barangay).length} selected
+                      {assignedBarangays.length} selected
                     </span>
                   </div>
 
@@ -923,9 +927,9 @@ export const AccountsView: React.FC = () => {
                 </button>
                 <button
                   type="submit"
-                  disabled={isSaving}
+                  disabled={isSubmitDisabled}
                   className={`px-5 py-2 font-bold rounded-xl shadow-xs transition cursor-pointer text-xs flex items-center gap-1.5 ${
-                    !isSaving
+                    !isSubmitDisabled
                       ? 'bg-emerald-700 hover:bg-emerald-800 text-white'
                       : 'bg-slate-300 text-slate-500 cursor-not-allowed opacity-70'
                   }`}
