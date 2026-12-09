@@ -1,5 +1,5 @@
 import { OfficeRegistryVerification } from './OfficeRegistryVerification';
-import { farmLabel } from '../data/officeRegistry';
+import { farmerReference, formatParcelArea, getParcelArea, getSurveyCoordinates } from '../data/officeRegistry';
 import { formatRegistryDate, formatRegistryName } from '../data/registryPreferences';
 import React, { useState } from 'react';
 import { useApp } from '../context/AppContext';
@@ -7,7 +7,7 @@ import { FarmParcel, SeasonalProductionRecord } from '../types';
 import { canUserRecordSeasonalProduction } from '../utils/rbac';
 import { getFarmerPhoto } from '../data/photos';
 import { calculateCropGrowthStage } from '../data/riceVarieties';
-import { getRecordedCropValue, hasActualProduction } from '../data/seasonalProduction';
+import { getParcelCropDetails, getRecordedCropValue, hasActualProduction } from '../data/seasonalProduction';
 import { SafeImage } from './SafeImage';
 import {
   X,
@@ -66,41 +66,40 @@ export const ParcelDetailModal: React.FC<ParcelDetailModalProps> = ({
 
   const farmerPhoto = getFarmerPhoto(parcel);
 
-  // Safe field extractions with comprehensive fallbacks
-  const seasonalRecords = Array.isArray(parcel?.seasonalRecords) ? parcel.seasonalRecords : [];
-  const areaHa = Number(parcel.weightKg ?? parcel.areaHa ?? parcel.farm_area_ha ?? 0);
-  const latVal = typeof parcel?.lat === 'number' && !isNaN(parcel.lat) ? parcel.lat : (parcel as any)?.coordinates?.lat ?? 10.53;
-  const lngVal = typeof parcel?.lng === 'number' && !isNaN(parcel.lng) ? parcel.lng : (parcel as any)?.coordinates?.lng ?? 125.16;
-
-  const formatCoords = (num?: number, fallback = 0) => {
-    const val = typeof num === 'number' && !isNaN(num) ? num : fallback;
-    return val.toFixed(5);
-  };
-
-  const cropStage = parcel.plantingDate && parcel.breed
-    ? calculateCropGrowthStage(parcel.plantingDate, parcel.breed)
+  const seasonalRecords = parcel.seasonalRecords ?? [];
+  const latestCrop = seasonalRecords[0];
+  const crop = getParcelCropDetails(parcel, latestCrop?.season || 'ALL_SEASONS');
+  const reference = farmerReference(parcel);
+  const area = formatParcelArea(getParcelArea(parcel), registryPreferences.areaPrecision);
+  const coordinates = getSurveyCoordinates(parcel.lat, parcel.lng);
+  const formattedCoordinates = coordinates?.map(value => value.toFixed(5)).join(', ');
+  const plantingDate = getRecordedCropValue(latestCrop?.plantingDate, parcel.plantingDate);
+  const targetYield = latestCrop?.targetYieldMt ?? parcel.targetYieldMt;
+  const recordedTargetYield = targetYield == null ? undefined : Number(targetYield);
+  const cropStage = plantingDate && crop.variety
+    ? calculateCropGrowthStage(plantingDate, crop.variety)
     : null;
   const profileDetails = [
-    ['Farm parcel number', farmLabel(parcel)],
+    ['Farm parcel number', parcel.farmLabel],
     ['Registration Parcel ID', parcel.tagNumber],
-    ['RSBSA Reference', parcel.swineNameOrId],
+    ['RSBSA Reference', reference],
     ['Date of Birth', formatRegistryDate(parcel.birthday, registryPreferences.dateFormat)],
     ['Contact Number', parcel.contactNumber],
     ['Farm Barangay', parcel.barangay],
     ['Purok / Sitio', parcel.purok],
-    ['Farm Area', areaHa ? `${areaHa.toFixed(registryPreferences.areaPrecision)} ha` : ''],
-    ['GPS Coordinates', `${formatCoords(latVal)}, ${formatCoords(lngVal)}`],
-    ['Rice Variety', getRecordedCropValue(parcel.breed)],
-    ['Seed Type', getRecordedCropValue(parcel.seedType)],
-    ['Tenure', getRecordedCropValue(parcel.sex || parcel.tenure)],
-    ['Agro-Ecosystem', getRecordedCropValue(parcel.purpose || parcel.ecosystem)],
-    ['Irrigation Association', getRecordedCropValue(parcel.irrigationAssociation)],
-    ['Cropping Season', getRecordedCropValue(parcel.croppingSeason || parcel.season)],
-    ['Planting Date', parcel.plantingDate],
-    ['Target Yield', parcel.targetYieldMt == null ? '' : `${parcel.targetYieldMt.toFixed(2)} MT`],
+    ['Farm Area', area],
+    ['GPS Coordinates', formattedCoordinates],
+    ['Rice Variety', crop.variety],
+    ['Seed Type', crop.seedType],
+    ['Tenure', crop.tenure],
+    ['Agro-Ecosystem', crop.ecosystem],
+    ['Irrigation Association', getRecordedCropValue(latestCrop?.irrigationAssociation, parcel.irrigationAssociation)],
+    ['Cropping Season', getRecordedCropValue(latestCrop?.seasonName, latestCrop?.season, parcel.croppingSeason, parcel.season)],
+    ['Planting Date', plantingDate],
+    ['Target Yield', Number.isFinite(recordedTargetYield) ? `${recordedTargetYield.toFixed(2)} MT` : ''],
     ['RSBSA & Insurance', parcel.vaccinationStatus],
-    ['Crop Stage', cropStage?.stage],
-    ['Estimated Harvest Date', cropStage?.estimatedHarvestDate],
+    ['Crop Stage', getRecordedCropValue(latestCrop?.growthStage, cropStage?.stage, parcel.standingCropStage)],
+    ['Estimated Harvest Date', getRecordedCropValue(latestCrop?.estimatedHarvestDate, cropStage?.estimatedHarvestDate)],
     ...customFieldEntries.map(({ label, value }) => [label, value])
   ];
 
@@ -119,7 +118,7 @@ export const ParcelDetailModal: React.FC<ParcelDetailModalProps> = ({
                   {parcel.tagNumber}
                 </span>
                 <span className="text-[10px] font-mono text-white/85 bg-black/25 px-2 py-0.5 rounded-sm">
-                  {parcel.swineNameOrId}
+                  {reference || 'NO RSBSA'}
                 </span>
                 <span className="text-[10px] font-semibold text-amber-200">
                   {parcel.syncStatus}
@@ -210,19 +209,19 @@ export const ParcelDetailModal: React.FC<ParcelDetailModalProps> = ({
                 <div className="grid grid-cols-2 gap-2 bg-white/70 p-3 rounded-xl border border-amber-200">
                   <div>
                     <span className="text-[10px] text-slate-500 block">Cultivated Rice Variety:</span>
-                    <strong className="text-slate-800">{parcel.breed}</strong>
+                    <strong className="text-slate-800">{crop.variety || 'N/A'}</strong>
                   </div>
                   <div>
                     <span className="text-[10px] text-slate-500 block">Surveyed Hectarage:</span>
-                    <strong className="text-emerald-700">{parcel.weightKg} Hectares</strong>
+                    <strong className="text-emerald-700">{area}</strong>
                   </div>
                   <div>
                     <span className="text-[10px] text-slate-500 block">Tenurial Classification:</span>
-                    <strong className="text-slate-800">{getRecordedCropValue(parcel.sex) || 'N/A'}</strong>
+                    <strong className="text-slate-800">{crop.tenure || 'N/A'}</strong>
                   </div>
                   <div>
                     <span className="text-[10px] text-slate-500 block">Agro-Ecosystem / NIA:</span>
-                    <strong className="text-slate-800">{getRecordedCropValue(parcel.purpose) || 'N/A'}</strong>
+                    <strong className="text-slate-800">{crop.ecosystem || 'N/A'}</strong>
                   </div>
                   {parcel.irrigationAssociation && (
                     <div className="col-span-2">
@@ -233,12 +232,12 @@ export const ParcelDetailModal: React.FC<ParcelDetailModalProps> = ({
                   <div>
                     <span className="text-[10px] text-slate-500 block">Survey Coordinates:</span>
                     <span className="font-mono text-[11px] text-slate-700">
-                      {formatCoords(latVal)}, {formatCoords(lngVal)}
+                      {formattedCoordinates || 'N/A'}
                     </span>
                   </div>
                   <div>
                     <span className="text-[10px] text-slate-500 block">Insurance Status:</span>
-                    <strong className="text-blue-700">{parcel.vaccinationStatus}</strong>
+                    <strong className="text-blue-700">{getRecordedCropValue(parcel.vaccinationStatus) || 'N/A'}</strong>
                   </div>
                 </div>
               </div>
@@ -268,7 +267,7 @@ export const ParcelDetailModal: React.FC<ParcelDetailModalProps> = ({
                 <SafeImage src={farmerPhoto} alt={formatRegistryName(parcel.raiserName, registryPreferences.uppercaseNames)} fallbackType="farmer" className="h-16 w-16 rounded border border-blue-200 object-cover" containerClassName="shrink-0" />
                 <div className="min-w-0">
                   <h3 className="font-serif text-lg font-bold text-slate-900">{formatRegistryName(parcel.raiserName, registryPreferences.uppercaseNames)}</h3>
-                  <p className="mt-1 text-xs text-slate-600">{parcel.residential_address || parcel.address || 'N/A'}</p>
+                  <p className="mt-1 text-xs text-slate-600">{getRecordedCropValue(parcel.residential_address, parcel.address) || 'N/A'}</p>
                 </div>
               </header>
 
@@ -278,7 +277,7 @@ export const ParcelDetailModal: React.FC<ParcelDetailModalProps> = ({
                   {profileDetails.map(([label, value], index) => (
                     <div key={`${label}-${index}`} className="min-w-0 border-t border-slate-100 pt-2">
                       <dt className="text-[10px] font-semibold uppercase text-slate-600">{label}</dt>
-                      <dd className="mt-0.5 break-words text-xs font-medium text-slate-900">{value || 'N/A'}</dd>
+                      <dd className="mt-0.5 break-words text-xs font-medium text-slate-900">{getRecordedCropValue(value) || 'N/A'}</dd>
                     </div>
                   ))}
                 </dl>

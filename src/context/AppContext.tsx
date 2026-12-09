@@ -47,6 +47,7 @@ import {
   readSessionActiveTab,
   writeSessionActiveTab
 } from '../utils/sessionAuth';
+import { encodeLftPassword, isInternalLftLoginEmail } from '../utils/staffAccounts';
 
 export const DEFAULT_OFFICE_CONTACT_INFO: OfficeContactInfo = {
   schedule: 'Monday – Friday: 8:00 AM – 5:00 PM',
@@ -218,7 +219,7 @@ interface AppContextType {
   updateCurrentUserPassword: (currentPassword: string, newPassword: string) => Promise<string | null>;
   parcels: FarmParcel[];
   addParcel: (parcel: FarmParcel, additionalParcels?: FarmParcel[]) => Promise<void>;
-  updateParcel: (tagNumber: string, updated: Partial<FarmParcel>) => Promise<void>;
+  updateParcel: (tagNumber: string, updated: Partial<FarmParcel>, loadedParcel?: FarmParcel) => Promise<void>;
   deleteParcel: (tagNumber: string) => Promise<void>;
   deleteBulkParcels: (tagNumbers: string[]) => Promise<void>;
   resetParcels: () => void;
@@ -228,6 +229,7 @@ interface AppContextType {
 
   // LFT Officer Accounts Management
   lftAccounts: LftAccount[];
+  createLftAccount: (account: Omit<LftAccount, 'id'>, password: string) => Promise<void>;
   updateLftAccount: (id: string, updated: Partial<LftAccount>) => Promise<boolean>;
   deleteLftAccount: (id: string) => Promise<boolean>;
   resetLftAccounts: () => void;
@@ -436,7 +438,7 @@ interface AppContextType {
   setActiveTab: (tab: PortalTab) => void;
 
   // Farm Parcels Supabase Fetch & Mapping Methods
-  fetchParcels: () => Promise<void>;
+  fetchParcels: (requireServer?: boolean) => Promise<void>;
   mapFarmerToParcel: (row: any) => FarmParcel;
 
   barangayProfiles: BarangayProfiles;
@@ -686,7 +688,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode; syncPortalNaviga
           photoUrl: profile?.photoUrl || user.user_metadata?.avatar_url
         };
       }
-      return { ...staff, email: user.email || staff.email };
+      return staff;
     };
 
     let authChange = 0;
@@ -771,6 +773,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode; syncPortalNaviga
 
   // LFT Accounts State (Pure Async Remote Supabase Source of Truth)
   const [lftAccounts, setLftAccounts] = useState<LftAccount[]>([]);
+  const lftRosterRead = useRef(0);
 
   // Offline state & pending synchronization queue tracker
   const [isOnline, setIsOnline] = useState<boolean>(typeof navigator !== 'undefined' ? navigator.onLine : true);
@@ -782,8 +785,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode; syncPortalNaviga
     return mapFarmerRowToParcel(row);
   }, []);
 
+  const parcelFetchId = useRef(0);
+  const parcelMutationVersion = useRef(0);
+
   // Fetch Parcels: reads directly from 'farmers' table using supabase.from("farmers").select("*")
-  const fetchParcels = useCallback(async () => {
+  const fetchParcels = useCallback(async (requireServer = false) => {
+    if (activeParcelOwner.current !== parcelOwner) return;
+    const fetchId = ++parcelFetchId.current;
+    const mutationVersion = parcelMutationVersion.current;
+    const canApply = () => activeParcelOwner.current === parcelOwner &&
+      parcelFetchId.current === fetchId && parcelMutationVersion.current === mutationVersion;
     if (!parcelOwner) {
       setParcels([]);
       setIsParcelsLoading(false);
@@ -799,14 +810,18 @@ export const AppProvider: React.FC<{ children: React.ReactNode; syncPortalNaviga
         mapped.push(...data.map(mapFarmerToParcel));
         if (data.length < size) break;
       }
-      if (activeParcelOwner.current !== parcelOwner) return;
+      if (!canApply()) {
+        if (requireServer) throw new Error('Registry refresh was superseded.');
+        return;
+      }
       const indexed = new Map(mapped.map(parcel => [parcel.tagNumber, parcel]));
       for (const pending of getOfflinePendingFarms()) indexed.set(pending.tagNumber, pending);
       const sorted = sortParcelsAlphabetically([...indexed.values()]);
       setParcels(sorted);
       cacheParcels(sorted);
     } catch (error) {
-      if (activeParcelOwner.current !== parcelOwner) return;
+      if (requireServer) throw error;
+      if (!canApply()) return;
       console.warn('Registry fetch used the staff cache:', error);
       try {
         const snapshot = JSON.parse(localStorage.getItem(parcelCacheKey) || '[]');
@@ -820,7 +835,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode; syncPortalNaviga
         setParcels(getOfflinePendingFarms());
       }
     } finally {
-      if (activeParcelOwner.current === parcelOwner) setIsParcelsLoading(false);
+      if (activeParcelOwner.current === parcelOwner && parcelFetchId.current === fetchId) setIsParcelsLoading(false);
     }
   }, [parcelOwner, parcelCacheKey, mapFarmerToParcel, cacheParcels]);
 
@@ -834,39 +849,31 @@ export const AppProvider: React.FC<{ children: React.ReactNode; syncPortalNaviga
     }
   }, [parcelOwner]);
 
-  useEffect(() => {
-    let active = true;
-    if (!currentUser) {
-      setLftAccounts([]);
-      return;
+  const fetchLftAccounts = useCallback(async () => {
+    if (!parcelOwner || activeParcelOwner.current !== parcelOwner) return;
+    const readId = ++lftRosterRead.current;
+    const accounts = await supabaseDb.getLftAccounts();
+    if (activeParcelOwner.current === parcelOwner && lftRosterRead.current === readId) {
+      setLftAccounts(accounts);
     }
-    void supabaseDb.getLftAccounts().then((accounts) => {
-      if (active) setLftAccounts(accounts);
-    });
-    return () => { active = false; };
-  }, [currentUser?.id, currentUser?.role]);
+  }, [parcelOwner]);
 
-  // Initial cloud fetch on mount
   useEffect(() => {
-    fetchParcels();
-  }, [fetchParcels]);
+    setLftAccounts([]);
+    void fetchLftAccounts().catch(error => console.warn('Unable to load the LFT roster:', error));
+  }, [fetchLftAccounts]);
 
   // Manual & Automated Trigger to re-sync with Supabase tables directly
   const syncWithSupabase = useCallback(async () => {
     setIsRealtimeSyncing(true);
     try {
-      const [, cloudLfts] = await Promise.all([
-        fetchParcels(),
-        supabaseDb.getLftAccounts(),
-      ]);
-      setLftAccounts(cloudLfts);
+      await Promise.all([fetchParcels(), fetchLftAccounts()]);
     } catch (err) {
       console.warn('Manual sync note:', err);
     } finally {
-      setIsRealtimeSyncing(false);
-      setIsParcelsLoading(false);
+      if (activeParcelOwner.current === parcelOwner) setIsRealtimeSyncing(false);
     }
-  }, [fetchParcels]);
+  }, [fetchParcels, fetchLftAccounts, parcelOwner]);
 
   // Manual & Automated Trigger to sync offline pending queue to Supabase
   const syncOfflineQueue = useCallback(async () => {
@@ -917,7 +924,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode; syncPortalNaviga
     const handleOnline = () => {
       setIsOnline(true);
       if (currentUser) {
-        void syncOfflineQueue();
+        void syncOfflineQueue().finally(fetchParcels);
       }
     };
 
@@ -945,7 +952,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode; syncPortalNaviga
         window.removeEventListener('offline', handleOffline);
       }
     };
-  }, [syncOfflineQueue, currentUser]);
+  }, [syncOfflineQueue, currentUser, fetchParcels]);
 
   // Handle App Settings updates from Realtime
   const handleSettingUpsert = useCallback((key: string, value: any) => {
@@ -1053,6 +1060,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode; syncPortalNaviga
   // Supabase Realtime Channels Subscription: listening for INSERT, UPDATE, DELETE on 'farms', 'farmers', and 'lft_technicians'
   useEffect(() => {
     let isMounted = true;
+    let reconnecting = false;
 
     // 1. Initial Cloud Hydration from Supabase
     syncWithSupabase();
@@ -1171,7 +1179,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode; syncPortalNaviga
         if (!isMounted) return;
         if (status === 'SUBSCRIBED') {
           setRealtimeStatus('connected');
+          if (reconnecting && parcelOwner) void fetchParcels();
+          reconnecting = false;
         } else if (status === 'TIMED_OUT' || status === 'CHANNEL_ERROR') {
+          reconnecting = true;
           setRealtimeStatus('reconnecting');
         } else {
           setRealtimeStatus('connecting');
@@ -1182,7 +1193,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode; syncPortalNaviga
       isMounted = false;
       supabase.removeChannel(channel);
     };
-  }, [syncWithSupabase, handleSettingUpsert, handleSettingDelete, cacheParcels, parcelOwner, mapFarmerToParcel]);
+  }, [syncWithSupabase, fetchParcels, handleSettingUpsert, handleSettingDelete, cacheParcels, parcelOwner, mapFarmerToParcel]);
 
   // Active Cropping Season (LFT Twice-a-Year Rice Production)
 
@@ -1210,6 +1221,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode; syncPortalNaviga
     try {
       const saved = await supabaseDb.upsertParcels(validated);
       if (activeParcelOwner.current !== parcelOwner) return;
+      parcelMutationVersion.current++;
       setParcels(previous => {
         const ids = new Set(saved.map(item => item.tagNumber));
         const updated = sortParcelsAlphabetically([...saved, ...previous.filter(item => !ids.has(item.tagNumber))]);
@@ -1221,8 +1233,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode; syncPortalNaviga
     }
   };
 
-  const updateParcel = async (tagNumber: string, updatedFields: Partial<FarmParcel>) => {
-    const existing = parcels.find((p) => p.tagNumber === tagNumber);
+  const updateParcel = async (tagNumber: string, updatedFields: Partial<FarmParcel>, loadedParcel?: FarmParcel) => {
+    const cached = parcels.find((p) => p.tagNumber === tagNumber);
+    const existing = loadedParcel?.tagNumber === tagNumber && !cached?.isPendingSync && !cached?.is_pending_sync
+      ? loadedParcel : cached;
     if (existing) {
       const canUpdateCrop = !!updatedFields.seasonalRecords &&
         Object.keys(updatedFields).every((key) => CROP_UPDATE_KEYS.has(key)) &&
@@ -1234,8 +1248,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode; syncPortalNaviga
       try {
         const [saved] = await supabaseDb.upsertParcels([targetUpdated]);
         if (activeParcelOwner.current !== parcelOwner) return;
+        parcelMutationVersion.current++;
         setParcels(previous => {
-          const updated = previous.map(parcel => parcel.tagNumber === tagNumber ? saved : parcel);
+          const updated = previous.some(parcel => parcel.tagNumber === tagNumber)
+            ? previous.map(parcel => parcel.tagNumber === tagNumber ? saved : parcel)
+            : sortParcelsAlphabetically([...previous, saved]);
           cacheParcels(updated);
           return updated;
         });
@@ -1250,15 +1267,22 @@ export const AppProvider: React.FC<{ children: React.ReactNode; syncPortalNaviga
   const deleteBulkParcels = async (tagNumbers: string[]) => {
     if (!canUserDeleteParcel(currentUser)) throw new Error('Only the MAO administrator can delete farm parcels.');
     if (!tagNumbers.length) return;
-    await supabaseDb.deleteBulkFarmRecords(tagNumbers);
+    const requested = [...new Set(tagNumbers)];
+    const pending = new Set(getOfflinePendingFarms().map(parcel => parcel.tagNumber));
+    const confirmed = await supabaseDb.deleteBulkFarmRecords(requested);
     if (activeParcelOwner.current !== parcelOwner) return;
-    const deleted = new Set(tagNumbers);
+    parcelMutationVersion.current++;
+    const deleted = new Set([...confirmed, ...requested.filter(tag => pending.has(tag))]);
     setParcels(previous => {
       const filtered = previous.filter(parcel => !deleted.has(parcel.tagNumber));
       cacheParcels(filtered);
       return filtered;
     });
     setOfflineQueueCount(getOfflinePendingFarms().length);
+    if (deleted.size !== requested.length) {
+      await fetchParcels();
+      throw new Error('Some selected parcels were already removed or could not be deleted. The registry has been refreshed.');
+    }
   };
 
   const deleteParcel = (tagNumber: string) => deleteBulkParcels([tagNumber]);
@@ -1326,6 +1350,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode; syncPortalNaviga
     void updateParcel(parcelTag, {
       seasonalRecords: (parcel.seasonalRecords || []).filter((record) => record.id !== recordId)
     });
+  };
+
+  const createLftAccount = async (account: Omit<LftAccount, 'id'>, password: string) => {
+    if (!canUserManageLftAccounts(currentUser)) throw new Error('Sign in as Central Admin to create LFT accounts.');
+    const created = await supabaseDb.createLftAccount(account, password);
+    if (activeParcelOwner.current !== parcelOwner) return;
+    // A roster read started before provisioning can omit the newly committed row.
+    lftRosterRead.current++;
+    setLftAccounts(previous => [created, ...previous.filter(item => item.id !== created.id)]);
+    void fetchLftAccounts().catch(error => console.warn('Unable to refresh the LFT roster after account creation:', error));
   };
 
   const updateLftAccount = async (id: string, updates: Partial<LftAccount>) => {
@@ -1716,14 +1750,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode; syncPortalNaviga
       const { data: { user }, error: userError } = await supabase.auth.getUser();
       if (userError || !user || user.is_anonymous) return 'Sign in before changing your password.';
       const credentials = user.email ? { email: user.email } : { phone: user.phone || '' };
+      const internalLogin = isInternalLftLoginEmail(user.email);
+      const verifiedPassword = internalLogin ? await encodeLftPassword(currentPassword) : currentPassword;
       const { error: verificationError } = await supabase.auth.signInWithPassword({
         ...credentials,
-        password: currentPassword
+        password: verifiedPassword
       });
       if (verificationError) return 'Unable to verify the current password.';
       const { error } = await supabase.auth.updateUser({
-        password: newPassword,
-        current_password: currentPassword
+        password: internalLogin ? await encodeLftPassword(newPassword) : newPassword,
+        current_password: verifiedPassword
       });
       return error?.message || null;
     } catch {
@@ -2598,6 +2634,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode; syncPortalNaviga
         deleteBulkParcels,
         resetParcels,
         lftAccounts,
+        createLftAccount,
         updateLftAccount,
         deleteLftAccount,
         resetLftAccounts,

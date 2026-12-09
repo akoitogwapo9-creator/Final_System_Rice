@@ -1,8 +1,8 @@
 import React, { useState, useEffect, useId } from 'react';
 import { useApp } from '../context/AppContext';
-import { User, isAccountActive } from '../types';
+import { User } from '../types';
 import { OfficialSealsTrio } from './Seals';
-import { signInLftByUsername } from '../utils/staffAccounts';
+import { signInDirectLft, signInLftByUsername } from '../utils/staffAccounts';
 import { supabase } from '../supabase';
 import { DEFAULT_ADMIN_EMAIL, supabaseDb } from '../utils/supabaseClient';
 import {
@@ -21,7 +21,7 @@ interface LoginModalProps {
 }
 
 export const LoginModal: React.FC<LoginModalProps> = ({ isOpen, onClose, onSuccess }) => {
-  const { setCurrentUser, lftAccounts } = useApp();
+  const { setCurrentUser } = useApp();
   const titleId = useId();
   const usernameId = useId();
   const passwordId = useId();
@@ -62,14 +62,8 @@ export const LoginModal: React.FC<LoginModalProps> = ({ isOpen, onClose, onSucce
     }
 
     const normalizedUsername = cleanUser.toLowerCase();
-    const matchedLft = lftAccounts.find((account) => account.username.toLowerCase() === normalizedUsername);
     const testAccountIdentifiers = ['silago.test', 'silago.test@local.invalid'];
     const isTestAccount = testAccountIdentifiers.includes(cleanUser.toLowerCase());
-
-    if (isTestAccount && !import.meta.env.DEV) {
-      setError('The Silago test account works only in local development. Start the app with `npm run dev` and try again.');
-      return;
-    }
 
     // Development-only account for local UI and workflow review. Vite removes this branch from production builds.
     if (import.meta.env.DEV && isTestAccount && password === 'TestSilago2026!') {
@@ -89,26 +83,26 @@ export const LoginModal: React.FC<LoginModalProps> = ({ isOpen, onClose, onSucce
       return;
     }
 
-    if (isTestAccount) {
-      const wait = recordLoginFailure();
-      setError(wait > 0 ? `Too many failed attempts. Locked for ${wait}s.` : 'Invalid username or password. Please try again.');
-      return;
-    }
-
     setIsSubmittingLogin(true);
     setError('');
     try {
-      if (matchedLft && !isAccountActive(matchedLft.status)) {
-        setError('Account inactive. Contact the Central Admin.');
-        return;
+      const adminEmail = ADMIN_USERNAMES.has(normalizedUsername) || normalizedUsername === DEFAULT_ADMIN_EMAIL
+        ? DEFAULT_ADMIN_EMAIL : undefined;
+      let result = adminEmail ? await supabase.auth.signInWithPassword({ email: adminEmail, password }) : null;
+      if (!result || result.error?.code === 'invalid_credentials') {
+        const directLft = await signInDirectLft(normalizedUsername, password);
+        if (directLft) {
+          result = directLft;
+        } else {
+          if (!result && normalizedUsername.includes('@')) {
+            result = await supabase.auth.signInWithPassword({ email: normalizedUsername, password });
+          }
+          if (!result || result.error?.code === 'invalid_credentials') {
+            result = await signInLftByUsername(normalizedUsername, password);
+          }
+        }
       }
-
-      const email = normalizedUsername.includes('@')
-        ? normalizedUsername
-        : ADMIN_USERNAMES.has(normalizedUsername) ? DEFAULT_ADMIN_EMAIL : matchedLft?.email;
-      const { data: auth, error: signInError } = email?.trim()
-        ? await supabase.auth.signInWithPassword({ email: email.trim().toLowerCase(), password })
-        : await signInLftByUsername(normalizedUsername, password);
+      const { data: auth, error: signInError } = result;
       if (signInError) {
         if (signInError.code === 'email_not_confirmed') {
           setError('Confirm the account email in Supabase before signing in.');
@@ -134,7 +128,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({ isOpen, onClose, onSucce
         return;
       }
       resetLoginRateLimit();
-      const resolved = { ...staff, email: auth.user?.email || staff.email };
+      const resolved = { ...staff, email: staff.role === 'Central Admin' ? auth.user?.email || staff.email : staff.email };
       setCurrentUser(resolved);
       onClose();
       onSuccess?.(resolved);

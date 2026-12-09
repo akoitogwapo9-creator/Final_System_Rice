@@ -59,6 +59,16 @@ import {
 } from 'lucide-react';
 
 const PUBLIC_PORTAL_TABS: PortalTab[] = ['evaluation', 'legal_decrees', 'map'];
+const PORTAL_PATHS: Partial<Record<string, PortalTab>> = {
+  '/barangays': 'barangays', '/account': 'account',
+  '/admin/registry-form-customization': 'registry_form', '/admin/user-accounts': 'accounts',
+  '/admin/activity': 'audit', '/gis-measure': 'gis_measure', '/subsidies': 'subsidies',
+  '/map': 'map', '/dashboard': 'dashboard', '/lft_dashboard': 'lft_dashboard',
+  '/brgy_dashboard': 'brgy_dashboard', '/eartags': 'eartags', '/reports': 'reports'
+};
+const ADMIN_ONLY_TABS: PortalTab[] = ['dashboard', 'accounts', 'photos', 'registry_form', 'gis_measure', 'audit'];
+const PORTAL_TABS = new Set<string>([...Object.values(PORTAL_PATHS), 'photos', 'settings', 'evaluation', 'legal_decrees']);
+
 
 const AppContent: React.FC = () => {
   const {
@@ -116,10 +126,14 @@ const AppContent: React.FC = () => {
 
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
 
+  const [registryUtilities, setRegistryUtilities] = useState<HTMLDivElement | null>(null);
+
   // Modal states
   const [selectedParcel, setSelectedParcel] = useState<FarmParcel | null>(null);
   const [openCertificateOnLoad, setOpenCertificateOnLoad] = useState(false);
   const [selectedBarangay, setSelectedBarangay] = useState<Barangay | null>(null);
+  const [addFarmFarmer, setAddFarmFarmer] = useState<FarmParcel | null>(null);
+  const [cropFarmerOnly, setCropFarmerOnly] = useState(false);
   const [isAddParcelOpen, setIsAddParcelOpen] = useState(false);
   const [editingParcel, setEditingParcel] = useState<FarmParcel | null>(null);
   const [distributionView, setDistributionView] = useState<'inventory' | 'programs'>('inventory');
@@ -160,72 +174,40 @@ const AppContent: React.FC = () => {
   });
   const hasTriggeredInitialToastRef = useRef(false);
 
-  // Clean up any external OAuth error URL parameters on initial load and handle ?tab= deep links
+  const initialUrl = useRef(typeof window === 'undefined' ? null : new URL(window.location.href));
+  const initialRouteHandled = useRef(false);
   useEffect(() => {
-    if (typeof window !== 'undefined') {
-      try {
-        const url = new URL(window.location.href);
-        const tabParam = url.searchParams.get('tab');
-        const routeTabs: Record<string, PortalTab> = {
-          '/barangays': 'barangays', '/account': 'account',
-          '/admin/registry-form-customization': 'registry_form', '/admin/user-accounts': 'accounts', '/admin/activity': 'audit',
-          '/gis-measure': 'gis_measure', '/subsidies': 'subsidies',
-          '/map': 'map', '/dashboard': 'dashboard', '/lft_dashboard': 'lft_dashboard',
-          '/brgy_dashboard': 'brgy_dashboard'
-        };
-        const routeTab = routeTabs[url.pathname.replace(/\/$/, '')];
-        const sanitizeDeepLink = (target: PortalTab): PortalTab => {
-          if (currentUser && currentUser.role !== 'Central Admin' && ['dashboard', 'accounts', 'photos', 'registry_form', 'gis_measure', 'audit'].includes(target)) {
-            return 'lft_dashboard';
-          }
-          return target;
-        };
-
-        if (routeTab) {
-          if (!currentUser && !PUBLIC_PORTAL_TABS.includes(routeTab)) {
-            setIsLoginModalOpen(true);
-            setViewMode('landing');
-            window.history.replaceState({}, document.title, '/');
-          } else {
-            setActiveTab(sanitizeDeepLink(routeTab));
-            setViewMode('portal');
-          }
-        } else if (url.pathname.replace(/\/$/, '') === '/certificate') {
-          if (currentUser) {
-            setActiveTab('eartags');
-            setViewMode('portal');
-            setOpenCertificateOnLoad(true);
-          } else {
-            setIsLoginModalOpen(true);
-          }
-        } else if (tabParam === 'evaluation') {
-          setActiveTab('evaluation');
-          setViewMode('portal');
-        } else if (tabParam && ['dashboard', 'lft_dashboard', 'brgy_dashboard', 'map', 'gis_measure', 'eartags', 'subsidies', 'reports', 'accounts', 'photos', 'settings', 'legal_decrees', 'barangays', 'account', 'registry_form', 'audit'].includes(tabParam)) {
-          if (!currentUser && !PUBLIC_PORTAL_TABS.includes(tabParam as PortalTab)) {
-            setIsLoginModalOpen(true);
-            setViewMode('landing');
-            url.searchParams.delete('tab');
-            window.history.replaceState({}, document.title, url.toString());
-          } else {
-            setActiveTab(sanitizeDeepLink(tabParam as PortalTab));
-            setViewMode('portal');
-          }
-        }
-
-        if (
-          url.searchParams.has('error') ||
-          url.searchParams.has('error_description') ||
-          url.hash.includes('error=') ||
-          url.hash.includes('error_description=')
-        ) {
-          window.history.replaceState({}, document.title, window.location.pathname);
-        }
-      } catch (e) {
-        console.warn('URL cleanup notice:', e);
-      }
+    const url = initialUrl.current;
+    if (!url || isAuthLoading || initialRouteHandled.current) return;
+    const pathname = url.pathname.replace(/\/$/, '');
+    const requestedTab = url.searchParams.get('tab');
+    const certificate = pathname === '/certificate' && (!requestedTab || requestedTab === 'eartags');
+    const target = certificate ? 'eartags' : requestedTab && PORTAL_TABS.has(requestedTab)
+      ? requestedTab as PortalTab : PORTAL_PATHS[pathname];
+    if (target && !currentUser && (certificate || !PUBLIC_PORTAL_TABS.includes(target))) {
+      setIsLoginModalOpen(true);
+      return;
     }
-  }, []);
+
+    initialRouteHandled.current = true;
+    if (target) {
+      const tab = target === 'brgy_dashboard' ? 'barangays' :
+        currentUser && !isCentralAdmin && ADMIN_ONLY_TABS.includes(target) ? 'lft_dashboard' : target;
+      setActiveTab(tab);
+      setViewMode('portal');
+      if (certificate) setOpenCertificateOnLoad(true);
+    }
+
+    const cleanUrl = new URL(window.location.href);
+    const hadError = cleanUrl.searchParams.has('error') || cleanUrl.searchParams.has('error_description') ||
+      /(?:^#|&)error(?:_description)?=/.test(cleanUrl.hash);
+    if (hadError) {
+      cleanUrl.searchParams.delete('error');
+      cleanUrl.searchParams.delete('error_description');
+      if (/(?:^#|&)error(?:_description)?=/.test(cleanUrl.hash)) cleanUrl.hash = '';
+      window.history.replaceState({}, document.title, cleanUrl);
+    }
+  }, [currentUser, isAuthLoading, isCentralAdmin, setActiveTab]);
 
   // Trigger upon initial authenticated mount or Central Admin init
   useEffect(() => {
@@ -243,18 +225,16 @@ const AppContent: React.FC = () => {
 
   // Enforce strict role-based & authentication route boundaries across all tabs
   useEffect(() => {
+    if (isAuthLoading) return;
     if (!currentUser) {
-      if (!PUBLIC_PORTAL_TABS.includes(activeTab)) {
+      if (!PUBLIC_PORTAL_TABS.includes(activeTab) && activeTab !== 'eartags') {
         setActiveTab('eartags');
       }
       return;
     }
-    if (!isCentralAdmin) {
-      if (activeTab === 'dashboard' || activeTab === 'accounts' || activeTab === 'photos' || activeTab === 'registry_form' || activeTab === 'gis_measure' || activeTab === 'audit') {
-        setActiveTab('lft_dashboard');
-      }
-    }
-  }, [currentUser, isCentralAdmin, activeTab, setActiveTab]);
+    if (activeTab === 'brgy_dashboard') setActiveTab('barangays');
+    else if (!isCentralAdmin && ADMIN_ONLY_TABS.includes(activeTab)) setActiveTab('lft_dashboard');
+  }, [currentUser, isAuthLoading, isCentralAdmin, activeTab, setActiveTab]);
 
   const handleOpenLogin = () => setIsLoginModalOpen(true);
 
@@ -284,6 +264,7 @@ const AppContent: React.FC = () => {
     try {
       if (typeof window !== 'undefined') {
         const url = new URL(window.location.href);
+        url.pathname = '/';
         url.searchParams.delete('tab');
         window.history.replaceState({}, '', url.toString());
       }
@@ -300,12 +281,11 @@ const AppContent: React.FC = () => {
     tab: PortalTab,
     subTab?: 'profile' | 'municipal' | 'featured_card' | 'display' | 'media' | 'landing'
   ) => {
-    const adminOnlyTabs: PortalTab[] = ['dashboard', 'accounts', 'photos', 'registry_form', 'gis_measure', 'audit'];
     if (!currentUser && !PUBLIC_PORTAL_TABS.includes(tab)) {
       setIsLoginModalOpen(true);
       return;
     }
-    if (currentUser && !isCentralAdmin && adminOnlyTabs.includes(tab)) {
+    if (currentUser && !isCentralAdmin && ADMIN_ONLY_TABS.includes(tab)) {
       setActiveTab('lft_dashboard');
       setViewMode('portal');
       return;
@@ -324,6 +304,8 @@ const AppContent: React.FC = () => {
 
   useEffect(() => {
     if (currentUser) return;
+    setAddFarmFarmer(null);
+    setCropFarmerOnly(false);
     setIsAddParcelOpen(false);
     setEditingParcel(null);
     setInitialCoordsForAdd(null);
@@ -416,6 +398,7 @@ const AppContent: React.FC = () => {
     );
   }
 
+  const inRegistry = viewMode === 'portal' && activeTab === 'eartags';
   return (
     <div className="min-h-screen bg-slate-100 text-slate-900 relative selection:bg-emerald-700 selection:text-white">
       {/* Dynamic Background Image Layer */}
@@ -935,6 +918,15 @@ const AppContent: React.FC = () => {
 
               {activeTab === 'gis_measure' && isCentralAdmin && <GisMeasureView key={measureBarangay.name} barangay={measureBarangay} onSaveAndReturn={() => setActiveTab('barangays')} />}
 
+              {inRegistry && syncNotification && (
+                <div className="mb-2 flex items-center justify-between gap-3 rounded border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-900" role="status">
+                  {syncNotification}
+                  <button type="button" aria-label="Dismiss sync notification" onClick={() => setSyncNotification(null)}>
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+              )}
+              {inRegistry && <div ref={setRegistryUtilities} />}
               {activeTab === 'eartags' && (
                 <DatabaseView
                   initialSearchQuery={databaseSearchFilter}
@@ -949,19 +941,21 @@ const AppContent: React.FC = () => {
                     setEditingParcel(p);
                     setIsAddParcelOpen(true);
                   }}
-                  onOpenAddParcel={() => {
+                  onOpenAddParcel={(farmer) => {
                     if (!currentUser) {
                       setIsLoginModalOpen(true);
                       return;
                     }
+                    setAddFarmFarmer(farmer || null);
                     setEditingParcel(null);
                     setIsAddParcelOpen(true);
                   }}
-                  onOpenCropPlanting={(p) => {
+                  onOpenCropPlanting={(p, farmerOnly) => {
                     if (!currentUser) {
                       setIsLoginModalOpen(true);
                       return;
                     }
+                    setCropFarmerOnly(Boolean(farmerOnly));
                     setCropTargetParcel(p || null);
                     setIsCropPlantingOpen(true);
                   }}
@@ -1081,12 +1075,14 @@ const AppContent: React.FC = () => {
         isOpen={Boolean(currentUser) && isAddParcelOpen}
         onClose={() => {
           setIsAddParcelOpen(false);
+          setAddFarmFarmer(null);
           setEditingParcel(null);
           setInitialCoordsForAdd(null);
         }}
         onSave={handleSaveParcel}
         onDelete={deleteParcel}
         editingParcel={editingParcel}
+        initialFarmer={addFarmFarmer}
         initialCoords={initialCoordsForAdd}
         defaultBarangay={currentUser?.barangay}
       />
@@ -1094,9 +1090,11 @@ const AppContent: React.FC = () => {
       <CropPlantingModal
         isOpen={Boolean(currentUser) && isCropPlantingOpen}
         initialParcel={cropTargetParcel}
+        farmerOnly={cropFarmerOnly}
         onClose={() => {
           setIsCropPlantingOpen(false);
           setCropTargetParcel(null);
+          setCropFarmerOnly(false);
         }}
       />
 
@@ -1121,7 +1119,7 @@ const AppContent: React.FC = () => {
       />
 
       {/* Floating Offline Sync Notification Banner */}
-      {syncNotification && (
+      {!inRegistry && syncNotification && (
         <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 animate-bounce">
           <div className="bg-[#0c2340] border-2 border-emerald-500/80 text-white px-4 py-2.5 rounded-xl shadow-2xl flex items-center gap-3 backdrop-blur-md">
             <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0" />
@@ -1141,6 +1139,7 @@ const AppContent: React.FC = () => {
       <RiceSsistantChat
         viewMode={viewMode}
         activeTab={activeTab}
+        inlineTarget={inRegistry ? registryUtilities : undefined}
         onNavigateTab={(tab) => {
           handleNavigateToPortalTab(tab);
         }}

@@ -1,3 +1,4 @@
+import { farmLabel, rsbsaReference } from '../data/officeRegistry';
 import { formatRegistryName } from '../data/registryPreferences';
 import React, { useEffect, useMemo, useState } from 'react';
 import { useApp } from '../context/AppContext';
@@ -42,6 +43,12 @@ import { SubsidyTalaanPrintModal } from '../components/SubsidyTalaanPrintModal';
 
 type ClaimStatusFilter = 'all' | 'pending' | 'claimed';
 type SubsidiesViewMode = 'checklist' | 'history';
+
+function getLedgerRsbsa(parcel: FarmParcel) {
+  return [parcel.rsbsa_no, parcel.swineNameOrId]
+    .map(value => rsbsaReference(value?.split('·')[0]))
+    .find(reference => reference && reference !== 'NO RSBSA') || '';
+}
 
 const QUICK_QTY_CHIPS = [
   '1 bag',
@@ -115,6 +122,7 @@ interface ProgramFormDraft {
 }
 
 interface ClaimModalState {
+  programId: string;
   parcel: FarmParcel;
   claimed: boolean;
   inputType: SubsidyCategory;
@@ -264,15 +272,16 @@ export const SubsidiesView: React.FC = () => {
   const activeParcels = useMemo(
     () =>
       parcels
-        .filter((p) => !p.isArchived)
-        .slice()
-        .sort((a, b) => (a.raiserName || '').localeCompare(b.raiserName || '')),
+        .filter(p => !p.isArchived && !p.is_archived)
+        .sort((a, b) => (a.raiserName || '').localeCompare(b.raiserName || '') ||
+          farmLabel(a).localeCompare(farmLabel(b), undefined, { numeric: true })),
     [parcels]
   );
 
   // Respect program barangay targeting (if set to a specific barangay)
   const programEligibleParcels = useMemo(() => {
-    if (!selectedProgram || selectedProgram.targetBarangay === 'All Barangays') {
+    if (!selectedProgram) return [];
+    if (selectedProgram.targetBarangay === 'All Barangays') {
       return activeParcels;
     }
     return activeParcels.filter((p) =>
@@ -338,8 +347,8 @@ export const SubsidiesView: React.FC = () => {
     return grouped;
   }, [unifiedHistoryEntries]);
 
-  // Apply search, barangay, and claim status filters for Checklist view
-  const filteredParcels = useMemo(() => {
+  // The cards and status tabs share the same search and barangay scope as the ledger.
+  const scopedParcels = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return programEligibleParcels.filter((p) => {
       if (barangayFilter === 'ASSIGNED') {
@@ -350,15 +359,18 @@ export const SubsidiesView: React.FC = () => {
         return false;
       }
       const claim = selectedClaimMap.get(p.tagNumber);
-      const isClaimed = Boolean(claim?.claimed);
-      if (statusFilter === 'claimed' && !isClaimed) return false;
-      if (statusFilter === 'pending' && isClaimed) return false;
-
       if (!q) return true;
-      const haystack = `${p.raiserName} ${p.swineNameOrId} ${p.tagNumber} ${p.barangay} ${p.contactNumber || ''} ${p.variety || p.breed || ''} ${claim?.slipOrVoucherNo || ''}`.toLowerCase();
+      const haystack = `${p.raiserName} ${getLedgerRsbsa(p)} ${farmLabel(p)} ${p.tagNumber} ${p.barangay} ${p.contactNumber || ''} ${p.variety || p.breed || ''} ${claim?.slipOrVoucherNo || ''}`.toLowerCase();
       return haystack.includes(q);
     });
-  }, [programEligibleParcels, barangayFilter, statusFilter, searchQuery, selectedClaimMap, currentUser]);
+  }, [programEligibleParcels, barangayFilter, searchQuery, selectedClaimMap, currentUser]);
+
+  const filteredParcels = useMemo(() => {
+    if (statusFilter === 'all') return scopedParcels;
+    return scopedParcels.filter(parcel =>
+      Boolean(selectedClaimMap.get(parcel.tagNumber)?.claimed) === (statusFilter === 'claimed')
+    );
+  }, [scopedParcels, selectedClaimMap, statusFilter]);
 
   // Apply filters for Previous Give-aways History view
   const filteredHistoryEntries = useMemo(() => {
@@ -380,31 +392,21 @@ export const SubsidiesView: React.FC = () => {
   const stats = useMemo(() => {
     let claimedCount = 0;
     let totalHa = 0;
-    const targetParcels = programEligibleParcels.filter((p) => {
-      if (barangayFilter === 'ASSIGNED') {
-        return isUserAuthorizedForBarangay(currentUser, p.barangay);
-      }
-      if (barangayFilter !== 'All') {
-        return matchBarangay(p.barangay, barangayFilter);
-      }
-      return true;
-    });
-
-    for (const p of targetParcels) {
-      totalHa += Number(p.areaHa || p.weightKg || 0);
-      if (selectedClaimMap.get(p.tagNumber)?.claimed) claimedCount += 1;
+    for (const parcel of scopedParcels) {
+      totalHa += Number(parcel.areaHa ?? parcel.weightKg ?? 0);
+      if (selectedClaimMap.get(parcel.tagNumber)?.claimed) claimedCount += 1;
     }
-    const eligibleCount = targetParcels.length;
-    const pendingCount = Math.max(0, eligibleCount - claimedCount);
+    const eligibleCount = scopedParcels.length;
+    const pendingCount = eligibleCount - claimedCount;
     const coveragePct = eligibleCount > 0 ? Math.round((claimedCount / eligibleCount) * 100) : 0;
     return { eligibleCount, claimedCount, pendingCount, coveragePct, totalHa };
-  }, [programEligibleParcels, selectedClaimMap, barangayFilter, currentUser]);
+  }, [scopedParcels, selectedClaimMap]);
 
   const kpiItems: OfficeKpiItem[] = [
     {
       label: isLftUser && barangayFilter === 'ASSIGNED' ? 'Eligible Sector Farmers' : 'Eligible Riceland Owners',
       value: stats.eligibleCount,
-      note: `${stats.totalHa.toFixed(2)} ha ${isLftUser && barangayFilter === 'ASSIGNED' ? 'in assigned sector' : 'total landholding'}`,
+      note: `Farm parcels · ${stats.totalHa.toFixed(2)} ha`,
       icon: Users
     },
     {
@@ -417,7 +419,7 @@ export const SubsidiesView: React.FC = () => {
     {
       label: 'Not Yet Claimed',
       value: stats.pendingCount,
-      note: 'Pending owner release / pickup',
+      note: 'Farm parcels awaiting release',
       icon: Clock,
       valueToneClass: stats.pendingCount > 0 ? 'text-amber-700' : 'text-slate-700'
     },
@@ -482,15 +484,18 @@ export const SubsidiesView: React.FC = () => {
       showNotice(`Updated "${payload.title}".`);
     } else {
       const created = addSubsidyProgram(payload);
-      if (created?.id) setSelectedProgramId(created.id);
+      if (created?.id) {
+        setSelectedProgramId(created.id);
+        setSelectedTags([]);
+      }
       showNotice(`Added assistance program: "${payload.title}".`);
     }
     setProgramModalOpen(false);
   };
 
   const handleQuickMark = (parcel: FarmParcel, claimed: boolean) => {
-    if (!selectedProgram) return;
-    const areaHa = Number(parcel.areaHa || parcel.weightKg || 0);
+    if (!selectedProgram || !isUserAuthorizedForBarangay(currentUser, parcel.barangay)) return;
+    const areaHa = Number(parcel.areaHa ?? parcel.weightKg ?? 0);
     const suggestedQty = computeSuggestedQuantity(selectedProgram.defaultQuantity, areaHa);
     setOwnerSubsidyClaim(selectedProgram.id, parcel, {
       claimed,
@@ -508,11 +513,12 @@ export const SubsidiesView: React.FC = () => {
   };
 
   const openClaimDetailsModal = (parcel: FarmParcel) => {
-    if (!selectedProgram) return;
+    if (!selectedProgram || !isUserAuthorizedForBarangay(currentUser, parcel.barangay)) return;
     const existing = selectedClaimMap.get(parcel.tagNumber);
-    const areaHa = Number(parcel.areaHa || parcel.weightKg || 0);
+    const areaHa = Number(parcel.areaHa ?? parcel.weightKg ?? 0);
     const suggestedQty = computeSuggestedQuantity(selectedProgram.defaultQuantity, areaHa);
     setClaimModal({
+      programId: selectedProgram.id,
       parcel,
       claimed: existing ? existing.claimed : true,
       inputType: existing?.inputType || selectedProgram.category,
@@ -528,7 +534,8 @@ export const SubsidiesView: React.FC = () => {
 
   const handleSaveClaimModal = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!claimModal || !selectedProgram) return;
+    if (!claimModal || claimModal.programId !== selectedProgram?.id ||
+      !isUserAuthorizedForBarangay(currentUser, claimModal.parcel.barangay)) return;
     setOwnerSubsidyClaim(selectedProgram.id, claimModal.parcel, {
       claimed: claimModal.claimed,
       inputType: claimModal.inputType,
@@ -613,9 +620,9 @@ export const SubsidiesView: React.FC = () => {
     [authorizedFiltered, selectedClaimMap]
   );
 
+  const selectedParcels = authorizedFiltered.filter(parcel => selectedTags.includes(parcel.tagNumber));
   const allAuthorizedSelected =
-    authorizedFiltered.length > 0 &&
-    authorizedFiltered.every((p) => selectedTags.includes(p.tagNumber));
+    authorizedFiltered.length > 0 && selectedParcels.length === authorizedFiltered.length;
 
   const toggleSelectAll = () => {
     if (allAuthorizedSelected) {
@@ -632,11 +639,10 @@ export const SubsidiesView: React.FC = () => {
   };
 
   const handleBulkAction = (claimed: boolean) => {
-    if (!selectedProgram || selectedTags.length === 0) return;
-    const targetParcels = programEligibleParcels.filter((p) => selectedTags.includes(p.tagNumber));
+    if (!selectedProgram || selectedParcels.length === 0) return;
     bulkMarkSubsidyClaims(
       selectedProgram.id,
-      targetParcels,
+      selectedParcels,
       claimed,
       selectedProgram.defaultQuantity,
       claimed ? quickDateGiven || todayIso() : undefined,
@@ -645,8 +651,8 @@ export const SubsidiesView: React.FC = () => {
     );
     showNotice(
       claimed
-        ? `Marked ${targetParcels.length} riceland owner(s) as Claimed (${quickDateGiven || todayIso()}).`
-        : `Reverted ${targetParcels.length} riceland owner(s) to Not Yet Claimed.`
+        ? `Marked ${selectedParcels.length} farm parcel(s) as Claimed (${quickDateGiven || todayIso()}).`
+        : `Reverted ${selectedParcels.length} farm parcel(s) to Not Yet Claimed.`
     );
     setSelectedTags([]);
   };
@@ -887,7 +893,7 @@ export const SubsidiesView: React.FC = () => {
                 <div className="flex flex-wrap gap-2">
                   {subsidyPrograms.map((program) => {
                     const isSelected = selectedProgram?.id === program.id;
-                    const claimedInProg = subsidyClaims.filter(
+                    const claimedInProg = isSelected ? stats.claimedCount : subsidyClaims.filter(
                       (c) => c.programId === program.id && c.claimed
                     ).length;
 
@@ -973,6 +979,7 @@ export const SubsidiesView: React.FC = () => {
                                 type="button"
                                 onClick={() => {
                                   deleteSubsidyProgram(selectedProgram.id);
+                                  setSelectedTags([]);
                                   setConfirmDeleteProgramId(null);
                                   showNotice(`Removed "${selectedProgram.title}".`);
                                 }}
@@ -1029,9 +1036,7 @@ export const SubsidiesView: React.FC = () => {
             }
             subtitle={
               selectedProgram
-                ? `Showing ${filteredParcels.length} ${
-                    isLftUser && barangayFilter === 'ASSIGNED' ? 'sector farmer-beneficiaries' : 'registered riceland owner(s)'
-                  } for "${selectedProgram.title}"`
+                ? `Showing ${filteredParcels.length} farm parcel(s) for "${selectedProgram.title}"`
                 : 'Select a program above'
             }
             noPadding
@@ -1040,7 +1045,7 @@ export const SubsidiesView: React.FC = () => {
                 {(['all', 'pending', 'claimed'] as ClaimStatusFilter[]).map((mode) => {
                   const label =
                     mode === 'all'
-                      ? 'All Owners'
+                      ? `All Owners (${stats.eligibleCount})`
                       : mode === 'pending'
                       ? `Pending (${stats.pendingCount})`
                       : `Claimed (${stats.claimedCount})`;
@@ -1049,7 +1054,11 @@ export const SubsidiesView: React.FC = () => {
                     <button
                       key={mode}
                       type="button"
-                      onClick={() => setStatusFilter(mode)}
+                      aria-pressed={active}
+                      onClick={() => {
+                        if (mode !== statusFilter) setSelectedTags([]);
+                        setStatusFilter(mode);
+                      }}
                       className={`px-2.5 py-1 rounded-md text-[11px] font-semibold border transition cursor-pointer ${
                         active
                           ? 'bg-emerald-800 text-white border-emerald-900'
@@ -1071,8 +1080,12 @@ export const SubsidiesView: React.FC = () => {
                   <input
                     type="text"
                     value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder="Search owner, RSBSA, contact, or slip #..."
+                    onChange={event => {
+                      setSearchQuery(event.target.value);
+                      setSelectedTags([]);
+                    }}
+                    aria-label="Search distribution ledger"
+                    placeholder="Search owner, parcel, RSBSA, or slip #..."
                     className={`${OFFICE_INPUT_CLASS} pl-9`}
                   />
                 </div>
@@ -1080,7 +1093,10 @@ export const SubsidiesView: React.FC = () => {
                 <div className="w-full sm:w-56">
                   <select
                     value={barangayFilter}
-                    onChange={(e) => setBarangayFilter(e.target.value)}
+                    onChange={event => {
+                      setBarangayFilter(event.target.value);
+                      setSelectedTags([]);
+                    }}
                     className={OFFICE_SELECT_CLASS}
                     aria-label="Filter by barangay"
                   >
@@ -1128,10 +1144,10 @@ export const SubsidiesView: React.FC = () => {
                 </div>
               </div>
 
-              {selectedTags.length > 0 ? (
+              {selectedParcels.length > 0 ? (
                 <div className="flex items-center gap-2 bg-emerald-50 border border-emerald-200 rounded-md px-3 py-1.5 shrink-0">
                   <span className="text-[11px] font-bold text-emerald-900">
-                    {selectedTags.length} selected
+                    {selectedParcels.length} selected
                   </span>
                   <button
                     type="button"
@@ -1175,7 +1191,7 @@ export const SubsidiesView: React.FC = () => {
                         type="checkbox"
                         checked={allAuthorizedSelected}
                         onChange={toggleSelectAll}
-                        aria-label="Select all authorized owners"
+                        aria-label="Select all authorized farm parcels"
                         className="rounded border-slate-300 accent-emerald-700 cursor-pointer"
                       />
                     </th>
@@ -1190,7 +1206,7 @@ export const SubsidiesView: React.FC = () => {
                   {filteredParcels.length === 0 ? (
                     <tr>
                       <td colSpan={6} className="py-10 text-center text-slate-500">
-                        No registered riceland owners match your current search or filter criteria.
+                        {selectedProgram ? 'No farm parcels match the current filters.' : 'Select a distribution batch to view eligible farm parcels.'}
                       </td>
                     </tr>
                   ) : (
@@ -1198,7 +1214,7 @@ export const SubsidiesView: React.FC = () => {
                       const claim = selectedClaimMap.get(parcel.tagNumber);
                       const isClaimed = Boolean(claim?.claimed);
                       const canEditRow = isUserAuthorizedForBarangay(currentUser, parcel.barangay);
-                      const areaHa = Number(parcel.areaHa || parcel.weightKg || 0);
+                      const areaHa = Number(parcel.areaHa ?? parcel.weightKg ?? 0);
                       const ownerHistory = historyByParcel.get(parcel.tagNumber) || [];
                       const claimType = claim?.inputType || selectedProgram?.category || 'Seedlings / Seeds';
                       const suggestedQty = selectedProgram
@@ -1216,7 +1232,7 @@ export const SubsidiesView: React.FC = () => {
                               disabled={!canEditRow}
                               checked={selectedTags.includes(parcel.tagNumber)}
                               onChange={() => toggleSelectRow(parcel.tagNumber)}
-                              aria-label={`Select ${parcel.raiserName}`}
+                              aria-label={`Select ${parcel.raiserName}, ${farmLabel(parcel)}`}
                               className="mt-0.5 rounded border-slate-300 accent-emerald-700 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                             />
                           </td>
@@ -1228,11 +1244,12 @@ export const SubsidiesView: React.FC = () => {
                           <td className="py-2.5 px-2.5 align-top">
                             <div className="font-bold text-slate-900 leading-snug">{formatRegistryName(parcel.raiserName, registryPreferences.uppercaseNames)}</div>
                             <div className="text-[11px] text-slate-700 font-medium mt-0.5">
+                              <span className="mr-1.5 inline-block rounded border border-slate-300 bg-slate-50 px-1.5 font-semibold text-slate-900">{farmLabel(parcel)}</span>
                               Brgy. {parcel.barangay} &bull; {areaHa.toFixed(2)} ha
                               {parcel.variety || parcel.breed ? ` • ${parcel.variety || parcel.breed}` : ''}
                             </div>
                             <div className="text-[10.5px] text-slate-500 mt-0.5 font-mono flex flex-wrap items-center gap-x-2">
-                              <span>RSBSA: {parcel.swineNameOrId || 'Unrecorded'}</span>
+                              <span>RSBSA: {getLedgerRsbsa(parcel) || 'Unrecorded'}</span>
                               {parcel.contactNumber && (
                                 <span className="inline-flex items-center gap-0.5 font-sans text-slate-600">
                                   <Phone className="w-2.5 h-2.5" />
@@ -1752,15 +1769,15 @@ export const SubsidiesView: React.FC = () => {
       )}
 
       {/* MODAL: RECORD / EDIT OWNER CLAIM DETAILS (TYPE, DATE GIVEN, VOUCHER, RECIPIENT) */}
-      {claimModal && selectedProgram && (() => {
-        const modalAreaHa = Number(claimModal.parcel.areaHa || claimModal.parcel.weightKg || 0);
+      {claimModal && selectedProgram?.id === claimModal.programId && (() => {
+        const modalAreaHa = Number(claimModal.parcel.areaHa ?? claimModal.parcel.weightKg ?? 0);
         const modalSuggested = computeSuggestedQuantity(selectedProgram.defaultQuantity, modalAreaHa);
         return (
           <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4 overflow-y-auto">
             <div className="bg-white border border-slate-300 rounded-md w-full max-w-xl overflow-hidden shadow-xl my-auto">
               <OfficeModalHeader
                 title="Record Assistance Release / Claim"
-                subtitle={`${claimModal.parcel.raiserName} • Brgy. ${claimModal.parcel.barangay}`}
+                subtitle={`${claimModal.parcel.raiserName} · ${farmLabel(claimModal.parcel)} · Brgy. ${claimModal.parcel.barangay}`}
                 onClose={() => setClaimModal(null)}
               />
               <form onSubmit={handleSaveClaimModal} className="p-5 space-y-3.5 text-xs">
@@ -1776,7 +1793,7 @@ export const SubsidiesView: React.FC = () => {
                   <div className="font-bold text-slate-900 mt-0.5">{selectedProgram.title}</div>
                   <div className="text-[11px] text-slate-600 mt-0.5 flex flex-wrap gap-x-2">
                     <span>Parcel: {claimModal.parcel.tagNumber}</span>
-                    <span>&bull; RSBSA: {claimModal.parcel.swineNameOrId || 'Unrecorded'}</span>
+                    <span>&bull; RSBSA: {getLedgerRsbsa(claimModal.parcel) || 'Unrecorded'}</span>
                     {claimModal.parcel.contactNumber && (
                       <span>&bull; Tel: {claimModal.parcel.contactNumber}</span>
                     )}

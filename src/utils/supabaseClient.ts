@@ -1,9 +1,9 @@
-import { farmerKey, farmLabel } from '../data/officeRegistry';
+import { farmerKey, farmLabel, farmerReference, getParcelArea, getSurveyCoordinates, rsbsaReference } from '../data/officeRegistry';
 import { readRegistryPreferences } from '../data/registryPreferences';
 import { SupabaseClient, RealtimeChannel } from '@supabase/supabase-js';
 import { supabase as sharedSupabaseClient, memoryAuthStorage } from '../supabase';
 import { FarmParcel, LftAccount, User } from '../types';
-import { getRecordedCropValue, hasActualProduction, isLegacyProductionEstimate, normalizeSeasonalRecord, seasonOrder } from '../data/seasonalProduction';
+import { getRecordedCropValue, hasActualProduction, isLegacyProductionEstimate, matchesSeasonFilter, normalizeSeasonalRecord, seasonOrder } from '../data/seasonalProduction';
 
 export { memoryAuthStorage };
 
@@ -126,21 +126,17 @@ export function mapFarmerRowToParcel(row: any): FarmParcel {
     ? `${farmerFamilyName}, ${[farmerGivenName, farmerMiddleName, farmerSuffix].filter(Boolean).join(' ')}`
     : farmerName;
 
-  const areaHa = Number(row.farm_area_ha ?? row.farmAreaHa ?? row.area_ha ?? row.areaHa ?? row.weight_kg ?? row.weightKg ?? 1.25);
+  const rawArea = row.area_ha ?? row.areaHa ?? row.farm_area_ha ?? row.farmAreaHa ?? row.weight_kg ?? row.weightKg;
+  const parsedArea = rawArea == null || String(rawArea).trim() === '' ? NaN : Number(rawArea);
+  const areaHa = (row.areaHa === null || !Number.isFinite(parsedArea)) ? null : parsedArea;
   const barangay = (row.barangay || '').trim();
-  const residentialAddress = (row.residential_address || row.residentialAddress || row.address || (barangay ? `${barangay}, Silago, Southern Leyte` : 'Silago, Southern Leyte')).trim();
-  const rsbsaNo = String(
-    row.rsbsa_number ||
-    row.rsbsaNumber ||
-    row.rsbsa_no ||
-    row.rsbsaNo ||
-    row.swineNameOrId ||
-    row.swine_name_or_id ||
-    row.rsbsaId ||
-    'NO RSBSA'
-  ).trim();
+  const residentialAddress = getRecordedCropValue(row.residential_address, row.residentialAddress, row.address);
+  const rsbsaNo = farmerReference({
+    rsbsa_no: getRecordedCropValue(row.rsbsa_number, row.rsbsaNumber, row.rsbsa_no, row.rsbsaNo),
+    swineNameOrId: getRecordedCropValue(row.swineNameOrId, row.swine_name_or_id, row.rsbsaId),
+  });
   const commodity = row.commodity || row.commodity_planted || row.commodityPlanted || 'Rice';
-  const season = getRecordedCropValue(row.season ?? row.croppingSeason ?? row.cropping_season);
+  const season = getRecordedCropValue(row.cropping_season, row.croppingSeason, row.season);
   const fieldPhotoUrl = row.field_photo_url || row.fieldPhotoUrl || '';
   const photoUrl = row.photo_url || row.photoUrl || row.farmer_photo_url || row.farmerPhotoUrl || '';
 
@@ -149,19 +145,19 @@ export function mapFarmerRowToParcel(row: any): FarmParcel {
   const digits = rawContact.replace(/\D/g, '');
   const contactNumber = digits.length === 11 && digits.startsWith('09') ? digits : (rawContact || '');
 
-  // Parse GPS coordinates
-  let lat = Number(row.lat ?? row.latitude);
-  let lng = Number(row.lng ?? row.longitude ?? row.long);
-  if ((isNaN(lat) || isNaN(lng) || !lat || !lng) && row.gps_coordinates) {
-    const parts = String(row.gps_coordinates).split(',').map((s) => parseFloat(s.trim()));
-    if (parts.length === 2 && !isNaN(parts[0]) && !isNaN(parts[1])) {
-      lat = parts[0];
-      lng = parts[1];
-    }
-  }
-  if (isNaN(lat) || !lat) lat = 10.5312;
-  if (isNaN(lng) || !lng) lng = 125.1643;
+  const parseCoordinate = (value: unknown) =>
+    value == null || String(value).trim() === '' ? NaN : Number(value);
+  const storedCoordinates = String(row.gps_coordinates || '').split(',');
+  const coordinates = getSurveyCoordinates(
+    parseCoordinate(row.lat ?? row.latitude ?? row.coordinates?.lat),
+    parseCoordinate(row.lng ?? row.longitude ?? row.long ?? row.coordinates?.lng)
+  ) ?? (storedCoordinates.length === 2
+    ? getSurveyCoordinates(parseCoordinate(storedCoordinates[0]), parseCoordinate(storedCoordinates[1]))
+    : undefined);
+  const [lat, lng] = coordinates ?? [0, 0];
 
+  const rawTarget = row.target_yield_mt ?? row.targetYieldMt;
+  const targetYieldMt = rawTarget == null || String(rawTarget).trim() === '' ? NaN : Number(rawTarget);
   const isPendingSync = Boolean(row.is_pending_sync || row.isPendingSync);
 
   const parcel: FarmParcel = {
@@ -169,8 +165,9 @@ export function mapFarmerRowToParcel(row: any): FarmParcel {
     swineNameOrId: rsbsaNo || 'NO RSBSA',
     rsbsa_no: rsbsaNo || 'NO RSBSA',
     raiserName: displayName.toUpperCase() || 'UNKNOWN FARMER',
-    farmLabel: row.farm_label || row.farmLabel || 'Farm 1',
-    farmerGroupId: row.farmer_group_id || row.farmerGroupId,
+    registeredFarmerName: row.farmer_name || row.registeredFarmerName,
+    farmLabel: getRecordedCropValue(row.farm_label, row.farmLabel),
+    farmerGroupId: row.farmer_group_id || row.farmerGroupId || row.farmer_id,
     offlineBatchId: row.offlineBatchId,
     parcelVerificationStatus: row.parcel_verification_status || row.parcelVerificationStatus,
     parcelVerifiedBy: row.parcel_verified_by || row.parcelVerifiedBy,
@@ -185,7 +182,7 @@ export function mapFarmerRowToParcel(row: any): FarmParcel {
     farmerMiddleName,
     farmerSuffix,
     barangay,
-    purok: row.purok || 'Purok 1',
+    purok: getRecordedCropValue(row.purok, row.sitio),
     address: residentialAddress,
     residential_address: residentialAddress,
     contactNumber,
@@ -193,30 +190,29 @@ export function mapFarmerRowToParcel(row: any): FarmParcel {
     farmLocation: row.farmLocation || row.farm_location || barangay.toUpperCase(),
     lat,
     lng,
-    gps_coordinates: `${lat}, ${lng}`,
-    weightKg: areaHa,
+    gps_coordinates: coordinates?.join(', ') || '',
+    weightKg: areaHa ?? 0,
     areaHa,
-    farm_area_ha: areaHa,
-    sex: getRecordedCropValue(row.sex ?? row.tenure ?? row.tenurial_status),
+    farm_area_ha: areaHa ?? undefined,
+    sex: getRecordedCropValue(row.tenure, row.sex, row.tenurial_status),
     ageMonths: Number(row.ageMonths ?? row.age_months ?? 0),
-    scale: row.scale || (areaHa < 2 ? 'Smallholder (<2 ha)' : areaHa <= 5 ? 'Medium Farm (2-5 ha)' : 'Commercial (>5 ha)'),
-    purpose: getRecordedCropValue(row.ecosystem ?? row.purpose),
-    vaccinationStatus: row.vaccinationStatus || row.vaccination_status || 'RSBSA Enrolled & PCIC Insured',
+    scale: row.scale || (areaHa === null ? '' : areaHa < 2 ? 'Smallholder (<2 ha)' : areaHa <= 5 ? 'Medium Farm (2-5 ha)' : 'Commercial (>5 ha)'),
+    purpose: getRecordedCropValue(row.ecosystem, row.purpose),
+    vaccinationStatus: getRecordedCropValue(row.vaccination_status, row.vaccinationStatus, row.insurance_status),
     healthStatus: row.healthStatus || row.health_status || row.standingCropStage || 'Not recorded',
     biosecurityScore: row.biosecurityScore || row.biosecurity_score || 'Georeferenced (GPS Polygon Mapped)',
-    registrationDate: row.registrationDate || row.registration_date || row.createdAt || row.created_at || new Date().toISOString().split('T')[0],
+    registrationDate: row.registrationDate || row.registration_date || row.createdAt || row.created_at || '',
     syncStatus: isPendingSync ? 'Offline / Pending Sync' : (row.syncStatus || row.sync_status || 'Live Synced'),
     is_pending_sync: isPendingSync,
     isPendingSync,
-    targetYieldMt: row.targetYieldMt != null || row.target_yield_mt != null
-      ? Number(row.targetYieldMt ?? row.target_yield_mt) : undefined,
+    targetYieldMt: Number.isFinite(targetYieldMt) ? targetYieldMt : undefined,
     commodity,
     commodity_planted: commodity,
-    breed: getRecordedCropValue(row.seed_variety ?? row.breed ?? row.variety),
-    variety: getRecordedCropValue(row.seed_variety ?? row.variety ?? row.breed),
-    seedType: getRecordedCropValue(row.seedType ?? row.seed_type),
-    ecosystem: getRecordedCropValue(row.ecosystem ?? row.purpose),
-    tenure: getRecordedCropValue(row.tenure ?? row.sex ?? row.tenurial_status),
+    breed: getRecordedCropValue(row.variety, row.seed_variety, row.breed),
+    variety: getRecordedCropValue(row.variety, row.seed_variety, row.breed),
+    seedType: getRecordedCropValue(row.seed_type, row.seedType),
+    ecosystem: getRecordedCropValue(row.ecosystem, row.purpose),
+    tenure: getRecordedCropValue(row.tenure, row.sex, row.tenurial_status),
     focalPerson: row.focalPerson || row.focal_person || row.technician || '',
     standingCropStage: row.standingCropStage || row.standing_crop_stage || '',
     plantingDate: row.plantingDate || row.planting_date || '',
@@ -224,7 +220,7 @@ export function mapFarmerRowToParcel(row: any): FarmParcel {
     croppingSeason: season,
     season,
     waterSource: row.waterSource || row.water_source || '',
-    irrigationAssociation: getRecordedCropValue(row.irrigationAssociation ?? row.irrigation_association),
+    irrigationAssociation: getRecordedCropValue(row.irrigation_association, row.irrigationAssociation),
     photoUrl,
     photo_url: photoUrl,
     fieldPhotoUrl,
@@ -233,29 +229,41 @@ export function mapFarmerRowToParcel(row: any): FarmParcel {
     polygonCoords: row.polygonCoords || row.polygon_coords || undefined,
     boundaryCoords: row.boundaryCoords || row.boundary_coords || undefined,
     seasonalRecords: (Array.isArray(row.seasonalRecords || row.seasonal_records) && (row.seasonalRecords || row.seasonal_records).length > 0)
-      ? (row.seasonalRecords || row.seasonal_records).map((sr: any) => normalizeSeasonalRecord(sr, tagNumber))
+      ? (row.seasonalRecords || row.seasonal_records).filter((record: unknown) => record && typeof record === 'object').map((record: any) => normalizeSeasonalRecord({
+        ...record,
+        season: record.season || record.seasonName || record.cropping_season,
+        seedVariety: getRecordedCropValue(record.seedVariety, record.varietyPlanted, record.seed_variety, record.variety),
+        seedType: record.seedType || record.seed_type,
+        tenure: getRecordedCropValue(record.tenure, record.tenurial_status),
+        ecosystem: getRecordedCropValue(record.ecosystem, record.agro_ecosystem),
+        irrigationAssociation: getRecordedCropValue(record.irrigationAssociation, record.irrigation_association),
+        targetYieldMt: record.targetYieldMt ?? record.target_yield_mt,
+        estimatedHarvestDate: record.estimatedHarvestDate || record.estimated_harvest_date,
+        growthStage: record.growthStage || record.growth_stage,
+        plantingDate: record.plantingDate || record.planting_date,
+        actualHarvestDate: record.actualHarvestDate || record.actual_harvest_date,
+        actualProductionVolumeMt: record.actualProductionVolumeMt ?? record.actual_production_volume_mt ?? record.production_mt,
+        actualProductionBags: record.actualProductionBags ?? record.actual_production_bags,
+        productionStatus: record.productionStatus || record.production_status
+      }, tagNumber))
       : []
   };
 
   parcel.seasonalRecords = parcel.seasonalRecords?.filter((record) => !isLegacyProductionEstimate(parcel, record));
-  const latest = [...(parcel.seasonalRecords || [])].sort((a, b) => seasonOrder(b.season) - seasonOrder(a.season))[0];
+  parcel.seasonalRecords?.sort((a, b) => seasonOrder(b.season) - seasonOrder(a.season) ||
+    (b.plantingDate || b.recordedAt).localeCompare(a.plantingDate || a.recordedAt));
+  const latest = parcel.seasonalRecords?.[0];
   if (latest && seasonOrder(latest.season) >= seasonOrder(season)) {
-    parcel.breed = parcel.variety = latest.seedVariety;
-    parcel.seedType = latest.seedType;
+    const sameSeason = !season || matchesSeasonFilter(latest.season, season);
+    parcel.breed = parcel.variety = getRecordedCropValue(latest.seedVariety, sameSeason ? parcel.variety : '');
+    parcel.seedType = getRecordedCropValue(latest.seedType, sameSeason ? parcel.seedType : '');
     parcel.croppingSeason = parcel.season = latest.season;
     parcel.plantingDate = latest.plantingDate;
     parcel.harvestDate = latest.harvestDate || '';
-    if (latest.tenure !== undefined) parcel.tenure = parcel.sex = latest.tenure;
+    parcel.tenure = parcel.sex = getRecordedCropValue(latest.tenure, parcel.tenure);
     if (!parcel.ecosystem && latest.ecosystem) parcel.ecosystem = parcel.purpose = latest.ecosystem;
     if (latest.irrigationAssociation !== undefined) parcel.irrigationAssociation = latest.irrigationAssociation;
     if (latest.targetYieldMt !== undefined) parcel.targetYieldMt = latest.targetYieldMt ?? undefined;
-  } else if (!latest && !parcel.plantingDate && !parcel.harvestDate &&
-      (/^not yet assigned$/i.test(String(row.seed_variety ?? row.breed ?? row.variety ?? '')) ||
-       parcel.healthStatus === 'Registered (Pending Crop Form)')) {
-    // Earlier registration forms saved crop defaults for these unplanted parcels.
-    parcel.breed = parcel.variety = parcel.seedType = parcel.croppingSeason = parcel.season = '';
-    parcel.sex = parcel.tenure = parcel.irrigationAssociation = '';
-    parcel.targetYieldMt = undefined;
   }
   return parcel;
 }
@@ -282,14 +290,14 @@ export function normalizeLftAccount(row: any): LftAccount {
     id,
     authUserId: row.auth_user_id || row.authUserId || undefined,
     name: row.name || row.full_name || 'LFT Technician',
-    barangay: row.barangay || (assigned.length > 0 ? assigned.join(', ') : 'Silago'),
+    barangay: row.barangay || assigned.join(', '),
     assignedBarangays: assigned,
     username: row.username || id.toLowerCase().replace(/[^a-z0-9]/g, '.'),
     contactNumber: row.contactNumber || row.contact_number || row.phone || '',
     terrain: row.terrain || 'Lowland & Rice Sector',
     areaHa: Number(row.areaHa ?? row.area_ha ?? 0),
     status: row.status || 'Certified Field LFT (Active)',
-    email: row.email || `${row.username || 'lft'}@silago-agriculture.gov.ph`,
+    email: row.email ?? '',
     puroks: Number(row.puroks || 0),
     photoUrl: row.photoUrl || row.photo_url,
     ...(row.password ? { password: row.password } : {})
@@ -701,7 +709,7 @@ export async function checkDuplicateRsbsa(
   rsbsa: string,
   excludeTagNumber?: string
 ): Promise<{ isDuplicate: boolean; farmerName?: string; existingTag?: string; isOfflineMatch?: boolean }> {
-  const clean = (rsbsa || '').trim();
+  const clean = rsbsaReference(rsbsa);
   if (!clean || clean.toUpperCase() === 'NO RSBSA') {
     return { isDuplicate: false };
   }
@@ -710,8 +718,7 @@ export async function checkDuplicateRsbsa(
   const pending = getOfflinePendingFarms();
   const pendingMatch = pending.find((p) => {
     if (excludeTagNumber && p.tagNumber === excludeTagNumber) return false;
-    const pRsbsa = (p.swineNameOrId || p.rsbsa_no || '').trim().toLowerCase();
-    return pRsbsa === clean.toLowerCase();
+    return farmerReference(p) === clean;
   });
 
   if (pendingMatch) {
@@ -729,7 +736,7 @@ export async function checkDuplicateRsbsa(
       const qPromise = supabaseClient
         .from('farmers')
         .select('id, rsbsa_number, farmer_name')
-        .ilike('rsbsa_number', clean)
+        .eq('farmer_group_id', clean)
         .limit(5);
 
       const { data, error } = await withTimeout(qPromise, 4000, 'Duplicate RSBSA check timeout');
@@ -891,7 +898,7 @@ function formatFarmerNameForStorage(parcel: FarmParcel): string {
  */
 export function sanitizeFarmerPayload(parcel: FarmParcel) {
   const norm = mapFarmerRowToParcel(parcel);
-  const areaHa = Number(norm.weightKg || norm.areaHa || norm.farm_area_ha || 1.0);
+  const areaHa = getParcelArea(norm) ?? null;
   const rawContact = norm.contactNumber || '';
   const digits = rawContact.replace(/\D/g, '');
   const contact_number = digits.length === 11 && digits.startsWith('09') ? digits : digits.slice(0, 11);
@@ -913,23 +920,28 @@ export function sanitizeFarmerPayload(parcel: FarmParcel) {
       ? norm.field_photo_url
       : null;
 
+  const registeredName = norm.registeredFarmerName;
+  const formattedName = formatFarmerNameForStorage(norm);
+  const storedName = registeredName && formatFarmerNameForStorage(mapFarmerRowToParcel({ farmer_name: registeredName })) === formattedName
+    ? registeredName : formattedName;
+
   const exactBarangay = (parcel.barangay || norm.barangay || '').trim();
-  const exactAddress = (parcel.residential_address || parcel.address || norm.residential_address || norm.address || (exactBarangay ? `${exactBarangay}, Silago, Southern Leyte` : 'Silago, Southern Leyte')).trim();
+  const exactAddress = (parcel.residential_address || parcel.address || norm.residential_address || norm.address).trim();
 
   return {
     id: formattedId,
     farm_label: farmLabel(norm),
-    farmer_group_id: farmerKey(norm),
+    farmer_group_id: norm.farmerGroupId || farmerKey(norm),
     boundary_coords: norm.boundaryCoords?.length ? norm.boundaryCoords : null,
     custom_fields: norm.customFields || {},
     is_archived: Boolean(norm.isArchived),
     irrigation_association: norm.irrigationAssociation || null,
     rsbsa_number: norm.swineNameOrId || norm.rsbsa_no || '',
-    farmer_name: formatFarmerNameForStorage(norm),
+    farmer_name: storedName,
     barangay: exactBarangay,
     contact_number,
-    lat: Number(norm.lat || 10.5335),
-    lng: Number(norm.lng || 125.1620),
+    lat: norm.lat,
+    lng: norm.lng,
     area_ha: areaHa,
     address: exactAddress,
     purok: norm.purok || '',
@@ -950,6 +962,7 @@ export function sanitizeFarmerPayload(parcel: FarmParcel) {
       season: r.season,
       seasonName: r.seasonName || r.season,
       seedVariety: r.seedVariety,
+      seedQuantityKg: r.seedQuantityKg,
       varietyPlanted: r.varietyPlanted || r.seedVariety,
       seedType: r.seedType,
       ecosystem: r.ecosystem,
@@ -1196,15 +1209,16 @@ export const supabaseDb = {
     await this.deleteBulkFarmRecords([tagNumber]);
   },
 
-  async deleteBulkFarmRecords(tagNumbers: string[]): Promise<boolean> {
+  async deleteBulkFarmRecords(tagNumbers: string[]): Promise<string[]> {
     if (!(await hasSupabaseWriteSession())) throw new Error('Sign in before deleting registry records.');
-    if (!tagNumbers.length) return true;
+    if (!tagNumbers.length) return [];
     if (typeof navigator !== 'undefined' && !navigator.onLine) throw new Error('Connect to the internet to delete farm parcels.');
-    const { error } = await supabaseClient.from('farmers').delete().in('id', tagNumbers);
+    const key = registryQueueKey();
+    const { data, error } = await supabaseClient.from('farmers').delete().in('id', tagNumbers).select('id');
     if (error?.code === '23503') throw new Error('A selected farm has a distribution history. Archive the parcel to preserve its receipts.');
     if (error) throw error;
-    for (const tagNumber of tagNumbers) removeOfflinePendingFarm(tagNumber);
-    return true;
+    for (const tagNumber of tagNumbers) removeOfflinePendingFarm(tagNumber, key);
+    return (data || []).map(row => String(row.id));
   },
 
   /**
@@ -1223,6 +1237,7 @@ export const supabaseDb = {
     if (result.error?.code === '42501' || result.error?.code === '42703') {
       result = await supabaseClient.from('lft_technicians').select(columns);
     }
+    if (result.error) throw result.error;
     return (result.data || []).map(normalizeLftAccount);
   },
 
@@ -1233,6 +1248,33 @@ export const supabaseDb = {
       photo: account.photoUrl ?? null
     });
     if (error) throw error;
+  },
+
+  async createLftAccount(account: Omit<LftAccount, 'id'>, password: string): Promise<LftAccount> {
+    const { data, error } = await supabaseClient
+      .from('lft_officer_accounts')
+      .insert({
+        name: account.name,
+        username: account.username,
+        email: account.email ?? '',
+        password,
+        contact_number: account.contactNumber,
+        photo_url: account.photoUrl ?? '',
+        assigned_barangays: account.assignedBarangays ?? [],
+        role: 'LFT_OFFICER',
+        status: account.status || 'Active / Certified',
+        terrain: account.terrain,
+        area_ha: account.areaHa,
+        puroks: account.puroks ?? 0
+      })
+      .select('id, auth_user_id, name, username, email, contact_number, photo_url, barangay, assigned_barangays, status, terrain, area_ha, puroks')
+      .single();
+    if (error?.code === '23505') throw new Error('This username is already in use.');
+    if (error?.code === '42501') throw new Error('Sign in as Central Admin to create LFT accounts.');
+    if (error?.code === '22023') throw new Error(error.message);
+    if (error) throw new Error('Supabase could not save the LFT account. Please try again.');
+    if (!data?.id) throw new Error('The database did not confirm that the account was saved.');
+    return normalizeLftAccount(data);
   },
 
   /**

@@ -1,10 +1,13 @@
+import { parcelAreaHa, parcelAreaMatches, resizeParcelBoundary } from '../utils/parcelGeometry';
+import { FarmerCombobox } from './FarmerCombobox';
 import { OfficeRegistryVerification } from './OfficeRegistryVerification';
-import { boundaryKey, farmerKey, farmLabel, groupFarmerParcels, isRsbsaReference, rsbsaReference } from '../data/officeRegistry';
+import { farmerReference, farmerKey, farmLabel, nextAvailableFarmLabels, isRsbsaReference, rsbsaReference } from '../data/officeRegistry';
 import React, { useState, useEffect, useId, useMemo, useRef } from 'react';
 import { FarmParcel } from '../types';
 import {
   BARANGAYS,
   BARANGAY_PARCEL_CODES,
+  BARANGAY_RSBSA_CODES,
   OfficialBarangay,
   OFFICIAL_15_BARANGAYS,
   getBarangayZone, getBarangayClassifications,
@@ -17,7 +20,7 @@ import {
 import { RegistrationLocationMap } from './RegistrationLocationMap';
 import { SafeImage } from './SafeImage';
 import { useApp } from '../context/AppContext';
-import { uploadFarmPhoto, supabaseClient, parseFarmerName, checkDuplicateRsbsa, checkDuplicateFarmerName } from '../utils/supabaseClient';
+import { uploadFarmPhoto, supabaseClient, parseFarmerName, checkDuplicateRsbsa, checkDuplicateFarmerName, getOfflinePendingFarms } from '../utils/supabaseClient';
 import {
   getParcelCustomFields,
   saveParcelCustomFields,
@@ -67,6 +70,7 @@ interface AddParcelModalProps {
   isOpen: boolean;
   onClose: () => void;
   onSave: (parcel: FarmParcel, additionalParcels?: FarmParcel[]) => Promise<void> | void;
+  initialFarmer?: FarmParcel | null;
   editingParcel?: FarmParcel | null;
   initialCoords?: {
     lat: number;
@@ -79,11 +83,29 @@ interface AddParcelModalProps {
   onDelete?: (tagNumber: string) => Promise<void> | void;
 }
 
+function farmerProfile(farmer?: FarmParcel | null) {
+  const parsed = parseFarmerName(farmer?.raiserName || '');
+  return {
+    farmerFamilyName: farmer?.farmerFamilyName || parsed.family || '',
+    farmerGivenName: farmer?.farmerGivenName || parsed.given || '',
+    farmerMiddleName: farmer?.farmerMiddleName || parsed.middle || '',
+    farmerSuffix: farmer?.farmerSuffix || parsed.suffix || '',
+    raiserName: farmer?.raiserName || '',
+    swineNameOrId: farmer ? farmerReference(farmer) || 'NO RSBSA' : '',
+    birthday: farmer?.birthday || '',
+    contactNumber: farmer?.contactNumber || '',
+    photoUrl: farmer?.photoUrl || farmer?.photo_url,
+    address: farmer?.address || '',
+    residential_address: farmer?.residential_address || farmer?.address || ''
+  };
+}
+
 export const AddParcelModal: React.FC<AddParcelModalProps> = ({
   isOpen,
   onClose,
   onSave,
   editingParcel,
+  initialFarmer,
   initialCoords,
   defaultBarangay,
   onDelete
@@ -93,29 +115,30 @@ export const AddParcelModal: React.FC<AddParcelModalProps> = ({
     barangayProfiles,
     permissions,
     registryPreferences,
+    fetchParcels,
     parcels
   } = useApp();
 
-  const [linkedTag, setLinkedTag] = useState('');
+  const [registerExistingFarm, setRegisterExistingFarm] = useState(false);
+  const [linkedKey, setLinkedKey] = useState('');
   const [extraParcels, setExtraParcels] = useState<Array<{
     id: string; barangay: string; purok: string; area: string; ecosystem: string;
     lat?: number; lng?: number; boundary?: [number, number][];
   }>>([]);
-  const linkedFarmer = parcels.find((parcel) => parcel.tagNumber === linkedTag);
+  const existingFarms = useMemo(() => parcels.filter(parcel => !parcel.isArchived && !parcel.is_archived &&
+    isUserAuthorizedForBarangay(currentUser, parcel.barangay)), [parcels, currentUser]);
+  const linkedFarmer = existingFarms.find(parcel => farmerKey(parcel) === linkedKey);
   useEffect(() => {
     if (isOpen) {
-      setLinkedTag('');
+      setRegisterExistingFarm(Boolean(initialFarmer));
+      setLinkedKey(initialFarmer ? farmerKey(initialFarmer) : '');
       setExtraParcels([]);
     }
-  }, [isOpen, editingParcel]);
-  const usedLabels = new Set(linkedFarmer ? parcels.filter(p => farmerKey(p) === farmerKey(linkedFarmer)).map(farmLabel) : []);
-  const nextFarmLabels = Array.from({ length: extraParcels.length + 1 }, () => {
-    let number = 1;
-    while (usedLabels.has(`Farm ${number}`)) number++;
-    const label = `Farm ${number}`;
-    usedLabels.add(label);
-    return label;
-  });
+  }, [isOpen, editingParcel, initialFarmer]);
+  const nextFarmLabels = nextAvailableFarmLabels(
+    linkedKey ? parcels.filter(parcel => farmerKey(parcel) === linkedKey) : [],
+    extraParcels.length + 1
+  );
 
   const parcelPrefix = registryPreferences.parcelPrefix;
 
@@ -179,14 +202,17 @@ export const AddParcelModal: React.FC<AddParcelModalProps> = ({
 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [parcelIdOverridden, setParcelIdOverridden] = useState(false);
-  const [fallbackParcelId, setFallbackParcelId] = useState('');
+  const [parcelIdSeed, setParcelIdSeed] = useState('');
+  const [rsbsaOverridden, setRsbsaOverridden] = useState(false);
+  const [remoteReference, setRemoteReference] = useState('');
+  const [referenceLookupVersion, setReferenceLookupVersion] = useState(0);
   const reviewScrollRef = useRef<HTMLDivElement>(null);
   const suffixId = useId();
   const [activeStep, setActiveStep] = useState<RegistrationStep>(1);
   const [customValues, setCustomValues] = useState<Record<string, string>>({});
 
   // Form State
-  const [formData, setFormData] = useState<Partial<FarmParcel>>({
+  const [draft, setFormData] = useState<Partial<FarmParcel>>({
     tagNumber: '',
     swineNameOrId: '',
     farmerFamilyName: '',
@@ -199,7 +225,6 @@ export const AddParcelModal: React.FC<AddParcelModalProps> = ({
     purok: 'Purok Riverside',
     address: 'Silago, Southern Leyte',
     ageMonths: 0,
-    weightKg: 1.45,
     scale: 'Smallholder (<2 ha)',
     vaccinationStatus: 'RSBSA Enrolled & PCIC Insured',
     healthStatus: 'Registered (Pending Crop Form)',
@@ -228,6 +253,7 @@ export const AddParcelModal: React.FC<AddParcelModalProps> = ({
         farmerMiddleName: mid.toUpperCase(),
         farmerSuffix: (editingParcel.farmerSuffix ?? parsedName.suffix)?.toUpperCase(),
         weightKg:
+          Number(parcelAreaHa(editingParcel.boundaryCoords).toFixed(6)) ||
           Number(editingParcel.weightKg || editingParcel.areaHa || editingParcel.farm_area_ha) ||
           1.25,
         commodity: 'Rice'
@@ -237,50 +263,52 @@ export const AddParcelModal: React.FC<AddParcelModalProps> = ({
       );
     } else {
       setCustomValues({});
-      const randomRsbsa = `08-64-16-${String(Math.floor(1 + Math.random() * 15)).padStart(3, '0')}-${String(
-        Math.floor(1000 + Math.random() * 9000)
-      )}`;
-
       const farmBarangay = availableBarangays.find((barangay) =>
         matchBarangay(barangay.name, initialCoords?.barangay || ''))?.name || effectiveDefaultBarangay;
-      const parcelCode = BARANGAY_PARCEL_CODES[farmBarangay as OfficialBarangay];
-      const randomTag = `${parcelPrefix}-${parcelCode}-${Math.floor(1000 + Math.random() * 9000)}`;
-      setFallbackParcelId(randomTag);
       const residentialAddress = `${farmBarangay}, Silago, Southern Leyte`;
+      const lat = initialCoords ? Number(initialCoords.lat.toFixed(6)) : 10.5335;
+      const lng = initialCoords ? Number(initialCoords.lng.toFixed(6)) : 125.162;
+      const boundaryCoords = initialCoords?.boundaryCoords
+        || (initialCoords?.areaHa ? resizeParcelBoundary(initialCoords.areaHa, [lat, lng]) : undefined);
+      const area = Number(parcelAreaHa(boundaryCoords).toFixed(6)) || initialCoords?.areaHa;
 
       setFormData({
-        tagNumber: randomTag,
-        swineNameOrId: randomRsbsa,
+        tagNumber: '',
+        swineNameOrId: '',
         farmerFamilyName: '',
         farmerGivenName: '',
         farmerMiddleName: '',
         raiserName: '',
-        birthday: '1975-06-15',
-        contactNumber: '09175551234',
+        birthday: '',
+        contactNumber: '',
         barangay: farmBarangay,
         purok: 'Purok Riverside',
         address: residentialAddress,
         residential_address: residentialAddress,
         ageMonths: 0,
-        weightKg: initialCoords?.areaHa ? Number(initialCoords.areaHa.toFixed(2)) : 1.25,
-        scale: (initialCoords?.areaHa || 1.25) < 2
+        weightKg: area,
+        scale: (area || 0) < 2
           ? 'Smallholder (<2 ha)'
-          : (initialCoords?.areaHa || 1.25) <= 5
+          : (area || 0) <= 5
           ? 'Medium Farm (2-5 ha)'
           : 'Commercial (>5 ha)',
         vaccinationStatus: 'RSBSA Enrolled & PCIC Insured',
         healthStatus: 'Registered (Pending Crop Form)',
         biosecurityScore: 'Georeferenced (GPS Polygon Mapped)',
         registrationDate: new Date().toISOString().split('T')[0],
-        lat: initialCoords ? Number(initialCoords.lat.toFixed(6)) : 10.5335,
-        lng: initialCoords ? Number(initialCoords.lng.toFixed(6)) : 125.162,
-        boundaryCoords: initialCoords?.boundaryCoords,
+        lat,
+        lng,
+        boundaryCoords,
         syncStatus: 'Live Synced',
         commodity: 'Rice',
-        pestAdvisoryNotice: 'Routine water and nutrient monitoring advised.'
+        pestAdvisoryNotice: 'Routine water and nutrient monitoring advised.',
+        ...(initialFarmer ? farmerProfile(initialFarmer) : {})
       });
     }
+    setParcelIdSeed(crypto.randomUUID().toUpperCase());
     setParcelIdOverridden(false);
+    setRsbsaOverridden(false);
+    setRemoteReference('');
     setConfirmDelete(false);
     setError(null);
     setDuplicateRsbsaMatch(null);
@@ -290,29 +318,88 @@ export const AddParcelModal: React.FC<AddParcelModalProps> = ({
     setUniqueViolationAlert(null);
     setIsSubmitting(false);
     setActiveStep(1);
-  }, [editingParcel, defaultBarangay, effectiveDefaultBarangay, initialCoords, isOpen]);
+  }, [editingParcel, defaultBarangay, effectiveDefaultBarangay, initialCoords, isOpen, initialFarmer]);
 
   useEffect(() => {
     if (reviewScrollRef.current) reviewScrollRef.current.scrollTop = 0;
   }, [activeStep]);
 
   const residentialBarangay = getDisplayBarangay(
-    (formData.residential_address || formData.address || '').replace(/,\s*Silago,\s*Southern Leyte$/i, '').trim()
+    ((linkedFarmer ? farmerProfile(linkedFarmer).residential_address : draft.residential_address || draft.address) || '')
+      .replace(/,\s*Silago,\s*Southern Leyte$/i, '').trim()
   );
   const residentialOptions: readonly string[] = OFFICIAL_15_BARANGAYS;
-  const selectedResidentialBarangay = residentialBarangay || formData.barangay || effectiveDefaultBarangay;
+  const selectedResidentialBarangay = residentialBarangay || linkedFarmer?.barangay || draft.barangay || effectiveDefaultBarangay;
+  const rsbsaCode = BARANGAY_RSBSA_CODES[selectedResidentialBarangay as OfficialBarangay];
+  const rsbsaPrefix = rsbsaCode ? `08-64-16-${rsbsaCode}-` : '';
+  const generateReference = isOpen && !editingParcel && !registerExistingFarm && !rsbsaOverridden && Boolean(rsbsaPrefix);
 
-  const rawParcelId = formData.tagNumber?.trim() || fallbackParcelId;
-  const registrationParcelId = editingParcel?.tagNumber || rawParcelId;
-  const updateParcelBarangayCode = (id: string, code: string) =>
-    id.startsWith(`${parcelPrefix}-`)
-      ? `${parcelPrefix}-${id.slice(parcelPrefix.length + 1).replace(/^[^-]+-/, `${code}-`)}`
-      : id;
+  useEffect(() => {
+    if (!generateReference || !navigator.onLine) return;
+    const controller = new AbortController();
+    void (async () => {
+      const { data, error } = await supabaseClient
+        .rpc('registry_silago_rsbsa_highest_sequence', { barangay_code: rsbsaCode })
+        .abortSignal(AbortSignal.any([controller.signal, AbortSignal.timeout(4000)]));
+      if (!controller.signal.aborted && !error && typeof data === 'number') {
+        setRemoteReference(`${rsbsaPrefix}${String(data).padStart(6, '0')}`);
+      }
+    })();
+    return () => controller.abort();
+  }, [generateReference, rsbsaCode, rsbsaPrefix, referenceLookupVersion]);
+
+  const generatedReference = useMemo(() => {
+    if (!generateReference) return '';
+    const references = [...parcels, ...getOfflinePendingFarms()].map(farmerReference);
+    references.push(remoteReference);
+    const highest = references.reduce((max, reference) =>
+      reference.startsWith(rsbsaPrefix) && isRsbsaReference(reference)
+        ? Math.max(max, Number(reference.slice(rsbsaPrefix.length)))
+        : max, 0);
+    return highest < 999999 ? `${rsbsaPrefix}${String(highest + 1).padStart(6, '0')}` : '';
+  }, [generateReference, parcels, remoteReference, rsbsaPrefix]);
+
+  const farmBarangay = draft.barangay || effectiveDefaultBarangay;
+  const parcelCode = BARANGAY_PARCEL_CODES[farmBarangay as OfficialBarangay];
+  const generatedParcelId = parcelIdSeed ? `${parcelPrefix}-${parcelCode}-${parcelIdSeed}` : '';
+  const registrationParcelId = editingParcel?.tagNumber || (parcelIdOverridden ? draft.tagNumber?.trim() || '' : generatedParcelId);
+  const formData = {
+    ...draft,
+    ...(linkedFarmer ? farmerProfile(linkedFarmer) : {}),
+    contactNumber: draft.contactNumber,
+    swineNameOrId: linkedFarmer
+      ? farmerReference(linkedFarmer) || 'NO RSBSA'
+      : generateReference ? generatedReference : draft.swineNameOrId,
+    tagNumber: registrationParcelId
+  };
+
+  const selectFarmer = (key: string, existing: boolean) => {
+    setRegisterExistingFarm(existing);
+    setLinkedKey(key);
+    setParcelIdSeed(crypto.randomUUID().toUpperCase());
+    setParcelIdOverridden(false);
+    setRsbsaOverridden(false);
+    setDuplicateNameMatch(null);
+    setNameDuplicateResolution('unresolved');
+    setShowNameDuplicateToast(false);
+    setError(null);
+    setDuplicateRsbsaMatch(null);
+    setUniqueViolationAlert(null);
+    const address = `${farmBarangay}, Silago, Southern Leyte`;
+    const profile = farmerProfile(existingFarms.find(parcel => farmerKey(parcel) === key));
+    setFormData(previous => ({
+      ...previous,
+      ...profile,
+      address: profile.address || address,
+      residential_address: profile.residential_address || address
+    }));
+  };
 
   // 1. Real-time Duplicate Check for RSBSA Number (both local state and Supabase query)
   useEffect(() => {
+    if (!isOpen) return;
     const inputRsbsa = (formData.swineNameOrId || '').trim();
-    if (linkedTag || editingParcel) { setDuplicateRsbsaMatch(null); return; }
+    if (registerExistingFarm || editingParcel) { setDuplicateRsbsaMatch(null); setIsCheckingRsbsa(false); return; }
     if (!inputRsbsa || inputRsbsa.toUpperCase() === 'NO RSBSA') {
       setDuplicateRsbsaMatch(null);
       setIsCheckingRsbsa(false);
@@ -324,12 +411,7 @@ export const AddParcelModal: React.FC<AddParcelModalProps> = ({
       if (editingParcel && (p.tagNumber === editingParcel.tagNumber || p.swineNameOrId === editingParcel.swineNameOrId)) {
         return false;
       }
-      const existingRsbsa = (p.swineNameOrId || '').trim();
-      return (
-        existingRsbsa &&
-        existingRsbsa.toUpperCase() !== 'NO RSBSA' &&
-        existingRsbsa.toLowerCase() === inputRsbsa.toLowerCase()
-      );
+      return farmerReference(p) === rsbsaReference(inputRsbsa);
     });
 
     if (localMatch) {
@@ -369,11 +451,11 @@ export const AddParcelModal: React.FC<AddParcelModalProps> = ({
       isCancelled = true;
       clearTimeout(timer);
     };
-  }, [linkedTag, formData.swineNameOrId, parcels, editingParcel]);
+  }, [isOpen, registerExistingFarm, formData.swineNameOrId, parcels, editingParcel]);
 
   // 2. Strict Real-Time Duplicate Farmer Name Checking & Normalization
   useEffect(() => {
-    if (linkedTag || editingParcel) { setDuplicateNameMatch(null); return; }
+    if (registerExistingFarm || editingParcel) { setDuplicateNameMatch(null); setIsCheckingName(false); return; }
     const fam = (formData.farmerFamilyName || '').trim();
     const giv = (formData.farmerGivenName || '').trim();
     const mid = (formData.farmerMiddleName || '').trim();
@@ -532,7 +614,7 @@ export const AddParcelModal: React.FC<AddParcelModalProps> = ({
     formData.swineNameOrId,
     parcels,
     editingParcel,
-    effectiveDefaultBarangay, linkedTag
+    effectiveDefaultBarangay, registerExistingFarm
   ]);
 
   // Keep Full Name synchronized cleanly without leaving trailing commas
@@ -634,32 +716,33 @@ export const AddParcelModal: React.FC<AddParcelModalProps> = ({
     const targetBrgy = formData.barangay || effectiveDefaultBarangay;
 
     if (step === 1) {
-      const reference = rsbsaReference(linkedFarmer?.swineNameOrId ?? formData.swineNameOrId);
+      if (registerExistingFarm && !linkedFarmer) return 'Select an existing farmer to register a new farm.';
+      const reference = rsbsaReference(formData.swineNameOrId);
       if (!editingParcel && !linkedFarmer && reference && reference !== 'NO RSBSA' && !isRsbsaReference(reference)) {
         return 'Enter the RSBSA reference in 00-00-00-000-000000 format.';
       }
       if (
-        formSchema.isVisible('reg-family-name') &&
+        !linkedFarmer && formSchema.isVisible('reg-family-name') &&
         formSchema.isRequired('reg-family-name') &&
         !formData.farmerFamilyName?.trim()
       ) {
         return `${formSchema.getLabel('reg-family-name', 'Family Name')} is required.`;
       }
       if (
-        formSchema.isVisible('reg-given-name') &&
+        !linkedFarmer && formSchema.isVisible('reg-given-name') &&
         formSchema.isRequired('reg-given-name') &&
         !formData.farmerGivenName?.trim()
       ) {
         return `${formSchema.getLabel('reg-given-name', 'Given Name')} is required.`;
       }
       if (
-        formSchema.isVisible('reg-middle-name') &&
+        !linkedFarmer && formSchema.isVisible('reg-middle-name') &&
         formSchema.isRequired('reg-middle-name') &&
         !formData.farmerMiddleName?.trim()
       ) {
         return `${formSchema.getLabel('reg-middle-name', 'Middle Name')} is required.`;
       }
-      if (formSchema.isVisible('reg-suffix') && formSchema.isRequired('reg-suffix') && !formData.farmerSuffix?.trim()) {
+      if (!linkedFarmer && formSchema.isVisible('reg-suffix') && formSchema.isRequired('reg-suffix') && !formData.farmerSuffix?.trim()) {
         return `${formSchema.getLabel('reg-suffix', 'Suffix')} is required.`;
       }
       if (!formData.farmerFamilyName?.trim() && !formData.farmerGivenName?.trim() && !formData.raiserName?.trim()) {
@@ -690,7 +773,7 @@ export const AddParcelModal: React.FC<AddParcelModalProps> = ({
         return 'Contact Number must be a valid 11-digit mobile number starting with 09 (e.g. 09XXXXXXXXX).';
       }
       if (
-        formSchema.isVisible('reg-birthday') &&
+        !linkedFarmer && formSchema.isVisible('reg-birthday') &&
         formSchema.isRequired('reg-birthday') &&
         !formData.birthday
       ) {
@@ -699,7 +782,7 @@ export const AddParcelModal: React.FC<AddParcelModalProps> = ({
       if (
         formSchema.isVisible('reg-farmer-photo') &&
         formSchema.isRequired('reg-farmer-photo') &&
-        !formData.photoUrl
+        !linkedFarmer && !formData.photoUrl
       ) {
         return `${formSchema.getLabel('reg-farmer-photo', 'Farmer ID Photo')} is required.`;
       }
@@ -717,9 +800,8 @@ export const AddParcelModal: React.FC<AddParcelModalProps> = ({
     }
 
     if (step === 2) {
-      if (!editingParcel && (!formData.purok?.trim() || !formData.purpose ||
-          new Set((formData.boundaryCoords || []).map(point => point.join(','))).size < 3)) {
-        return `${nextFarmLabels[0]} requires a sitio, ecosystem, and at least three distinct boundary vertices.`;
+      if (!editingParcel && (!formData.purok?.trim() || !formData.purpose)) {
+        return `${nextFarmLabels[0]} requires a sitio and ecosystem.`;
       }
       if (!isUserAuthorizedForBarangay(currentUser, targetBrgy)) {
         return `Validation Error: As an assigned LFT (${currentUser?.name}), you are restricted to registering or managing farm parcels in your assigned barangays: ${assignedBarangays?.join(', ')}. Barangay "${targetBrgy}" is outside your jurisdiction.`;
@@ -734,6 +816,19 @@ export const AddParcelModal: React.FC<AddParcelModalProps> = ({
       const area = Number(formData.weightKg);
       if (!Number.isFinite(area) || area < 0.05 || area > 100) {
         return 'Farm Area (Hectares) must be between 0.05 and 100 ha.';
+      }
+      if (!editingParcel || formData.boundaryCoords?.length) {
+        if (!parcelAreaHa(formData.boundaryCoords)) {
+          return 'Enter the farm area or draw a boundary with at least three distinct, non-collinear vertices.';
+        }
+        if (!parcelAreaMatches(area, formData.boundaryCoords)) {
+          return 'The farm boundary could not match the entered area. Check the GPS coordinates and enter the area again.';
+        }
+      }
+      for (const [index, entry] of extraParcels.entries()) {
+        if (!entry.purok.trim() || !entry.ecosystem || !parcelAreaMatches(Number(entry.area), entry.boundary)) {
+          return `${nextFarmLabels[index + 1]} requires a sitio, ecosystem, and a boundary that matches its area.`;
+        }
       }
       const lat = Number(formData.lat);
       const lng = Number(formData.lng);
@@ -882,17 +977,21 @@ export const AddParcelModal: React.FC<AddParcelModalProps> = ({
     try {
       const source = editingParcel || linkedFarmer;
       if (source) {
-        for (const field of ['raiserName', 'swineNameOrId', 'rsbsa_no', 'farmerFamilyName',
-          'farmerGivenName', 'farmerMiddleName', 'farmerSuffix', 'birthday'] as const) {
-          if (linkedFarmer) finalParcel[field] = source[field] || '';
-        }
-        finalParcel.farmerGroupId = farmerKey(source);
+        if (linkedFarmer) finalParcel.raiserName = source.raiserName || finalParcel.raiserName;
+        finalParcel.farmerGroupId = source.farmerGroupId || farmerKey(source);
+        finalParcel.registeredFarmerName = source.registeredFarmerName;
       } else {
         const reference = rsbsaReference(finalParcel.swineNameOrId);
         finalParcel.swineNameOrId = finalParcel.rsbsa_no = reference || 'NO RSBSA';
         finalParcel.farmerGroupId = farmerKey(finalParcel);
         const dup = await checkDuplicateRsbsa(reference, finalParcel.tagNumber);
-        if (dup.isDuplicate) throw new Error('This RSBSA reference already exists. Choose the existing farmer in step 1.');
+        if (dup.isDuplicate) {
+          if (generateReference) setReferenceLookupVersion(version => version + 1);
+          setActiveStep(1);
+          throw new Error(generateReference
+            ? 'This generated reference was taken. Review the reference or enter one manually before retrying.'
+            : 'This RSBSA reference already exists. Choose the existing farmer in step 1.');
+        }
         if (nameDuplicateResolution !== 'distinct_person') {
           const match = await checkDuplicateFarmerName(
             [finalParcel.farmerGivenName, finalParcel.farmerMiddleName, finalParcel.farmerFamilyName].filter(Boolean).join(' '),
@@ -904,7 +1003,7 @@ export const AddParcelModal: React.FC<AddParcelModalProps> = ({
       const additional = extraParcels.map((entry, index): FarmParcel => {
         const area = Number(entry.area);
         if (!entry.purok.trim() || !Number.isFinite(area) || area <= 0 ||
-            !entry.ecosystem || !entry.boundary || boundaryKey(entry.boundary).split('|').length < 3) {
+            !entry.ecosystem || !entry.boundary || !parcelAreaMatches(area, entry.boundary)) {
           throw new Error(`${nextFarmLabels[index + 1]} requires a sitio, positive area, ecosystem, and at least three distinct boundary vertices.`);
         }
         const lat = entry.lat ?? entry.boundary.reduce((sum, point) => sum + point[0], 0) / entry.boundary.length;
@@ -931,6 +1030,11 @@ export const AddParcelModal: React.FC<AddParcelModalProps> = ({
         err?.details?.includes('23505');
 
       if (isUniqueViolation) {
+        if (linkedFarmer) void fetchParcels();
+        if (generateReference) {
+          setReferenceLookupVersion(version => version + 1);
+          setActiveStep(1);
+        }
         setUniqueViolationAlert(
           err?.message || 'Duplicate farmer or farm parcel.'
         );
@@ -1025,98 +1129,71 @@ export const AddParcelModal: React.FC<AddParcelModalProps> = ({
 
 
           <form onSubmit={handleSubmit} className="flex flex-col flex-1 overflow-hidden">
-            <div ref={reviewScrollRef} className="p-4 sm:p-5 overflow-y-auto space-y-4 flex-1 bg-slate-100/70">
-              {error && (
-                <div className="p-3 bg-red-50 border border-red-300 rounded-md flex items-center gap-2 text-xs text-red-800">
-                  <AlertTriangle className="w-4 h-4 shrink-0 text-red-600" />
-                  <span>{error}</span>
-                </div>
-              )}
-
-              {/* Duplicate RSBSA Validation Notice */}
-              {uniqueViolationAlert && (
-                <div className="p-3.5 bg-red-50 border border-red-300 rounded-md flex flex-col sm:flex-row items-start justify-between gap-3 text-xs text-red-900">
-                  <div className="flex items-start gap-2">
-                    <AlertTriangle className="w-4 h-4 text-red-600 shrink-0 mt-0.5" />
-                    <div>
-                      <h4 className="font-bold text-red-900 text-xs uppercase tracking-wide">
-                        Duplicate Record Notice
-                      </h4>
-                      <p className="text-red-800 mt-0.5 text-xs leading-relaxed">
-                        {uniqueViolationAlert}
-                      </p>
-                    </div>
+            {(error || (activeStep === 1 && duplicateRsbsaMatch) || (showNameDuplicateToast && duplicateNameMatch)) && (
+              <div className="sticky top-0 z-30 shrink-0 bg-white px-4 py-2 shadow-md" role="alert">
+                {error && (
+                  <div className="p-3 bg-red-50 border border-red-300 rounded-md flex items-center gap-2 text-xs text-red-800">
+                    <AlertTriangle className="w-4 h-4 shrink-0 text-red-600" />
+                    <span>{error}</span>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setUniqueViolationAlert(null);
-                      setDuplicateRsbsaMatch(null);
-                    }}
-                    className="px-3 py-1 bg-white border border-red-300 hover:bg-red-100 text-red-800 font-semibold rounded-md transition cursor-pointer text-[11px] shrink-0"
-                  >
-                    Dismiss
-                  </button>
-                </div>
-              )}
+                )}
 
+                {!error && activeStep === 1 && duplicateRsbsaMatch && (
+                  <div className="flex items-center gap-2 rounded-md border border-red-300 bg-red-50 p-3 text-xs text-red-800">
+                    <AlertTriangle className="h-4 w-4 shrink-0 text-red-600" />
+                    <span>This RSBSA number is registered under <strong>{duplicateRsbsaMatch.farmerName}</strong>. Select that farmer to add a parcel.</span>
+                  </div>
+                )}
+
+                {/* Full Name & Barangay Duplicate Warning */}
+                {showNameDuplicateToast && duplicateNameMatch && (
+                  <div className="p-3 bg-amber-50 border border-amber-300 rounded-md flex items-start justify-between gap-3 text-xs text-amber-950">
+                    <div className="flex items-start gap-2">
+                      <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+                      <div className="leading-snug">
+                        <p className="font-semibold text-amber-950 text-xs">
+                          Duplicate Name Notice: A farmer named &lsquo;{duplicateNameMatch.existingName}&rsquo; is already registered in Barangay {duplicateNameMatch.barangay}.
+                        </p>
+                        <p className="text-amber-900 mt-0.5 text-[11px]">
+                          Please confirm below whether this is the same person or a distinct farmer.
+                        </p>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setShowNameDuplicateToast(false)}
+                      className="text-amber-700 hover:text-amber-950 p-1 rounded-md hover:bg-amber-100 transition shrink-0 cursor-pointer"
+                      title="Close notice"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
+            <div ref={reviewScrollRef} className="isolate min-h-0 flex-1 space-y-4 overflow-y-auto bg-slate-100/70 p-4 sm:p-5">
               {activeStep === 1 && editingParcel && <OfficeRegistryVerification key={editingParcel.tagNumber} parcel={editingParcel} />}
               {activeStep === 1 && !editingParcel && (
-                <label className="block space-y-1">
-                  <span className={OFFICE_LABEL_CLASS}>Farmer record</span>
-                  <select className={OFFICE_SELECT_CLASS} value={linkedTag} onChange={(event) => {
-                    const tag = event.target.value;
-                    setLinkedTag(tag);
-                    setDuplicateNameMatch(null);
-                    setDuplicateRsbsaMatch(null);
-                    setUniqueViolationAlert(null);
-                    const farmer = parcels.find(p => p.tagNumber === tag);
-                    setFormData(previous => ({
-                      ...previous,
-                      farmerFamilyName: farmer?.farmerFamilyName || '', farmerGivenName: farmer?.farmerGivenName || '',
-                      farmerMiddleName: farmer?.farmerMiddleName || '', farmerSuffix: farmer?.farmerSuffix || '',
-                      raiserName: farmer?.raiserName || '', swineNameOrId: farmer?.swineNameOrId || '',
-                      birthday: farmer?.birthday || '', contactNumber: farmer?.contactNumber || '', photoUrl: farmer?.photoUrl,
-                      address: farmer?.address || previous.address,
-                      residential_address: farmer?.residential_address || farmer?.address || previous.residential_address
-                    }));
-                  }}>
-                    <option value="">Register a new farmer</option>
-                    {groupFarmerParcels(parcels.filter(p => isUserAuthorizedForBarangay(currentUser, p.barangay))).map(p =>
-                      <option key={p.tagNumber} value={p.tagNumber}>{p.raiserName} · {p.swineNameOrId || p.tagNumber}</option>
-                    )}
+                <div className="space-y-2">
+                  <label className={OFFICE_LABEL_CLASS} htmlFor={`${suffixId}-farmer-mode`}>Farmer record</label>
+                  <select id={`${suffixId}-farmer-mode`} className={OFFICE_SELECT_CLASS}
+                    value={registerExistingFarm ? 'existing' : 'new'} disabled={isUploadingPhoto}
+                    onChange={event => selectFarmer('', event.target.value === 'existing')}>
+                    <option value="new">Register New Farmer</option>
+                    <option value="existing">Register New Farm (Existing Farmer)</option>
                   </select>
-                </label>
-              )}
-              {/* Full Name & Barangay Duplicate Warning */}
-              {showNameDuplicateToast && duplicateNameMatch && (
-                <div className="p-3 bg-amber-50 border border-amber-300 rounded-md flex items-start justify-between gap-3 text-xs text-amber-950">
-                  <div className="flex items-start gap-2">
-                    <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
-                    <div className="leading-snug">
-                      <p className="font-semibold text-amber-950 text-xs">
-                        Duplicate Name Notice: A farmer named &lsquo;{duplicateNameMatch.existingName}&rsquo; is already registered in Barangay {duplicateNameMatch.barangay}.
-                      </p>
-                      <p className="text-amber-900 mt-0.5 text-[11px]">
-                        Please confirm below whether this is the same person or a distinct farmer.
-                      </p>
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setShowNameDuplicateToast(false)}
-                    className="text-amber-700 hover:text-amber-950 p-1 rounded-md hover:bg-amber-100 transition shrink-0 cursor-pointer"
-                    title="Close notice"
-                  >
-                    <X className="w-4 h-4" />
-                  </button>
+                  {registerExistingFarm && (
+                    <FarmerCombobox parcels={existingFarms} value={linkedKey} label="Existing Farmer"
+                      registrationLabels
+                      onChange={key => { if (key !== linkedKey) selectFarmer(key, true); }} />
+                  )}
+                  {linkedFarmer && <span className="block text-xs font-semibold text-emerald-800">Adding {nextFarmLabels[0]}</span>}
                 </div>
               )}
-
               {/* ========================================================
                   SECTION 1: FARMER & RSBSA IDENTIFICATION
                   ======================================================== */}
-              {activeStep === 1 && (
+              {activeStep === 1 && (!registerExistingFarm || linkedFarmer) && (
                 <OfficeSectionCard title={sec1Label}>
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
                     {/* RSBSA Reference Number */}
@@ -1138,8 +1215,12 @@ export const AddParcelModal: React.FC<AddParcelModalProps> = ({
                         <input
                           type="text"
                           required={formSchema.isRequired('reg-rsbsa')}
+                          readOnly={Boolean(linkedFarmer)}
                           value={formData.swineNameOrId || ''}
-                          onChange={(e) => setFormData({ ...formData, swineNameOrId: e.target.value })}
+                          onChange={(e) => {
+                            setRsbsaOverridden(true);
+                            setFormData(previous => ({ ...previous, swineNameOrId: e.target.value }));
+                          }}
                           placeholder={formSchema.getPlaceholder(
                             'reg-rsbsa',
                             'e.g. 08-64-16-002-000061 or NO RSBSA'
@@ -1150,15 +1231,7 @@ export const AddParcelModal: React.FC<AddParcelModalProps> = ({
                               : ''
                           }`}
                         />
-                        {duplicateRsbsaMatch && (
-                          <div className="mt-1 p-2 bg-red-50 border border-red-300 rounded-md flex items-start gap-1.5 text-[11px] text-red-800">
-                            <AlertTriangle className="w-3.5 h-3.5 text-red-600 shrink-0 mt-0.5" />
-                            <span>
-                              Already registered under{' '}
-                              <strong className="underline">{duplicateRsbsaMatch.farmerName}</strong>.
-                            </span>
-                          </div>
-                        )}
+
                       </div>
                     )}
 
@@ -1175,10 +1248,10 @@ export const AddParcelModal: React.FC<AddParcelModalProps> = ({
                           type="text"
                           required={formSchema.isRequired('reg-parcel-id')}
                           value={formData.tagNumber || ''}
-                          readOnly={Boolean(editingParcel)}
+                          readOnly={Boolean(editingParcel || linkedFarmer)}
                           onChange={(e) => {
                             setParcelIdOverridden(true);
-                            setFormData({ ...formData, tagNumber: e.target.value });
+                            setFormData({ ...draft, tagNumber: e.target.value });
                           }}
                           placeholder={formSchema.getPlaceholder('reg-parcel-id', `e.g. ${parcelPrefix}-POB1-101`)}
                           className={`${OFFICE_INPUT_CLASS} font-mono font-semibold`}
@@ -1218,7 +1291,7 @@ export const AddParcelModal: React.FC<AddParcelModalProps> = ({
                           }}
                           onChange={(e) => {
                             const digits = e.target.value.replace(/\D/g, '').slice(0, 11);
-                            setFormData({ ...formData, contactNumber: digits });
+                            setFormData({ ...draft, contactNumber: digits });
                           }}
                           maxLength={11}
                           placeholder={formSchema.getPlaceholder('reg-contact', '09XXXXXXXXX')}
@@ -1240,7 +1313,8 @@ export const AddParcelModal: React.FC<AddParcelModalProps> = ({
                         </label>
                         <input
                           type="text"
-                          required={formSchema.isRequired('reg-family-name')}
+                          required={!linkedFarmer && formSchema.isRequired('reg-family-name')}
+                          readOnly={Boolean(linkedFarmer)}
                           value={formData.farmerFamilyName || ''}
                           onChange={(e) => handleNameChange('family', e.target.value)}
                           placeholder={formSchema.getPlaceholder('reg-family-name', 'e.g. ALAS')}
@@ -1259,7 +1333,8 @@ export const AddParcelModal: React.FC<AddParcelModalProps> = ({
                         </label>
                         <input
                           type="text"
-                          required={formSchema.isRequired('reg-given-name')}
+                          required={!linkedFarmer && formSchema.isRequired('reg-given-name')}
+                          readOnly={Boolean(linkedFarmer)}
                           value={formData.farmerGivenName || ''}
                           onChange={(e) => handleNameChange('given', e.target.value)}
                           placeholder={formSchema.getPlaceholder('reg-given-name', 'e.g. MARIO')}
@@ -1278,7 +1353,8 @@ export const AddParcelModal: React.FC<AddParcelModalProps> = ({
                         </label>
                         <input
                           type="text"
-                          required={formSchema.isRequired('reg-middle-name')}
+                          required={!linkedFarmer && formSchema.isRequired('reg-middle-name')}
+                          readOnly={Boolean(linkedFarmer)}
                           value={formData.farmerMiddleName || ''}
                           onChange={(e) => handleNameChange('middle', e.target.value)}
                           placeholder={formSchema.getPlaceholder('reg-middle-name', 'e.g. CABUG-OS')}
@@ -1297,7 +1373,8 @@ export const AddParcelModal: React.FC<AddParcelModalProps> = ({
                           type="text"
                           list={`${suffixId}-options`}
                           maxLength={24}
-                          required={formSchema.isRequired('reg-suffix')}
+                          required={!linkedFarmer && formSchema.isRequired('reg-suffix')}
+                          readOnly={Boolean(linkedFarmer)}
                           value={formData.farmerSuffix || ''}
                           onChange={(e) => handleNameChange('suffix', e.target.value.replace(/,/g, ''))}
                           placeholder={formSchema.getPlaceholder('reg-suffix', 'None')}
@@ -1390,9 +1467,10 @@ export const AddParcelModal: React.FC<AddParcelModalProps> = ({
                         </label>
                         <input
                           type="date"
-                          required={formSchema.isRequired('reg-birthday')}
+                          required={!linkedFarmer && formSchema.isRequired('reg-birthday')}
+                          readOnly={Boolean(linkedFarmer)}
                           value={formData.birthday || ''}
-                          onChange={(e) => setFormData({ ...formData, birthday: e.target.value })}
+                          onChange={(e) => setFormData({ ...draft, birthday: e.target.value })}
                           className={OFFICE_INPUT_CLASS}
                         />
                       </div>
@@ -1408,16 +1486,11 @@ export const AddParcelModal: React.FC<AddParcelModalProps> = ({
                         </label>
                         <select
                           value={selectedResidentialBarangay}
+                          disabled={Boolean(linkedFarmer)}
                           onChange={(e) => {
-                            const chosenRes = e.target.value as OfficialBarangay;
-                            const code = BARANGAY_PARCEL_CODES[chosenRes];
-                            if (!code) return;
-                            setFallbackParcelId((id) => updateParcelBarangayCode(id, code));
+                            const chosenRes = e.target.value;
                             setFormData((prev) => ({
                               ...prev,
-                              tagNumber: !editingParcel && !parcelIdOverridden
-                                ? updateParcelBarangayCode(prev.tagNumber || '', code)
-                                : prev.tagNumber,
                               address: `${chosenRes}, Silago, Southern Leyte`,
                               residential_address: `${chosenRes}, Silago, Southern Leyte`
                             }));
@@ -1452,20 +1525,22 @@ export const AddParcelModal: React.FC<AddParcelModalProps> = ({
                   </div>
 
                   {formSchema.isVisible('reg-farmer-photo') && (
-                    <OfficePhotoField
-                      label={`${formSchema.getLabel('reg-farmer-photo', 'Farmer ID Photo (1x1 / 2x2 Optional)')}${formSchema.isRequired('reg-farmer-photo') ? ' *' : ''}`}
-                      uploadButtonLabel="Upload ID Photo"
-                      urlPlaceholder="Or paste direct image URL (https://...)"
-                      altText="Farmer Profile"
-                      fallbackType="farmer"
-                      value={formData.photoUrl}
-                      isUploading={isUploadingPhoto}
-                      previewRounded="circle"
-                      fallbackIcon={<User className="w-5 h-5 text-slate-400" />}
-                      onUploadFile={(file) => handlePhotoUpload('photoUrl', file)}
-                      onChangeUrl={(url) => setFormData({ ...formData, photoUrl: url })}
-                      onRemove={() => setFormData({ ...formData, photoUrl: undefined })}
-                    />
+                    <fieldset disabled={Boolean(linkedFarmer)}>
+                      <OfficePhotoField
+                        label={`${formSchema.getLabel('reg-farmer-photo', 'Farmer ID Photo (1x1 / 2x2 Optional)')}${formSchema.isRequired('reg-farmer-photo') ? ' *' : ''}`}
+                        uploadButtonLabel="Upload ID Photo"
+                        urlPlaceholder="Or paste direct image URL (https://...)"
+                        altText="Farmer Profile"
+                        fallbackType="farmer"
+                        value={formData.photoUrl}
+                        isUploading={isUploadingPhoto}
+                        previewRounded="circle"
+                        fallbackIcon={<User className="w-5 h-5 text-slate-400" />}
+                        onUploadFile={(file) => handlePhotoUpload('photoUrl', file)}
+                        onChangeUrl={(url) => setFormData({ ...draft, photoUrl: url })}
+                        onRemove={() => setFormData({ ...draft, photoUrl: undefined })}
+                      />
+                    </fieldset>
                   )}
 
                   <OfficeCustomFieldsGrid
@@ -1541,7 +1616,7 @@ export const AddParcelModal: React.FC<AddParcelModalProps> = ({
                             onChange={(e) => {
                               const newBrgy = e.target.value;
                               setFormData({
-                                ...formData,
+                                ...draft,
                                 barangay: newBrgy,
                                 farmLocation: newBrgy.toUpperCase()
                               });
@@ -1574,7 +1649,7 @@ export const AddParcelModal: React.FC<AddParcelModalProps> = ({
                             type="text"
                             required={formSchema.isRequired('reg-purok')}
                             value={formData.purok || ''}
-                            onChange={(e) => setFormData({ ...formData, purok: e.target.value })}
+                            onChange={(e) => setFormData({ ...draft, purok: e.target.value })}
                             placeholder={formSchema.getPlaceholder('reg-purok', 'e.g. Purok Riverside')}
                             className={OFFICE_INPUT_CLASS}
                           />
@@ -1592,12 +1667,22 @@ export const AddParcelModal: React.FC<AddParcelModalProps> = ({
                           </label>
                           <input
                             type="number"
-                            step="0.01"
+                            step="any"
                             min={0.05}
                             max={100}
                             required={formSchema.isRequired('reg-area')}
-                            value={formData.weightKg || ''}
-                            onChange={(e) => setFormData({ ...formData, weightKg: Number(e.target.value) })}
+                            value={formData.weightKg ?? ''}
+                            onChange={(event) => {
+                              const area = event.target.valueAsNumber;
+                              setError(null);
+                              setFormData(previous => ({
+                                ...previous,
+                                weightKg: Number.isFinite(area) ? area : undefined,
+                                boundaryCoords: resizeParcelBoundary(
+                                  area, [Number(previous.lat), Number(previous.lng)], previous.boundaryCoords
+                                ) ?? previous.boundaryCoords
+                              }));
+                            }}
                             placeholder={formSchema.getPlaceholder('reg-area', 'e.g. 1.25')}
                             className={`${OFFICE_INPUT_CLASS} font-semibold`}
                           />
@@ -1606,8 +1691,8 @@ export const AddParcelModal: React.FC<AddParcelModalProps> = ({
                     </div>
 
                     {/* GPS Boundary Polygon Indicator if captured from MapView */}
-                    {formData.boundaryCoords && formData.boundaryCoords.length >= 3 && (
-                      <div className="p-3 bg-slate-50 border border-slate-300 rounded-md flex items-center justify-between gap-3 text-xs">
+                    {formData.boundaryCoords && parcelAreaHa(formData.boundaryCoords) > 0 && (
+                      <div className="p-3 bg-slate-50 border border-slate-300 rounded-md flex items-center justify-between gap-3 text-xs" aria-live="polite">
                         <div className="flex items-center gap-2.5 text-slate-800">
                           <PenTool className="w-4 h-4 text-emerald-700 shrink-0" />
                           <div>
@@ -1616,7 +1701,7 @@ export const AddParcelModal: React.FC<AddParcelModalProps> = ({
                             </span>
                             <span className="text-[11px] text-slate-600">
                               {formData.boundaryCoords.length} vertices digitized &bull; Area:{' '}
-                              <strong className="text-emerald-800">{formData.weightKg} ha</strong>
+                              <strong className="text-emerald-800">{Number(parcelAreaHa(formData.boundaryCoords).toFixed(6))} ha</strong>
                             </span>
                           </div>
                         </div>
@@ -1641,7 +1726,7 @@ export const AddParcelModal: React.FC<AddParcelModalProps> = ({
                             step="any"
                             required={formSchema.isRequired('reg-lat')}
                             value={formData.lat || ''}
-                            onChange={(e) => setFormData({ ...formData, lat: Number(e.target.value) })}
+                            onChange={(e) => setFormData({ ...draft, lat: Number(e.target.value) })}
                             placeholder={formSchema.getPlaceholder('reg-lat', '10.5335')}
                             className={`${OFFICE_INPUT_CLASS} font-mono font-semibold`}
                           />
@@ -1661,7 +1746,7 @@ export const AddParcelModal: React.FC<AddParcelModalProps> = ({
                             step="any"
                             required={formSchema.isRequired('reg-lng')}
                             value={formData.lng || ''}
-                            onChange={(e) => setFormData({ ...formData, lng: Number(e.target.value) })}
+                            onChange={(e) => setFormData({ ...draft, lng: Number(e.target.value) })}
                             placeholder={formSchema.getPlaceholder('reg-lng', '125.1620')}
                             className={`${OFFICE_INPUT_CLASS} font-mono font-semibold`}
                           />
@@ -1678,7 +1763,14 @@ export const AddParcelModal: React.FC<AddParcelModalProps> = ({
                       }}
                       disabled={geoLoading}
                       boundary={formData.boundaryCoords}
-                      onBoundaryChange={(boundaryCoords) => setFormData(previous => ({ ...previous, boundaryCoords }))}
+                      onBoundaryChange={(boundaryCoords) => {
+                        setError(null);
+                        setFormData(previous => ({
+                          ...previous,
+                          boundaryCoords,
+                          weightKg: Number(parcelAreaHa(boundaryCoords).toFixed(6)) || undefined
+                        }));
+                      }}
                     />
 
                     {formSchema.isVisible('reg-field-photo') && (
@@ -1693,8 +1785,8 @@ export const AddParcelModal: React.FC<AddParcelModalProps> = ({
                         previewRounded="square"
                         fallbackIcon={<ImageIcon className="w-5 h-5 text-slate-400" />}
                         onUploadFile={(file) => handlePhotoUpload('fieldPhotoUrl', file)}
-                        onChangeUrl={(url) => setFormData({ ...formData, fieldPhotoUrl: url })}
-                        onRemove={() => setFormData({ ...formData, fieldPhotoUrl: undefined })}
+                        onChangeUrl={(url) => setFormData({ ...draft, fieldPhotoUrl: url })}
+                        onRemove={() => setFormData({ ...draft, fieldPhotoUrl: undefined })}
                       />
                     )}
 
@@ -1719,13 +1811,28 @@ export const AddParcelModal: React.FC<AddParcelModalProps> = ({
                               {availableBarangays.map(b => <option key={b.name}>{b.name}</option>)}
                             </select></label>
                             <label>Sitio<input aria-label="Sitio" className={OFFICE_INPUT_CLASS} value={entry.purok} onChange={e => update({ purok: e.target.value })} /></label>
-                            <label>Area (ha)<input aria-label="Area (ha)" className={OFFICE_INPUT_CLASS} type="number" min="0.0001" step="any" value={entry.area} onChange={e => update({ area: e.target.value })} /></label>
+                            <label>Area (ha)<input aria-label="Area (ha)" className={OFFICE_INPUT_CLASS} type="number" min="0.0001" step="any" value={entry.area} onChange={event => {
+                              const area = event.target.value;
+                              update({
+                                area,
+                                boundary: resizeParcelBoundary(
+                                  Number(area), [Number(entry.lat), Number(entry.lng)], entry.boundary
+                                ) ?? entry.boundary
+                              });
+                            }} /></label>
                             <label>Ecosystem<select aria-label="Ecosystem" className={OFFICE_SELECT_CLASS} value={entry.ecosystem} onChange={e => update({ ecosystem: e.target.value })}>
                               <option>Irrigated</option><option>Rainfed</option>
                             </select></label>
                           </div>
                           <RegistrationLocationMap latitude={entry.lat} longitude={entry.lng} boundary={entry.boundary} disabled={false}
-                            onPick={(lat, lng) => update({ lat, lng })} onBoundaryChange={boundary => update({ boundary })} />
+                            onPick={(lat, lng) => update({
+                              lat, lng,
+                              boundary: entry.boundary?.length ? entry.boundary : resizeParcelBoundary(Number(entry.area), [lat, lng])
+                            })}
+                            onBoundaryChange={boundary => {
+                              const area = Number(parcelAreaHa(boundary).toFixed(6));
+                              update({ boundary, area: area ? String(area) : '' });
+                            }} />
                           <button type="button" className="text-sm font-semibold text-red-700" onClick={() =>
                             setExtraParcels(before => before.filter(item => item.id !== entry.id))}>Remove {nextFarmLabels[index + 1]}</button>
                         </OfficeSectionCard>;
@@ -1967,7 +2074,7 @@ export const AddParcelModal: React.FC<AddParcelModalProps> = ({
 
       {/* Supabase 23505 Unique Violation Notice Dialog */}
       {uniqueViolationAlert && (
-        <div className="fixed inset-0 z-70 bg-slate-950/70 flex items-center justify-center p-4">
+        <div role="alertdialog" aria-modal="true" aria-label="Duplicate record blocked" className="fixed inset-0 z-[9999] bg-slate-950/70 flex items-center justify-center p-4">
           <div className="bg-white border border-red-400 rounded-lg w-full max-w-md shadow-2xl p-5 text-center space-y-4">
             <div className="w-12 h-12 rounded-full bg-red-100 text-red-600 flex items-center justify-center mx-auto">
               <AlertTriangle className="w-6 h-6" />

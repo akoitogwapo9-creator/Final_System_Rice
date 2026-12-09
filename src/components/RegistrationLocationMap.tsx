@@ -18,12 +18,17 @@ export function RegistrationLocationMap({ latitude, longitude, onPick, disabled,
   const mapRef = useRef<L.Map | null>(null);
   const markerRef = useRef<L.Marker | null>(null);
   const [drawing, setDrawing] = useState(false);
+  const clickRef = useRef(onPick);
   const pickRef = useRef(onPick);
+  const boundaryChangeRef = useRef(onBoundaryChange);
+  const canEditBoundary = Boolean(onBoundaryChange);
   const polygonRef = useRef<L.Polygon | null>(null);
   const disabledRef = useRef(disabled);
 
   useEffect(() => {
-    pickRef.current = (lat, lng) => {
+    pickRef.current = onPick;
+    boundaryChangeRef.current = onBoundaryChange;
+    clickRef.current = (lat, lng) => {
       if (drawing && onBoundaryChange) onBoundaryChange([...(boundary || []), [lat, lng]]);
       else onPick(lat, lng);
     };
@@ -44,7 +49,7 @@ export function RegistrationLocationMap({ latitude, longitude, onPick, disabled,
 
     const pick = ({ lat, lng }: L.LatLng) => {
       if (!disabledRef.current) {
-        pickRef.current(Number(lat.toFixed(6)), Number(L.Util.wrapNum(lng, [-180, 180], true).toFixed(6)));
+        clickRef.current(Number(lat.toFixed(6)), Number(L.Util.wrapNum(lng, [-180, 180], true).toFixed(6)));
       }
     };
     map.on('click', (event: L.LeafletMouseEvent) => pick(event.latlng));
@@ -93,18 +98,65 @@ export function RegistrationLocationMap({ latitude, longitude, onPick, disabled,
   }, [latitude, longitude]);
 
   useEffect(() => {
-    polygonRef.current?.remove();
-    if (mapRef.current && boundary?.length) {
-      polygonRef.current = L.polygon(boundary, { color: '#047857', interactive: false }).addTo(mapRef.current);
+    const map = mapRef.current;
+    if (!map || !boundary?.length) {
+      polygonRef.current?.remove();
+      polygonRef.current = null;
+      return;
     }
-  }, [boundary]);
+    const firstPolygon = !polygonRef.current;
+    if (polygonRef.current) polygonRef.current.setLatLngs(boundary);
+    else polygonRef.current = L.polygon(boundary, { color: '#047857', interactive: false }).addTo(map);
+
+    if (firstPolygon && !drawing && boundary.length >= 3) {
+      map.fitBounds(polygonRef.current.getBounds(), { padding: [28, 28], maxZoom: 19, animate: false });
+    }
+  }, [boundary, drawing]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !boundary?.length || !canEditBoundary) return;
+
+    const markers = boundary.map((point, index) => {
+      const title = `Boundary vertex ${index + 1}`;
+      const marker = L.marker(point, {
+        title,
+        alt: title,
+        draggable: !disabled,
+        icon: L.divIcon({
+          className: 'rounded-full border-2 border-emerald-700 bg-white shadow-sm',
+          iconSize: [12, 12],
+          iconAnchor: [6, 6]
+        })
+      }).addTo(map);
+
+      marker.on('drag', () => {
+        const preview = boundary.map((vertex, position) =>
+          position === index ? marker.getLatLng() : L.latLng(vertex)
+        );
+        polygonRef.current?.setLatLngs(preview);
+      });
+      marker.on('dragend', () => {
+        const { lat, lng } = marker.getLatLng();
+        const updated = boundary.map((vertex, position): [number, number] => position === index
+          ? [lat, L.Util.wrapNum(lng, [-180, 180], true)]
+          : vertex
+        );
+        boundaryChangeRef.current?.(updated);
+      });
+      return marker;
+    });
+
+    return () => { markers.forEach(marker => marker.remove()); };
+  }, [boundary, canEditBoundary, disabled]);
 
   return (
     <div className="space-y-1">
       <p className={OFFICE_LABEL_CLASS}>Farm location map (optional)</p>
-      <p className="text-xs text-slate-600">{drawing ? 'Click each corner of the parcel in boundary order.' : 'Click the map or drag the pin to place the farm center.'}</p>
+      <p className="text-xs text-slate-600">{drawing ? 'Click each corner in boundary order, then select Finish boundary.' : 'Click the map or drag the pin to place the farm center. Drag a boundary vertex to adjust the outline.'}</p>
       {onBoundaryChange && <div className="flex flex-wrap gap-3 text-xs font-semibold text-emerald-800">
         <button type="button" disabled={disabled} onClick={() => {
+          if (!drawing) onBoundaryChange([]);
           if (drawing && boundary && boundary.length >= 3) {
             onPick(
               boundary.reduce((sum, point) => sum + point[0], 0) / boundary.length,
@@ -113,8 +165,8 @@ export function RegistrationLocationMap({ latitude, longitude, onPick, disabled,
           }
           setDrawing(!drawing);
         }}>{drawing ? 'Finish boundary' : 'Draw boundary'}</button>
-        <button type="button" disabled={!boundary?.length} onClick={() => onBoundaryChange(boundary?.slice(0, -1) || [])}>Undo vertex</button>
-        <button type="button" disabled={!boundary?.length} onClick={() => onBoundaryChange([])}>Clear boundary</button>
+        <button type="button" disabled={disabled || !boundary?.length} onClick={() => onBoundaryChange(boundary?.slice(0, -1) || [])}>Undo vertex</button>
+        <button type="button" disabled={disabled || !boundary?.length} onClick={() => onBoundaryChange([])}>Clear boundary</button>
         <span>{boundary?.length || 0} vertices</span>
       </div>}
       <div
