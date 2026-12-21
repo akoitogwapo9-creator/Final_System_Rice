@@ -26,3 +26,15 @@ export function boundaryKey(boundary?: [number, number][]) {
   const points = (boundary || []).map(([lat, lng]) => `${lat.toFixed(6)},${lng.toFixed(6)}`);
   return [...new Set(points)].sort().join('|');
 }
+
+// Paginate farmers as units. Each parcel remains independently selectable.
+export function groupRegistryRows(parcels: FarmParcel[]) {
+  const groups = new Map<string, FarmParcel[]>();
+  for (const p of parcels) {
+    const key = farmerKey(p);
+    const group = groups.get(key);
+    if (group) group.push(p);
+    else groups.set(key, [p]);
+  }
+  return Array.from(groups.values());
+}

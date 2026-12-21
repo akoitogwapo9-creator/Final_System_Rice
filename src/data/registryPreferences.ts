@@ -9,7 +9,19 @@ export const MAP_LAYER_OPTIONS = {
   dark: 'Dark'
 } as const;
 
+export interface Facility {
+  name: string;
+  desc: string;
+  type: string;
+  lat: number;
+  lng: number;
+}
+
+export type PrintLogo = {src:string; name:string; visible:boolean; size?:number; x?:number; y?:number; gap?:number};
+
 export interface RegistryPreferences {
+  printLogos?: PrintLogo[] | null;
+  facilities?: Facility[];
   mapLayer: keyof typeof MAP_LAYER_OPTIONS;
   mapLatitude: number;
   mapLongitude: number;
@@ -47,6 +59,10 @@ export function normalizeRegistryPreferences(value: Partial<RegistryPreferences>
     typeof number === 'number' && Number.isFinite(number) ? Math.min(max, Math.max(min, number)) : fallback;
   return {
     ...preferences,
+    facilities: Array.isArray(preferences.facilities) ? preferences.facilities.filter(f =>
+      f && typeof f.name === 'string' && typeof f.desc === 'string' &&
+      Number.isFinite(f.lat) && Math.abs(f.lat)<=85 && Number.isFinite(f.lng) && Math.abs(f.lng)<=180
+    ) : undefined,
     mapLayer: Object.hasOwn(MAP_LAYER_OPTIONS, preferences.mapLayer) ? preferences.mapLayer : 'satellite',
     mapLatitude: numberIn(preferences.mapLatitude, -85, 85, DEFAULT_REGISTRY_PREFERENCES.mapLatitude),
     mapLongitude: numberIn(preferences.mapLongitude, -180, 180, DEFAULT_REGISTRY_PREFERENCES.mapLongitude),

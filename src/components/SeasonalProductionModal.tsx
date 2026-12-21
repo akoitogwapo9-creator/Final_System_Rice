@@ -42,6 +42,7 @@ export const SeasonalProductionModal: React.FC<SeasonalProductionModalProps> = (
     currentUser
   } = useApp();
 
+  const draftEdited = React.useRef(false);
   const initialSeason = existingRecord?.season ?? (defaultSeason || activeSeason);
   const seasonOptions = getParcelSeasonOptions([farmer], seasons);
   const resolveSeason = (value: string) => value ? seasonOptions.find((season) => matchesSeasonFilter(value, season)) || value : '';
@@ -107,11 +108,12 @@ export const SeasonalProductionModal: React.FC<SeasonalProductionModalProps> = (
   }, [actualVolumeMt]);
 
   useEffect(() => {
-    if (isOpen) setSelectedSeason(resolveSeason(initialSeason));
+    if (!isOpen) draftEdited.current = false;
+    else if (!draftEdited.current) setSelectedSeason(resolveSeason(initialSeason));
   }, [initialSeason, farmer.tagNumber, isOpen]);
 
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen || draftEdited.current) return;
     const record = seasonRecord || (existingRecord && matchesSeasonFilter(existingRecord.season, selectedSeason) ? existingRecord : undefined);
     const hasLegacyCrop = matchesSeasonFilter(farmer.croppingSeason || farmer.season, selectedSeason) && Boolean(farmer.plantingDate);
     const name = getRecordedCropValue(record?.seedVariety ?? (hasLegacyCrop ? farmer.breed : ''));
@@ -172,7 +174,12 @@ export const SeasonalProductionModal: React.FC<SeasonalProductionModalProps> = (
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto animate-in fade-in duration-150">
+    <div role="dialog" aria-modal="true" aria-label="Record Seasonal Rice Production"
+      onClick={(event) => event.stopPropagation()}
+      onChangeCapture={(event) => {
+        if (event.target instanceof HTMLElement && !event.target.hasAttribute('data-season-picker')) draftEdited.current = true;
+      }}
+      className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto animate-in fade-in duration-150">
       <div className="bg-white border border-slate-200 rounded-2xl w-full max-w-2xl shadow-2xl overflow-hidden flex flex-col my-auto max-h-[95vh]">
         {/* Header */}
         <div className="bg-emerald-800 text-white px-5 py-3.5 flex items-center justify-between shrink-0">
@@ -229,8 +236,13 @@ export const SeasonalProductionModal: React.FC<SeasonalProductionModalProps> = (
                 <span className="text-red-500">*</span>
               </label>
               <select
-                value={selectedSeason}
-                onChange={(e) => setSelectedSeason(e.target.value)}
+                data-season-picker value={selectedSeason}
+                onChange={(e) => {
+                  const next = e.target.value;
+                  if (draftEdited.current && !window.confirm('Switch seasons and discard unsaved changes?')) return;
+                  draftEdited.current = false;
+                  setSelectedSeason(next);
+                }}
                 className="w-full px-3.5 py-2.5 bg-emerald-50/50 border border-emerald-300 rounded-xl text-xs text-slate-900 font-black focus:ring-2 focus:ring-emerald-600 cursor-pointer shadow-2xs"
               >
                 <option value="">-- Select / N/A --</option>

@@ -1,9 +1,9 @@
-import { SeasonProductionPanel } from '../components/SeasonProductionPanel';
+import { farmerKey } from '../data/officeRegistry';
+import { isUserAuthorizedForBarangay } from '../data/barangays';
 import React, { useMemo, useState } from 'react';
 import { useApp } from '../context/AppContext';
 import { BARANGAYS } from '../data/barangays';
 import { FarmParcel, Barangay, PortalTab } from '../types';
-import { SeasonalCropCalendar } from '../components/SeasonalCropCalendar';
 import { OfficeKpiStrip, OfficePanel } from '../components/OfficeFormPrimitives';
 import {
   Wheat,
@@ -13,8 +13,8 @@ import {
   Compass,
   Printer,
   Search,
-  TrendingUp,
-  FileSpreadsheet,
+
+
   Eye
 } from 'lucide-react';
 
@@ -33,103 +33,31 @@ export const LftDashboardView: React.FC<LftDashboardViewProps> = ({
   onNavigateToTab,
   onSelectParcel,
   onOpenAddParcel,
-  onOpenCropPlanting,
-  onSelectBarangay
+  onOpenCropPlanting
 }) => {
   const { parcels, currentUser } = useApp();
   const [searchTerm, setSearchTerm] = useState('');
 
-  const assignedBarangayList = useMemo(() => {
-    if (!currentUser) return BARANGAYS.map((b) => b.name);
-    if (currentUser.role === 'Central Admin') return BARANGAYS.map((b) => b.name);
-    if (currentUser.assignedBarangays && currentUser.assignedBarangays.length > 0) {
-      return currentUser.assignedBarangays;
-    }
-    if (currentUser.barangay) {
-      return currentUser.barangay.split(',').map((s) => s.trim());
-    }
-    return ['Salvacion', 'Laguna', 'Pob. 2', 'Pob. 1', 'Hingatungan'];
-  }, [currentUser]);
-
-  const lftParcels = useMemo(() => {
-    return parcels.filter((p) => {
-      if (currentUser?.role === 'Central Admin') return true;
-      return assignedBarangayList.some(
-        (ab) =>
-          p.barangay.toLowerCase().includes(ab.toLowerCase()) ||
-          ab.toLowerCase().includes(p.barangay.toLowerCase())
-      );
-    });
-  }, [parcels, assignedBarangayList, currentUser]);
-
-  const metrics = useMemo(() => {
-    const totalFarmers = new Set(lftParcels.map((p) => p.raiserName.trim().toLowerCase())).size;
-    const totalAreaHa = lftParcels.reduce((sum, p) => sum + (p.weightKg || 0), 0);
-    const validatedCount = lftParcels.filter(
-      (p) =>
-        (p.biosecurityScore && p.biosecurityScore.toLowerCase().includes('georeferenced')) ||
-        p.syncStatus === 'SYNCED'
-    ).length;
-    const pendingValidation = Math.max(0, lftParcels.length - validatedCount);
-    const targetSubmissions = 45;
-    const targetProgressPct = Math.min(
-      100,
-      Math.round((lftParcels.length / targetSubmissions) * 100)
-    );
-
-    return {
-      totalFarmers,
-      totalParcels: lftParcels.length,
-      totalAreaHa: parseFloat(totalAreaHa.toFixed(2)),
-      validatedCount,
-      pendingValidation,
-      targetSubmissions,
-      targetProgressPct
-    };
-  }, [lftParcels]);
-
-  const barangayCoverage = useMemo(() => {
-    return assignedBarangayList.map((brgyName) => {
-      const match = BARANGAYS.find((b) => b.name.toLowerCase().includes(brgyName.toLowerCase()));
-      const brgyParcels = lftParcels.filter(
-        (p) =>
-          p.barangay.toLowerCase().includes(brgyName.toLowerCase()) ||
-          brgyName.toLowerCase().includes(p.barangay.toLowerCase())
-      );
-      const totalHa = brgyParcels.reduce((sum, p) => sum + (p.weightKg || 0), 0);
-      const targetFarmers = match?.registeredRaisers || 15;
-      const actualFarmers = new Set(brgyParcels.map((p) => p.raiserName.trim())).size;
-      const progress = Math.min(100, Math.round((actualFarmers / targetFarmers) * 100));
-
-      return {
-        name: match?.name || brgyName,
-        terrain: match?.terrain || 'Inland Valley',
-        actualFarmers,
-        targetFarmers,
-        actualParcels: brgyParcels.length,
-        totalHa: parseFloat(totalHa.toFixed(2)),
-        progress,
-        rawBarangay: match
-      };
-    });
-  }, [assignedBarangayList, lftParcels]);
+  const assignedBarangayList = useMemo(() => BARANGAYS
+    .filter(b => isUserAuthorizedForBarangay(currentUser, b.name))
+    .map(b => b.name), [currentUser]);
+  const lftParcels = useMemo(() => parcels.filter(p =>
+    isUserAuthorizedForBarangay(currentUser, p.barangay)
+  ), [parcels, currentUser]);
+  const metrics = useMemo(() => ({
+    totalFarmers: new Set(lftParcels.map(farmerKey)).size,
+    totalParcels: lftParcels.length,
+    totalAreaHa: lftParcels.reduce((sum, p) => sum + Number(p.areaHa ?? p.weightKg ?? 0), 0).toFixed(2),
+    pendingValidation: lftParcels.filter(p => p.parcelVerificationStatus !== 'Verified by MAO').length
+  }), [lftParcels]);
 
   const recentSubmissions = useMemo(() => {
-    return lftParcels
-      .filter((p) => {
-        if (!searchTerm) return true;
-        const q = searchTerm.toLowerCase();
-        return (
-          p.raiserName.toLowerCase().includes(q) ||
-          p.tagNumber.toLowerCase().includes(q) ||
-          p.swineNameOrId.toLowerCase().includes(q) ||
-          p.barangay.toLowerCase().includes(q) ||
-          p.breed.toLowerCase().includes(q)
-        );
-      })
+    const q = searchTerm.trim().toLowerCase();
+    return lftParcels.filter(p => [p.raiserName, p.tagNumber, p.swineNameOrId, p.barangay, p.breed]
+      .some(value => value?.toLowerCase().includes(q)))
+      .sort((a,b) => (b.registrationDate || '').localeCompare(a.registrationDate || ''))
       .slice(0, 8);
   }, [lftParcels, searchTerm]);
-
   const kpiItems = [
     {
       label: 'Assigned Farmers',
@@ -138,25 +66,22 @@ export const LftDashboardView: React.FC<LftDashboardViewProps> = ({
       icon: Wheat
     },
     {
-      label: 'Georeferenced Area',
+      label: 'Registered Area',
       value: `${metrics.totalAreaHa} ha`,
-      note: 'GPS polygon mapped hectares',
+      note: 'Total farm area',
       icon: MapPin,
       valueToneClass: 'text-emerald-800'
     },
     {
-      label: 'Pending Validations',
+      label: 'Awaiting Verification',
       value: metrics.pendingValidation,
-      note: 'Parcels queued for verification',
-      icon: Clock
-    },
-    {
-      label: 'Season Target',
-      value: `${metrics.targetProgressPct}%`,
-      note: `${metrics.totalParcels} / ${metrics.targetSubmissions} target lots`,
-      icon: TrendingUp
-    }
+      note: 'Pending or flagged parcels',
+      icon: Clock },
+
+
+    { label: 'Assigned Barangays', value: assignedBarangayList.length, note: 'Silago, Southern Leyte', icon: Compass }
   ];
+
 
   return (
     <div className="mx-auto w-full max-w-7xl space-y-4">
@@ -168,7 +93,7 @@ export const LftDashboardView: React.FC<LftDashboardViewProps> = ({
             {currentUser?.title || 'Field Officer'}
           </p>
           <h1 className="gov-heading mt-1 text-lg sm:text-xl">
-            Sector Rice Farm Registry &amp; Georeferencing
+            LFT Field Dashboard
           </h1>
           <p className="mt-0.5 text-xs text-gov-muted">
             Covering {assignedBarangayList.length} assigned barangay
@@ -181,10 +106,10 @@ export const LftDashboardView: React.FC<LftDashboardViewProps> = ({
             <button
               type="button"
               onClick={onOpenAddParcel}
-              className="gov-btn gov-btn-secondary"
+              className="gov-btn gov-btn-primary"
             >
-              <Plus className="w-3.5 h-3.5 text-gov-green" />
-              <span>Register Farmer &amp; Farm</span>
+              <Plus className="w-3.5 h-3.5 " />
+              <span>Register Rice Farm</span>
             </button>
 
             {onOpenCropPlanting && (
@@ -222,108 +147,20 @@ export const LftDashboardView: React.FC<LftDashboardViewProps> = ({
       {/* 4-Column LFT Summary Strip */}
       <OfficeKpiStrip items={kpiItems} />
 
-      <SeasonProductionPanel parcels={lftParcels} onSelectParcel={onSelectParcel} />
+      <div className="min-w-0">
 
-      {/* Quick Database Navigation Bar */}
-      <div className="bg-white border border-gov-line rounded px-4 py-2 text-[11px] flex flex-wrap items-center justify-between gap-2 text-gov-muted">
-        <span>
-          <strong className="text-gov-ink">Assigned Barangays:</strong>{' '}
-          {assignedBarangayList.join(', ')}
-        </span>
-        <button
-          type="button"
-          onClick={() => onNavigateToTab('eartags')}
-          className="inline-flex items-center gap-1.5 font-semibold text-gov-green hover:underline cursor-pointer"
-        >
-          <FileSpreadsheet className="w-3.5 h-3.5" />
-          <span>Open Farm Records Database &rarr;</span>
-        </button>
-      </div>
-
-      {/* 2-Column Operational Ledger Tables */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-        <div className="lg:col-span-6">
-          <OfficePanel
-            title="Assigned Barangay Jurisdiction"
-            subtitle="Registered farmers and mapped area per sector barangay"
-            noPadding
-            rightContent={
-              <span className="text-[11px] font-semibold text-slate-600">
-                {assignedBarangayList.length} Barangays
-              </span>
-            }
-          >
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs border-collapse">
-                <thead>
-                  <tr className="border-b border-slate-200 bg-slate-50 text-slate-600 font-bold uppercase tracking-wider text-[10.5px]">
-                    <th className="py-2.5 px-3">Barangay</th>
-                    <th className="py-2.5 px-3 text-center">Farmers</th>
-                    <th className="py-2.5 px-3 text-center">Total Area</th>
-                    <th className="py-2.5 px-3">Completion</th>
-                    <th className="py-2.5 px-3 text-right">Details</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-200">
-                  {barangayCoverage.map((item) => (
-                    <tr key={item.name} className="hover:bg-slate-50">
-                      <td className="py-2.5 px-3">
-                        <strong className="font-semibold text-slate-900 block">{item.name}</strong>
-                        <span className="text-[10.5px] text-slate-500">{item.terrain}</span>
-                      </td>
-                      <td className="py-2.5 px-3 text-center font-mono tabular-nums">
-                        <span className="font-semibold text-slate-900">{item.actualFarmers}</span>
-                        <span className="text-slate-400">/{item.targetFarmers}</span>
-                      </td>
-                      <td className="py-2.5 px-3 text-center font-semibold text-slate-800 tabular-nums">
-                        {item.totalHa} ha
-                      </td>
-                      <td className="py-2.5 px-3">
-                        <div className="flex items-center gap-2">
-                          <div className="flex-1 bg-slate-200 rounded-xs h-1.5 overflow-hidden">
-                            <div
-                              className="h-1.5 bg-emerald-800"
-                              style={{ width: `${item.progress}%` }}
-                            />
-                          </div>
-                          <span className="text-[10.5px] font-mono font-semibold text-slate-600 tabular-nums">
-                            {item.progress}%
-                          </span>
-                        </div>
-                      </td>
-                      <td className="py-2.5 px-3 text-right">
-                        {item.rawBarangay && onSelectBarangay && (
-                          <button
-                            type="button"
-                            onClick={() => onSelectBarangay(item.rawBarangay!)}
-                            className="p-1 rounded-md border border-slate-300 bg-white text-slate-600 hover:bg-slate-100 hover:text-slate-900 transition cursor-pointer inline-flex items-center justify-center"
-                            title="View Barangay Details"
-                          >
-                            <Eye className="w-3.5 h-3.5" />
-                          </button>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </OfficePanel>
-        </div>
-
-        <div className="lg:col-span-6">
           <OfficePanel
             title="Recent Field Submissions"
-            subtitle="Latest farm parcels recorded in assigned sector"
+            subtitle="Search by farmer, RSBSA, parcel ID or barangay"
             noPadding
             rightContent={
               <div className="relative">
                 <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
                 <input
-                  type="text"
+                  type="search" aria-label="Search farm records"
                   value={searchTerm}
                   onChange={(e) => setSearchTerm(e.target.value)}
-                  placeholder="Filter farmer / lot..."
+                  placeholder="Search farm records"
                   className="pl-8 pr-3 py-1 bg-white border border-slate-300 rounded-md text-xs text-slate-800 placeholder:text-slate-400 outline-none focus:border-emerald-700"
                 />
               </div>
@@ -359,11 +196,11 @@ export const LftDashboardView: React.FC<LftDashboardViewProps> = ({
                           <span className="text-[10.5px] text-slate-500 block">{parcel.breed}</span>
                         </td>
                         <td className="py-2.5 px-3 text-right font-semibold text-slate-800 tabular-nums">
-                          {parcel.weightKg} ha
+                          {parcel.areaHa ?? parcel.weightKg} ha
                         </td>
                         <td className="py-2.5 px-3 text-center">
-                          <span className="inline-flex items-center px-2 py-0.5 rounded-sm bg-emerald-50 text-emerald-800 border border-emerald-200 text-[10px] font-semibold">
-                            Verified
+                          <span className={`inline-flex rounded px-2 py-1 text-[11px] font-semibold ${parcel.parcelVerificationStatus === 'Verified by MAO' ? 'bg-emerald-50 text-emerald-800' : parcel.parcelVerificationStatus === 'Flagged / Needs Revision' ? 'bg-red-50 text-red-800' : 'bg-amber-50 text-amber-900'}`}>
+                            {parcel.parcelVerificationStatus || 'Pending Verification'}
                           </span>
                         </td>
                         <td className="py-2.5 px-3 text-right">
@@ -380,7 +217,7 @@ export const LftDashboardView: React.FC<LftDashboardViewProps> = ({
                   ) : (
                     <tr>
                       <td colSpan={5} className="py-8 text-center text-xs text-slate-500">
-                        No farm parcel submissions recorded in this sector.
+                        {searchTerm ? 'No matching farm records.' : 'No registered farms in your assigned barangays.'}
                       </td>
                     </tr>
                   )}
@@ -401,11 +238,7 @@ export const LftDashboardView: React.FC<LftDashboardViewProps> = ({
               </button>
             </div>
           </OfficePanel>
-        </div>
       </div>
-
-      {/* Seasonal Crop Calendar for LFT Advisory Field Work */}
-      <SeasonalCropCalendar />
     </div>
   );
 };

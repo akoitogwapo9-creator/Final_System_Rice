@@ -1,10 +1,13 @@
+import {officeFields,facebookUrl,useHeroImage} from './PublicOffice';
 import React, { useState, useMemo } from 'react';
-import { useApp } from '../context/AppContext';
-import { BARANGAYS, getBarangayLabel, getBarangayPublicSector, getCoverageDescription, getBarangayZone, getPublicSectorLabel, PublicBarangaySector } from '../data/barangays';
-import { DECREE_CATEGORIES, LegalDecree } from '../data/legalDecrees';
-import { Barangay, PortalTab } from '../types';
-import { SilagoSeal, BagOngSilagoLogo, OfficialSealsTrio } from './Seals';
-import { PublicBarangayDialog } from './PublicBarangayDialog';
+import type { User, Language } from '../types';
+import { BARANGAYS, getBarangayLabel, getBarangayPublicSector, getBarangayZone, getPublicSectorLabel, PublicBarangaySector } from '../data/barangays';
+import { DEFAULT_LEGAL_DECREES as legalDecrees, DECREE_CATEGORIES, LegalDecree } from '../data/legalDecrees';
+import { PortalTab } from '../types';
+import { LogoRow, registryMarks } from './RegistryMarks';
+import { DEFAULT_LANDING_PAGE_CONFIG, DEFAULT_MUNICIPAL_BRANDING, DEFAULT_OFFICE_CONTACT_INFO } from '../context/AppContext';
+import { DEFAULT_REGISTRY_PREFERENCES } from '../data/registryPreferences';
+import { supabase } from '../supabase';
 import {
   ArrowRight,
   Shield,
@@ -23,10 +26,12 @@ import {
   Scale,
   Search
 } from 'lucide-react';
-import { PUBLIC_LAW_REPOSITORY_PATH } from '../views/PublicLawRepositoryPage';
 import { PWAInstallButton } from './common/PWAInstallButton';
 
 interface LandingPageProps {
+  currentUser?: User;
+  language: Language;
+  setLanguage: (language: Language) => void;
   onOpenLogin: () => void;
   onNavigateToPortalTab: (
     tab: PortalTab,
@@ -80,22 +85,46 @@ function getEcosystemBadgeStyle(ecosystem?: string) {
 }
 
 export const LandingPage: React.FC<LandingPageProps> = ({
-  onOpenLogin,
+  currentUser, language, setLanguage, onOpenLogin,
   onNavigateToPortalTab
 }) => {
-  const {
-    currentUser, registryPreferences, activeSeason,
-    barangayProfiles,
-    parcels,
-    language,
-    setLanguage,
-    officeContactInfo,
-    municipalBranding,
-    landingPageConfig,
-    legalDecrees
-  } = useApp();
 
-  const [selectedBarangayModal, setSelectedBarangayModal] = useState<Barangay | null>(null);
+  type Published = {
+    revision:string;
+    contact?:Partial<import('../types').OfficeContactInfo>;
+    landing?:Partial<typeof DEFAULT_LANDING_PAGE_CONFIG>;
+    preferences?:Partial<typeof DEFAULT_REGISTRY_PREFERENCES>;
+    branding?:Partial<typeof DEFAULT_MUNICIPAL_BRANDING>;
+    zones?:import('../data/barangays').BarangayProfiles;
+  };
+  const [published, publish] = useState<Published>({revision:''});
+  React.useEffect(() => {
+    let stopped=false, loading=false, previous='';
+    async function refresh() {
+      if (loading || document.hidden) return;
+      loading=true;
+      try {
+        const {data,error}=await supabase.rpc('registry_public_landing',{previous});
+        if (!stopped && !error && data?.revision) {
+          previous=data.revision;
+          publish(data);
+        }
+      } finally { loading=false; }
+    }
+    void refresh();
+    const timer=window.setInterval(refresh,5000);
+    window.addEventListener('focus',refresh);
+    document.addEventListener('visibilitychange',refresh);
+    return ()=>{stopped=true;clearInterval(timer);window.removeEventListener('focus',refresh);document.removeEventListener('visibilitychange',refresh);};
+  },[]);
+  const landingPageConfig={...DEFAULT_LANDING_PAGE_CONFIG,...published.landing};
+  const registryPreferences={...DEFAULT_REGISTRY_PREFERENCES,...published.preferences};
+  const municipalBranding={...DEFAULT_MUNICIPAL_BRANDING,...published.branding};
+  const officeContactInfo=officeFields(published.contact ?? (published.revision?DEFAULT_OFFICE_CONTACT_INFO:{}));
+  const facebook=facebookUrl(officeContactInfo.facebook);
+  const barangayProfiles=published.zones || {};
+  const logos=registryMarks(landingPageConfig.publicLogos);
+  const [mainLogo,secondaryLogo]=logos;
   const [selectedDecreeModal, setSelectedDecreeModal] = useState<LegalDecree | null>(null);
   const [decreeCategory, setDecreeCategory] = useState<string>('All Documents');
   const [decreeQuery, setDecreeQuery] = useState<string>('');
@@ -114,53 +143,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
     );
   }, [legalDecrees, decreeCategory, decreeQuery]);
 
-  // Dynamic statistics from live parcels state
-  const registeredParcelsCount = parcels.length;
-  const uniqueFarmersCount = useMemo(() => {
-    const set = new Set<string>();
-    parcels.forEach((p) => {
-      const name = p.raiserName || (p as any).farmerName || (p as any).ownerName;
-      if (name && name.trim()) set.add(name.trim().toLowerCase());
-    });
-    return set.size;
-  }, [parcels]);
-
-  const coveredBarangaysCount = useMemo(() => {
-    const set = new Set<string>();
-    parcels.forEach((p) => {
-      if (p.barangay && p.barangay.trim()) set.add(p.barangay.trim().toLowerCase());
-    });
-    return set.size;
-  }, [parcels]);
-
-  // Saved barangay metadata settings from local storage
-  const getSavedSettings = (): Record<string, any> => {
-    try {
-      return JSON.parse(localStorage.getItem('silago_gis_measure_settings') || '{}');
-    } catch {
-      return {};
-    }
-  };
-  const [savedSettings] = useState<Record<string, any>>(getSavedSettings);
-
-  const liveBarangays = useMemo(() => {
-    return BARANGAYS.map((b) => {
-      const s = savedSettings[b.name] || {};
-      return {
-        ...b,
-        terrain: s.zone || b.terrain,
-        puroks: s.puroks ?? b.puroks,
-        totalAreaHa: s.areaHa ?? b.totalAreaHa,
-        irrigatedAreaHa: s.irrigatedAreaHa ?? b.irrigatedAreaHa,
-        rainfedAreaHa: s.rainfedAreaHa ?? b.rainfedAreaHa,
-        focalPerson: s.focalPerson || b.focalPerson,
-        contactNumber: s.contactNumber || b.contactNumber,
-        lat: Number(s.centerLat ?? b.lat),
-        lng: Number(s.centerLng ?? b.lng),
-        ...barangayProfiles[b.name]?.details,
-      };
-    });
-  }, [savedSettings, barangayProfiles]);
+  const liveBarangays = BARANGAYS.map(b=>({...b,...barangayProfiles[b.name]?.details}));
 
   const [barangayFilter, setBarangayFilter] = useState<'all' | PublicBarangaySector>('all');
   const filteredBarangays = barangayFilter === 'all' ? liveBarangays
@@ -176,7 +159,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
   };
 
   const heroBgColor = landingPageConfig?.heroBgColor || '#123b2b';
-  const heroBgImageUrl = landingPageConfig?.heroBgImageUrl?.trim() || '';
+  const heroBgImageUrl = useHeroImage(landingPageConfig?.heroBgImageUrl);
   const heroBgOpacity = typeof landingPageConfig?.heroBgOpacity === 'number' ? landingPageConfig.heroBgOpacity : 45;
   const heroBgBlur = typeof landingPageConfig?.heroBgBlur === 'number' ? landingPageConfig.heroBgBlur : 0;
   const heroBgOverlayOpacity =
@@ -194,13 +177,13 @@ export const LandingPage: React.FC<LandingPageProps> = ({
   const isDarkCardText = landingPageConfig?.heroCardTextTheme === 'dark';
 
   return (
-    <div className="min-h-screen bg-gov-canvas text-gov-ink font-sans flex flex-col selection:bg-gov-forest selection:text-white">
+    <div className="public-home min-h-screen bg-gov-canvas text-gov-ink font-sans flex flex-col selection:bg-gov-forest selection:text-white">
       {/* Official Municipal Header Bar */}
       <header className="bg-white border-b border-gov-line sticky top-0 z-40">
         <div className="max-w-[1500px] mx-auto px-4 sm:px-8 py-3 flex items-center justify-between gap-4">
           {/* Left: 3 Official Seals and Titles */}
-          <div className="flex items-center gap-3.5">
-            <OfficialSealsTrio className="shrink-0" />
+          <div className="flex min-w-0 items-center gap-2 sm:gap-3.5">
+            <LogoRow logos={logos} className="shrink-0 max-w-28 sm:max-w-none"/>
             <div>
               <h1 className="font-serif font-bold text-gov-ink text-sm sm:text-base leading-tight">
                 {municipalBranding?.officeName ? `${municipalBranding.officeName} - ${municipalBranding.municipalityName.replace('Municipality of ', '')}` : 'Municipal Agriculture Office - Silago'}
@@ -214,7 +197,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
           {/* Right: Nav Links and Actions */}
           <div className="flex items-center gap-2 sm:gap-3 text-xs font-semibold">
             {/* Anchor Links */}
-            <div className="hidden lg:flex items-center gap-5 text-gov-muted">
+            <div className="hidden xl:flex items-center gap-5 text-gov-muted">
               <button
                 type="button"
                 onClick={() => scrollToSection('about-section')}
@@ -314,7 +297,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             <button
               type="button"
               onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-              className="lg:hidden p-2 rounded-xl text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition cursor-pointer"
+              className="xl:hidden p-2 rounded-xl text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition cursor-pointer"
               aria-label="Toggle Navigation Menu"
             >
               {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
@@ -324,7 +307,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
 
         {/* Mobile Slide-down Navigation Drawer */}
         {mobileMenuOpen && (
-          <div className="lg:hidden bg-white border-b border-slate-200 px-4 py-4 space-y-3 animate-in slide-in-from-top duration-200">
+          <div className="xl:hidden bg-white border-b border-slate-200 px-4 py-4 space-y-3 animate-in slide-in-from-top duration-200">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">
                 Language Selection
@@ -427,7 +410,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             aria-hidden="true"
             className="pointer-events-none absolute inset-0 scale-105 bg-cover bg-center bg-no-repeat transition-all duration-500"
             style={{
-              backgroundImage: `url(${heroBgImageUrl})`,
+              backgroundImage: `url(${JSON.stringify(heroBgImageUrl)})`,
               opacity: Math.max(0, Math.min(1, heroBgOpacity / 100)),
               filter: heroBgBlur > 0 ? `blur(${heroBgBlur}px)` : undefined
             }}
@@ -509,7 +492,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                     onClick={onOpenLogin}
                     className="inline-flex cursor-pointer items-center gap-2 rounded bg-white px-5 py-2.5 text-xs font-bold text-gov-forest shadow-sm transition hover:bg-gov-green-soft sm:text-sm"
                   >
-                    <span>{landingPageConfig?.heroSignInBtnText || 'Sign In as Central Admin'}</span>
+                    <span>{'Staff sign in'}</span>
                     <ArrowRight className="w-4 h-4" />
                   </button>
                 </div>
@@ -556,7 +539,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                   isDarkCardText ? 'border-slate-900/10' : 'border-white/10'
                 }`}
               />
-              <div
+              {mainLogo && <div
                 className={`relative z-10 flex h-48 w-48 items-center justify-center rounded-full p-4 transition-colors duration-300 ${
                   heroLogoBackingColor === 'transparent'
                     ? 'bg-transparent'
@@ -568,10 +551,10 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                     : undefined
                 }
               >
-                <SilagoSeal size={160} customUrl={municipalBranding?.silagoSealUrl || undefined} />
-              </div>
+                <img src={mainLogo} alt="Registry logo" className="h-40 w-40 object-contain"/>
+              </div>}
               <div className="relative z-10 mt-6 flex items-center justify-center gap-3">
-                <BagOngSilagoLogo size={56} customUrl={municipalBranding?.bagOngSilagoLogoUrl || undefined} />
+                {secondaryLogo && <img src={secondaryLogo} alt="" className="h-14 w-14 object-contain"/>}
                 <div className="text-left">
                   <span
                     className={`block text-[10px] font-bold uppercase tracking-[0.18em] ${
@@ -601,47 +584,6 @@ export const LandingPage: React.FC<LandingPageProps> = ({
         </div>
       </section>
 
-      {/* Live registry snapshot */}
-      <section className="border-b border-gov-line bg-white px-4 py-5 sm:px-6 sm:py-6">
-        <div className="mx-auto grid max-w-7xl grid-cols-2 md:grid-cols-4 border border-gov-line rounded divide-y md:divide-y-0 md:divide-x divide-gov-line bg-white">
-          <div className="px-4 py-4 text-center">
-            <span className="font-serif text-2xl font-bold text-gov-forest sm:text-3xl block tabular-nums">
-              {registeredParcelsCount}
-            </span>
-            <span className="mt-1 block text-[10px] font-semibold uppercase tracking-wider text-gov-muted sm:text-[11px]">
-              {landingPageConfig?.statLabelParcels || 'TOTAL REGISTERED PARCELS'}
-            </span>
-          </div>
-
-          <div className="px-4 py-4 text-center">
-            <span className="font-serif text-2xl font-bold text-gov-forest sm:text-3xl block tabular-nums">
-              {uniqueFarmersCount}
-            </span>
-            <span className="mt-1 block text-[10px] font-semibold uppercase tracking-wider text-gov-muted sm:text-[11px]">
-              {landingPageConfig?.statLabelFarmers || 'REGISTERED FARMERS'}
-            </span>
-          </div>
-
-          <div className="px-4 py-4 text-center">
-            <span className="font-serif text-2xl font-bold text-gov-forest sm:text-3xl block tabular-nums">
-              {coveredBarangaysCount} / 15
-            </span>
-            <span className="mt-1 block text-[10px] font-semibold uppercase tracking-wider text-gov-muted sm:text-[11px]">
-              {landingPageConfig?.statLabelBarangays || 'BARANGAYS WITH RECORDS'}
-            </span>
-          </div>
-
-          <div className="px-4 py-4 text-center bg-gov-green-soft/60">
-            <span className="font-serif text-2xl font-bold text-gov-forest sm:text-3xl block tabular-nums">
-              {activeSeason.match(/\b20\d{2}\b/)?.[0] || landingPageConfig?.seasonYear || '2026'}
-            </span>
-            <span className="mt-1 block text-[10px] font-semibold uppercase tracking-wider text-gov-green sm:text-[11px]">
-              {activeSeason}
-            </span>
-          </div>
-        </div>
-      </section>
-
       {/* Section: "FULL MUNICIPALITY COVERAGE" - All 15 Barangays */}
       {registryPreferences.showBarangayDirectory && (
       <section id="barangays-section" className="py-10 px-4 sm:px-6 max-w-7xl mx-auto w-full">
@@ -655,7 +597,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               {landingPageConfig?.coverageTitle || 'All 15 Barangays of Silago'}
             </h2>
             <p className="text-xs text-gov-muted mt-1">
-              {getCoverageDescription(landingPageConfig?.coverageDesc)}
+              Explore the barangays by coastal or inland sector.
             </p>
           </div>
 
@@ -677,11 +619,8 @@ export const LandingPage: React.FC<LandingPageProps> = ({
           {filteredBarangays.map((b) => {
             const ecoStyle = getEcosystemBadgeStyle(b.terrain);
             return (
-              <button
-                type="button"
-                key={b.name}
-                onClick={() => setSelectedBarangayModal(b)}
-                className="bg-white text-left border border-gov-line rounded p-4 hover:border-gov-green transition cursor-pointer flex flex-col justify-between space-y-3 group"
+              <article key={b.name}
+                className="bg-white text-left border border-gov-line rounded p-4 flex flex-col justify-between space-y-3"
               >
                 {/* Top: Name & Dynamic Ecosystem Status Dot */}
                 <span className="flex items-start justify-between gap-2">
@@ -692,6 +631,10 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                   <span className={`w-2.5 h-2.5 rounded-full shrink-0 mt-1 transition-all ${ecoStyle.dotClass}`} />
                 </span>
 
+                {!!b.purokNames?.length && <details className="text-xs text-emerald-900">
+                  <summary className="cursor-pointer font-semibold">View purok names ({b.purokNames.length})</summary>
+                  <ul className="mt-2 list-disc pl-4 space-y-1">{b.purokNames.map(n=><li className="break-words" key={n}>{n}</li>)}</ul>
+                </details>}
                 {/* Bottom: Puroks & Dynamic Ecosystem Pill Badge */}
                 <span className="flex flex-wrap items-center justify-between gap-2 text-xs pt-2 border-t border-gov-line/60">
                   <span className="text-gov-muted font-medium">
@@ -702,7 +645,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                     <span>{b.terrain}</span>
                   </span>
                 </span>
-              </button>
+              </article>
             );
           })}
         </div>
@@ -729,7 +672,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             onClick={onOpenLogin}
             className="bg-[#1d5639] hover:bg-[#17432f] text-white font-bold text-xs sm:text-sm px-6 py-3 rounded-xl transition shadow-md whitespace-nowrap cursor-pointer shrink-0"
           >
-            {landingPageConfig?.lftBannerBtn || 'Sign In to Staff Portal →'}
+            {currentUser ? 'Return to Staff Portal' : landingPageConfig?.lftBannerBtn || 'Sign In to Staff Portal →'}
           </button>
         </div>
       </section>
@@ -782,14 +725,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                   className="pl-8 pr-3 py-2 w-56 rounded-xl border border-slate-200 bg-slate-50 text-xs text-slate-800 placeholder:text-slate-400 focus:bg-white focus:border-emerald-500 focus:outline-none"
                 />
               </div>
-              <a
-                href={PUBLIC_LAW_REPOSITORY_PATH}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#173b2c] hover:bg-[#123b2b] text-white text-xs font-bold transition shadow-xs cursor-pointer"
-              >
-                <FileText className="w-3.5 h-3.5 text-lime-300" />
-                <span>Open Full Law Repository</span>
-                <ArrowRight className="w-3.5 h-3.5" />
-              </a>
+              
             </div>
           </div>
 
@@ -861,7 +797,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
         <div className="max-w-7xl mx-auto grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8 pb-8 border-b border-white/10 text-xs">
           {/* Column 1: Seals & Address */}
           <div className="space-y-3">
-            <OfficialSealsTrio />
+            <LogoRow logos={logos} className="shrink-0 max-w-28 sm:max-w-none"/>
             <div>
               <strong className="text-white text-sm font-bold block">
                 {landingPageConfig?.footerOfficeName || 'Silago DA Office'}
@@ -912,34 +848,20 @@ export const LandingPage: React.FC<LandingPageProps> = ({
           </div>
 
           {/* Column 3: Office Hours & Hotline (Dynamic Central Admin Link) */}
-          <div className="space-y-2.5">
+          {Object.values(officeContactInfo).some(Boolean) && (<div className="space-y-2.5">
             <h4 className="font-bold text-white uppercase tracking-wider text-xs">
-              {landingPageConfig?.footerHoursTitle || 'OFFICE HOURS & HOTLINE'}
+              {officeContactInfo.hotline || officeContactInfo.mobile ? 'OFFICE HOURS & HOTLINE' : 'OFFICE CONTACT'}
             </h4>
             <ul className="space-y-2.5 text-slate-400">
-              <li className="flex items-start gap-2">
-                <Clock className="w-3.5 h-3.5 text-emerald-300 shrink-0 mt-0.5" />
-                <span>{officeContactInfo?.schedule || 'Monday – Friday: 8:00 AM – 5:00 PM'}</span>
-              </li>
-              <li className="flex items-center gap-2">
-                <Phone className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                <span>Hotline: <strong className="text-slate-200">{officeContactInfo?.hotline || '(053) 572-8812'}</strong></span>
-              </li>
-              <li className="flex items-center gap-2">
-                <Smartphone className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-                <span>Mobile: <strong className="text-slate-200">{officeContactInfo?.mobile || '0917-822-4911'}</strong></span>
-              </li>
-              <li className="flex items-center gap-2">
-                <Mail className="w-3.5 h-3.5 text-sky-400 shrink-0" />
-                <a
-                  href={`mailto:${officeContactInfo?.email || 'agri.silago@southernleyte.gov.ph'}`}
-                  className="hover:text-white transition truncate text-slate-300 hover:underline"
-                >
-                  {officeContactInfo?.email || 'agri.silago@southernleyte.gov.ph'}
-                </a>
-              </li>
+               {officeContactInfo.schedule && <li className="flex items-start gap-2"><Clock size={15}/>{officeContactInfo.schedule}</li>}
+              {(['hotline','mobile'] as const).map(key=>officeContactInfo[key] && <li key={key} className="flex items-center gap-2">
+                {key==='hotline'?<Phone size={15}/>:<Smartphone size={15}/>}
+                <a className="hover:underline" href={'tel:'+officeContactInfo[key].replace(/[^+0-9]/g,'')}>{key==='hotline'?'Hotline':'Mobile'}: {officeContactInfo[key]}</a>
+              </li>)}
+              {officeContactInfo.email && <li className="flex gap-2"><Mail size={15}/><a className="break-all hover:underline" href={'mailto:'+officeContactInfo.email}>{officeContactInfo.email}</a></li>}
+              {facebook && <li><a href={facebook} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 font-semibold text-white hover:underline"><span className="rounded-full bg-blue-600 text-center w-5 h-5">f</span> Facebook Page &#8599;</a></li>}
             </ul>
-          </div>
+          </div>)}
 
           {/* Column 4: Portal Access */}
           <div className="space-y-2.5">
@@ -1005,13 +927,6 @@ export const LandingPage: React.FC<LandingPageProps> = ({
       )}
 
       {/* Modals */}
-      {selectedBarangayModal && (
-        <PublicBarangayDialog
-          barangay={{ ...selectedBarangayModal, ...barangayProfiles[selectedBarangayModal.name]?.details }}
-          onClose={() => setSelectedBarangayModal(null)}
-        />
-      )}
-
       {selectedDecreeModal && (
         <div
           role="dialog"
@@ -1064,13 +979,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               </div>
             </div>
             <div className="px-6 py-3.5 bg-slate-50 border-t border-slate-200 flex items-center justify-between gap-3">
-              <a
-                href={PUBLIC_LAW_REPOSITORY_PATH}
-                className="text-xs font-bold text-emerald-700 hover:text-emerald-900 inline-flex items-center gap-1 cursor-pointer"
-              >
-                <span>Open Full Law Repository</span>
-                <ArrowRight className="w-3.5 h-3.5" />
-              </a>
+              
               <button
                 type="button"
                 onClick={() => setSelectedDecreeModal(null)}

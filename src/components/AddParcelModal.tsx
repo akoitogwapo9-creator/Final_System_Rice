@@ -76,6 +76,7 @@ interface AddParcelModalProps {
     barangay?: string;
   } | null;
   defaultBarangay?: string;
+  existingTag?: string;
   onDelete?: (tagNumber: string) => Promise<void> | void;
 }
 
@@ -86,6 +87,7 @@ export const AddParcelModal: React.FC<AddParcelModalProps> = ({
   editingParcel,
   initialCoords,
   defaultBarangay,
+  existingTag,
   onDelete
 }) => {
   const {
@@ -101,13 +103,27 @@ export const AddParcelModal: React.FC<AddParcelModalProps> = ({
     id: string; barangay: string; purok: string; area: string; ecosystem: string;
     lat?: number; lng?: number; boundary?: [number, number][];
   }>>([]);
-  const linkedFarmer = parcels.find((parcel) => parcel.tagNumber === linkedTag);
+  const [farmerMode, setFarmerMode] = useState<'new' | 'existing'>('new');
+  const [farmerSearch, setFarmerSearch] = useState('');
+  const accessible = useMemo(() => parcels.filter(p => isUserAuthorizedForBarangay(currentUser,p.barangay)), [parcels,currentUser]);
+  const farmers = useMemo(() => groupFarmerParcels(accessible).sort((a,b) =>
+    (a.raiserName || '').localeCompare(b.raiserName || '')), [accessible]);
+  const linkedFarmer = accessible.find(p => p.tagNumber === linkedTag);
+  const linkedFarms = linkedFarmer ? accessible.filter(p => farmerKey(p) === farmerKey(linkedFarmer)) : [];
+  const query = farmerSearch.trim().toLowerCase();
+  const matches = useMemo(() => {
+    const keys = new Set(accessible.filter(p => [p.raiserName, p.swineNameOrId, p.rsbsa_no, p.tagNumber, p.barangay]
+      .some(value => value?.toLowerCase().includes(query))).map(farmerKey));
+    return farmers.filter(p => keys.has(farmerKey(p)));
+  },[accessible,farmers,query]);
   useEffect(() => {
     if (isOpen) {
+      setFarmerMode(existingTag && !editingParcel ? 'existing' : 'new');
+      setFarmerSearch('');
       setLinkedTag('');
       setExtraParcels([]);
     }
-  }, [isOpen, editingParcel]);
+  }, [isOpen, editingParcel, existingTag]);
   const usedLabels = new Set(linkedFarmer ? parcels.filter(p => farmerKey(p) === farmerKey(linkedFarmer)).map(farmLabel) : []);
   const nextFarmLabels = Array.from({ length: extraParcels.length + 1 }, () => {
     let number = 1;
@@ -182,6 +198,7 @@ export const AddParcelModal: React.FC<AddParcelModalProps> = ({
   const [fallbackParcelId, setFallbackParcelId] = useState('');
   const reviewScrollRef = useRef<HTMLDivElement>(null);
   const suffixId = useId();
+  const [skipped,setSkipped] = useState<Record<string,boolean>>({});
   const [activeStep, setActiveStep] = useState<RegistrationStep>(1);
   const [customValues, setCustomValues] = useState<Record<string, string>>({});
 
@@ -194,14 +211,14 @@ export const AddParcelModal: React.FC<AddParcelModalProps> = ({
     farmerMiddleName: '',
     raiserName: '',
     birthday: '',
-    contactNumber: '09175551234',
+    contactNumber: '',
     barangay: effectiveDefaultBarangay,
-    purok: 'Purok Riverside',
+    purok: '',
     address: 'Silago, Southern Leyte',
     ageMonths: 0,
     weightKg: 1.45,
     scale: 'Smallholder (<2 ha)',
-    vaccinationStatus: 'RSBSA Enrolled & PCIC Insured',
+    vaccinationStatus: 'Unverified',
     healthStatus: 'Registered (Pending Crop Form)',
     biosecurityScore: 'Georeferenced (GPS Polygon Mapped)',
     registrationDate: new Date().toISOString().split('T')[0],
@@ -237,10 +254,6 @@ export const AddParcelModal: React.FC<AddParcelModalProps> = ({
       );
     } else {
       setCustomValues({});
-      const randomRsbsa = `08-64-16-${String(Math.floor(1 + Math.random() * 15)).padStart(3, '0')}-${String(
-        Math.floor(1000 + Math.random() * 9000)
-      )}`;
-
       const farmBarangay = availableBarangays.find((barangay) =>
         matchBarangay(barangay.name, initialCoords?.barangay || ''))?.name || effectiveDefaultBarangay;
       const parcelCode = BARANGAY_PARCEL_CODES[farmBarangay as OfficialBarangay];
@@ -250,30 +263,30 @@ export const AddParcelModal: React.FC<AddParcelModalProps> = ({
 
       setFormData({
         tagNumber: randomTag,
-        swineNameOrId: randomRsbsa,
+        swineNameOrId: '',
         farmerFamilyName: '',
         farmerGivenName: '',
         farmerMiddleName: '',
         raiserName: '',
-        birthday: '1975-06-15',
-        contactNumber: '09175551234',
+        birthday: '',
+        contactNumber: '',
         barangay: farmBarangay,
-        purok: 'Purok Riverside',
+        purok: '',
         address: residentialAddress,
         residential_address: residentialAddress,
         ageMonths: 0,
-        weightKg: initialCoords?.areaHa ? Number(initialCoords.areaHa.toFixed(2)) : 1.25,
-        scale: (initialCoords?.areaHa || 1.25) < 2
+        weightKg: initialCoords?.areaHa ? Number(initialCoords.areaHa.toFixed(2)) : undefined,
+        scale: (initialCoords?.areaHa || 0) < 2
           ? 'Smallholder (<2 ha)'
-          : (initialCoords?.areaHa || 1.25) <= 5
+          : (initialCoords?.areaHa || 0) <= 5
           ? 'Medium Farm (2-5 ha)'
           : 'Commercial (>5 ha)',
-        vaccinationStatus: 'RSBSA Enrolled & PCIC Insured',
+        vaccinationStatus: 'Unverified',
         healthStatus: 'Registered (Pending Crop Form)',
         biosecurityScore: 'Georeferenced (GPS Polygon Mapped)',
         registrationDate: new Date().toISOString().split('T')[0],
-        lat: initialCoords ? Number(initialCoords.lat.toFixed(6)) : 10.5335,
-        lng: initialCoords ? Number(initialCoords.lng.toFixed(6)) : 125.162,
+        lat: initialCoords ? Number(initialCoords.lat.toFixed(6)) : undefined,
+        lng: initialCoords ? Number(initialCoords.lng.toFixed(6)) : undefined,
         boundaryCoords: initialCoords?.boundaryCoords,
         syncStatus: 'Live Synced',
         commodity: 'Rice',
@@ -289,12 +302,35 @@ export const AddParcelModal: React.FC<AddParcelModalProps> = ({
     setShowNameDuplicateToast(false);
     setUniqueViolationAlert(null);
     setIsSubmitting(false);
+    setSkipped({});
     setActiveStep(1);
   }, [editingParcel, defaultBarangay, effectiveDefaultBarangay, initialCoords, isOpen]);
 
   useEffect(() => {
     if (reviewScrollRef.current) reviewScrollRef.current.scrollTop = 0;
   }, [activeStep]);
+
+  function selectFarmer(tag:string) {
+    setNameDuplicateResolution('unresolved');
+    setShowNameDuplicateToast(false);
+    setLinkedTag(tag); setError(null);
+    setDuplicateNameMatch(null);
+    setDuplicateRsbsaMatch(null);
+    setUniqueViolationAlert(null);
+    const farmer = accessible.find(p => p.tagNumber === tag);
+    setFormData(previous => ({
+      ...previous,
+      farmerFamilyName: farmer?.farmerFamilyName || '', farmerGivenName: farmer?.farmerGivenName || '',
+      farmerMiddleName: farmer?.farmerMiddleName || '', farmerSuffix: farmer?.farmerSuffix || '',
+      raiserName: farmer?.raiserName || '', swineNameOrId: farmer?.swineNameOrId || farmer?.rsbsa_no || '',
+      birthday: farmer?.birthday || '', contactNumber: farmer?.contactNumber || '', photoUrl: farmer?.photoUrl,
+      address: farmer?.address || effectiveDefaultBarangay + ', Silago, Southern Leyte',
+      residential_address: farmer?.residential_address || farmer?.address || effectiveDefaultBarangay + ', Silago, Southern Leyte'
+    }));
+  }
+  useEffect(() => {
+    if (isOpen && !editingParcel && existingTag) selectFarmer(existingTag);
+  }, [isOpen, editingParcel, existingTag, defaultBarangay, effectiveDefaultBarangay, initialCoords]);
 
   const residentialBarangay = getDisplayBarangay(
     (formData.residential_address || formData.address || '').replace(/,\s*Silago,\s*Southern Leyte$/i, '').trim()
@@ -312,7 +348,7 @@ export const AddParcelModal: React.FC<AddParcelModalProps> = ({
   // 1. Real-time Duplicate Check for RSBSA Number (both local state and Supabase query)
   useEffect(() => {
     const inputRsbsa = (formData.swineNameOrId || '').trim();
-    if (linkedTag || editingParcel) { setDuplicateRsbsaMatch(null); return; }
+    if (farmerMode === 'existing' || linkedTag || editingParcel) { setDuplicateRsbsaMatch(null); return; }
     if (!inputRsbsa || inputRsbsa.toUpperCase() === 'NO RSBSA') {
       setDuplicateRsbsaMatch(null);
       setIsCheckingRsbsa(false);
@@ -369,11 +405,11 @@ export const AddParcelModal: React.FC<AddParcelModalProps> = ({
       isCancelled = true;
       clearTimeout(timer);
     };
-  }, [linkedTag, formData.swineNameOrId, parcels, editingParcel]);
+  }, [farmerMode, linkedTag, formData.swineNameOrId, parcels, editingParcel]);
 
   // 2. Strict Real-Time Duplicate Farmer Name Checking & Normalization
   useEffect(() => {
-    if (linkedTag || editingParcel) { setDuplicateNameMatch(null); return; }
+    if (farmerMode === 'existing' || linkedTag || editingParcel) { setDuplicateNameMatch(null); return; }
     const fam = (formData.farmerFamilyName || '').trim();
     const giv = (formData.farmerGivenName || '').trim();
     const mid = (formData.farmerMiddleName || '').trim();
@@ -532,7 +568,7 @@ export const AddParcelModal: React.FC<AddParcelModalProps> = ({
     formData.swineNameOrId,
     parcels,
     editingParcel,
-    effectiveDefaultBarangay, linkedTag
+    effectiveDefaultBarangay, farmerMode, linkedTag
   ]);
 
   // Keep Full Name synchronized cleanly without leaving trailing commas
@@ -584,12 +620,7 @@ export const AddParcelModal: React.FC<AddParcelModalProps> = ({
       },
       (err) => {
         setGeoLoading(false);
-        setError(`GPS error: ${err.message}. Defaulting to Silago municipal coordinates.`);
-        setFormData((prev) => ({
-          ...prev,
-          lat: 10.5335,
-          lng: 125.162
-        }));
+        setError(`GPS error: ${err.message}. Pick the farm location on the map or enter its GPS coordinates.`);
       },
       { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
     );
@@ -634,6 +665,9 @@ export const AddParcelModal: React.FC<AddParcelModalProps> = ({
     const targetBrgy = formData.barangay || effectiveDefaultBarangay;
 
     if (step === 1) {
+      if (!editingParcel && farmerMode==='existing') {
+        return linkedFarmer ? null : 'Choose an existing farmer before continuing.';
+      }
       const reference = rsbsaReference(linkedFarmer?.swineNameOrId ?? formData.swineNameOrId);
       if (!editingParcel && !linkedFarmer && reference && reference !== 'NO RSBSA' && !isRsbsaReference(reference)) {
         return 'Enter the RSBSA reference in 00-00-00-000-000000 format.';
@@ -717,9 +751,23 @@ export const AddParcelModal: React.FC<AddParcelModalProps> = ({
     }
 
     if (step === 2) {
-      if (!editingParcel && (!formData.purok?.trim() || !formData.purpose ||
-          new Set((formData.boundaryCoords || []).map(point => point.join(','))).size < 3)) {
-        return `${nextFarmLabels[0]} requires a sitio, ecosystem, and at least three distinct boundary vertices.`;
+      const boundaries = new Set<string>();
+      const entries = [
+        {purok:formData.purok,ecosystem:formData.purpose || formData.ecosystem,boundary:formData.boundaryCoords,area:formData.weightKg,barangay:targetBrgy},
+        ...extraParcels
+      ];
+      for (const [index, farm] of entries.entries()) {
+        if (editingParcel && index===0) continue;
+        const label = nextFarmLabels[index];
+        if (!isUserAuthorizedForBarangay(currentUser,farm.barangay)) return label + ': Choose an assigned barangay.';
+        if (!farm.purok?.trim()) return label + ': Enter the Purok / Sitio or select N/A.';
+        if (!farm.ecosystem?.trim()) return label + ': Select an ecosystem.';
+        if (!(Number(farm.area) >= 0.05 && Number(farm.area) <= 100)) return label + ': Enter an area from 0.05 to 100 ha.';
+        const key = boundaryKey(farm.boundary || []);
+        const count = key ? key.split('|').length : 0;
+        if (count < 3) return label + ': Draw at least three different boundary points (' + count + ' selected).';
+        if (boundaries.has(key)) return label + ': This boundary is already used by another farm.';
+        boundaries.add(key);
       }
       if (!isUserAuthorizedForBarangay(currentUser, targetBrgy)) {
         return `Validation Error: As an assigned LFT (${currentUser?.name}), you are restricted to registering or managing farm parcels in your assigned barangays: ${assignedBarangays?.join(', ')}. Barangay "${targetBrgy}" is outside your jurisdiction.`;
@@ -845,25 +893,25 @@ export const AddParcelModal: React.FC<AddParcelModalProps> = ({
       breed: formData.breed || '',
       sex: formData.sex || '',
       ageMonths: Number(formData.ageMonths) || 0,
-      weightKg: Number(formData.weightKg) || 1.0,
-      areaHa: Number(formData.weightKg) || 1.0,
-      farm_area_ha: Number(formData.weightKg) || 1.0,
+      weightKg: Number(formData.weightKg),
+      areaHa: Number(formData.weightKg),
+      farm_area_ha: Number(formData.weightKg),
       scale:
         Number(formData.weightKg) < 2
           ? 'Smallholder (<2 ha)'
           : Number(formData.weightKg) <= 5
           ? 'Medium Farm (2-5 ha)'
           : 'Commercial (>5 ha)',
-      purpose: formData.purpose || '',
-      ecosystem: formData.purpose || '',
-      vaccinationStatus: formData.vaccinationStatus || 'RSBSA Enrolled & PCIC Insured',
+      purpose: formData.purpose || formData.ecosystem || '',
+      ecosystem: formData.purpose || formData.ecosystem || '',
+      vaccinationStatus: formData.vaccinationStatus || 'Unverified',
       healthStatus: formData.healthStatus || 'Registered (Pending Crop Form)',
       biosecurityScore: 'Georeferenced (GPS Polygon Mapped)',
       registrationDate: formData.registrationDate || new Date().toISOString().split('T')[0],
       focalPerson: formData.focalPerson || '',
-      lat: Number(formData.lat) || 10.5335,
-      lng: Number(formData.lng) || 125.162,
-      gps_coordinates: `${Number(formData.lat) || 10.5335}, ${Number(formData.lng) || 125.162}`,
+      lat: Number(formData.lat),
+      lng: Number(formData.lng),
+      gps_coordinates: `${Number(formData.lat)}, ${Number(formData.lng)}`,
       boundaryCoords: formData.boundaryCoords,
       syncStatus: isOffline ? 'Offline / Pending Sync' : 'Live Synced',
       is_pending_sync: isOffline,
@@ -965,15 +1013,58 @@ export const AddParcelModal: React.FC<AddParcelModalProps> = ({
     }
   };
 
+  useEffect(() => {
+    const panel = reviewScrollRef.current;
+    if (!error || !panel) return;
+    const idx = Math.max(0,nextFarmLabels.findIndex(l=>error.startsWith(l+':')));
+    const key = /sitio/i.test(error)?'sitio':/ecosystem/i.test(error)?'eco':/boundary/i.test(error)?'boundary':/area/i.test(error)?'area':'';
+    const farmerField=Array.from(panel.querySelectorAll<HTMLElement>('[data-registration]')).find(el=>{
+      const id=el.dataset.registration!;
+      return error.startsWith(formSchema.getLabel(id,id)+' is required') ||
+        (id==='reg-contact' && error.startsWith('Contact Number')) ||
+        (id==='reg-rsbsa' && error.startsWith('Enter the RSBSA'));
+    });
+    const field = activeStep===1 ? farmerField?.querySelector<HTMLElement>('input:not([disabled]),select,button') : activeStep===2 && key ? panel.querySelectorAll<HTMLElement>('[data-farm-field="'+key+'"]')[idx] : null;
+    if (field) {
+      field.scrollIntoView({block:'center'});
+      field.focus({preventScroll:true});
+      field.setAttribute('aria-invalid','true');
+      return ()=>field.removeAttribute('aria-invalid');
+    }
+    panel.scrollTop=0;
+  },[error,activeStep]);
+
+  useEffect(()=>{if(isOpen && !error) reviewScrollRef.current?.scrollTo(0,0)},[activeStep,isOpen]);
   if (!isOpen) return null;
+  const isSkipped=(id:string,value?:string)=>!formSchema.isRequired(id)&&!value?.trim()&&!!skipped[id];
+  const purokList=(id:string,brgy:string)=><datalist id={id}>
+    {(barangayProfiles[getDisplayBarangay(brgy)]?.details?.purokNames||[]).map(n=><option key={n} value={n}/>)}
+  </datalist>;
+  const noSitioControl=(value:string|undefined,change:(value:string)=>void)=>(
+    <label className="inline-flex min-h-9 items-center gap-2 text-xs text-slate-700">
+      <input type="checkbox" className="size-4 accent-emerald-700" checked={value==='N/A'}
+        disabled={!!value?.trim() && value!=='N/A'}
+        onChange={e=>{setError(null);change(e.target.checked?'N/A':'')}}/>
+      N/A · No Purok or Sitio
+    </label>
+  );
+  const optionalControl=(id:string,value?:string,busy=false)=>{
+    if(formSchema.isRequired(id)) return null;
+    const checked=isSkipped(id,value);
+    return <label className="inline-flex items-center gap-2 min-h-8 text-xs text-slate-600 cursor-pointer">
+      <input type="checkbox" aria-label={formSchema.getLabel(id,id)+' N/A'} className="size-4 accent-emerald-700"
+        checked={checked} disabled={busy||!!value?.trim()} onChange={()=>setSkipped(old=>({...old,[id]:!checked}))}/>
+      {id==='reg-rsbsa'?'No RSBSA':'N/A'} <span className="text-slate-500">{checked?'· Skipped':'· Optional'}</span>
+    </label>
+  };
 
   return (
     <>
-      <div className="fixed inset-0 z-50 bg-slate-900/55 flex items-center justify-center p-2 sm:p-4 overflow-y-auto">
-        <div className="bg-white border border-slate-300 rounded-lg w-full max-w-3xl shadow-xl overflow-hidden flex flex-col my-auto max-h-[95vh]">
+      <div className="fixed inset-0 z-[1100] bg-slate-900/55 flex items-center justify-center p-2 sm:p-4 overflow-y-auto">
+        <div className="bg-white border border-slate-300 rounded-lg w-full max-w-4xl shadow-xl overflow-hidden flex flex-col my-auto max-h-[96dvh]">
           <OfficeModalHeader
             title={editingParcel ? 'Edit Rice Farm Registration' : 'Rice Farm Registration Form'}
-            subtitle="Municipal Agriculture Office • Southern Leyte"
+            subtitle={activeStep === 1 ? "Select the farmer, then enter the farm location and area." : activeStep === 2 ? "Enter the farm area, set a GPS point and draw at least three boundary points." : "Check the farmer and farm details before saving."}
             onClose={onClose}
           />
 
@@ -992,7 +1083,7 @@ export const AddParcelModal: React.FC<AddParcelModalProps> = ({
 
           {/* Clean Office Section Tabs */}
           <div className="bg-slate-50 border-b border-slate-200 px-5 flex items-center justify-between gap-4 flex-wrap shrink-0">
-            <div className="flex items-center gap-6">
+            <div className="grid grid-cols-3 gap-2 w-full sm:flex sm:w-auto sm:gap-6">
               {REGISTRATION_STEPS.map((item) => {
                 const Icon = item.icon;
                 const isActive = activeStep === item.step;
@@ -1013,7 +1104,7 @@ export const AddParcelModal: React.FC<AddParcelModalProps> = ({
                     }`}
                   >
                     <Icon className="w-3.5 h-3.5 shrink-0" />
-                    <span>{item.step === 1 ? sec1Label : item.step === 2 ? sec2Label : item.label}</span>
+                    <span>{item.step}. {item.step === 1 ? "Farmer" : item.step === 2 ? "Farm & GPS" : "Review"}</span>
                   </button>
                 );
               })}
@@ -1024,16 +1115,20 @@ export const AddParcelModal: React.FC<AddParcelModalProps> = ({
           </div>
 
 
-          <form onSubmit={handleSubmit} className="flex flex-col flex-1 overflow-hidden">
-            <div ref={reviewScrollRef} className="p-4 sm:p-5 overflow-y-auto space-y-4 flex-1 bg-slate-100/70">
+          <form onSubmit={handleSubmit} onChange={()=>{if(error && activeStep!==3)setError(null)}} className="flex flex-col flex-1 min-h-0 overflow-hidden">
               {error && (
-                <div className="p-3 bg-red-50 border border-red-300 rounded-md flex items-center gap-2 text-xs text-red-800">
+                <div role="alert" className="shrink-0 mx-3 mt-2 p-2 bg-red-50 border border-red-300 rounded-md flex items-center gap-2 text-xs text-red-800">
                   <AlertTriangle className="w-4 h-4 shrink-0 text-red-600" />
                   <span>{error}</span>
                 </div>
               )}
 
-              {/* Duplicate RSBSA Validation Notice */}
+            <div ref={reviewScrollRef} className="min-h-0 p-3 sm:p-5 overflow-y-auto overscroll-contain space-y-4 flex-1 bg-slate-100/70">
+              <div className="rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs leading-5 text-emerald-950">
+                {activeStep===1?'Fields marked * are required. Leave optional fields blank or select N/A if they do not apply.':
+                 activeStep===2?'Complete each farm separately. Check the location, area and ecosystem before reviewing the boundary.':
+                 'Check the farmer and each farm before saving. Go back to correct any details.'}
+              </div>
               {uniqueViolationAlert && (
                 <div className="p-3.5 bg-red-50 border border-red-300 rounded-md flex flex-col sm:flex-row items-start justify-between gap-3 text-xs text-red-900">
                   <div className="flex items-start gap-2">
@@ -1062,31 +1157,45 @@ export const AddParcelModal: React.FC<AddParcelModalProps> = ({
 
               {activeStep === 1 && editingParcel && <OfficeRegistryVerification key={editingParcel.tagNumber} parcel={editingParcel} />}
               {activeStep === 1 && !editingParcel && (
-                <label className="block space-y-1">
-                  <span className={OFFICE_LABEL_CLASS}>Farmer record</span>
-                  <select className={OFFICE_SELECT_CLASS} value={linkedTag} onChange={(event) => {
-                    const tag = event.target.value;
-                    setLinkedTag(tag);
-                    setDuplicateNameMatch(null);
-                    setDuplicateRsbsaMatch(null);
-                    setUniqueViolationAlert(null);
-                    const farmer = parcels.find(p => p.tagNumber === tag);
-                    setFormData(previous => ({
-                      ...previous,
-                      farmerFamilyName: farmer?.farmerFamilyName || '', farmerGivenName: farmer?.farmerGivenName || '',
-                      farmerMiddleName: farmer?.farmerMiddleName || '', farmerSuffix: farmer?.farmerSuffix || '',
-                      raiserName: farmer?.raiserName || '', swineNameOrId: farmer?.swineNameOrId || '',
-                      birthday: farmer?.birthday || '', contactNumber: farmer?.contactNumber || '', photoUrl: farmer?.photoUrl,
-                      address: farmer?.address || previous.address,
-                      residential_address: farmer?.residential_address || farmer?.address || previous.residential_address
-                    }));
-                  }}>
-                    <option value="">Register a new farmer</option>
-                    {groupFarmerParcels(parcels.filter(p => isUserAuthorizedForBarangay(currentUser, p.barangay))).map(p =>
-                      <option key={p.tagNumber} value={p.tagNumber}>{p.raiserName} · {p.swineNameOrId || p.tagNumber}</option>
-                    )}
-                  </select>
-                </label>
+                <section className="rounded-lg border border-slate-200 bg-white p-4 space-y-3">
+                  <fieldset>
+                    <legend className="mb-2 text-sm font-semibold text-slate-900">Who is this farm for?</legend>
+                    <div className="grid gap-2 sm:grid-cols-2">
+                      {(['new','existing'] as const).map(mode => (
+                        <label key={mode} className={'flex items-start gap-3 rounded-lg border p-3 cursor-pointer '+(mode===farmerMode?'bg-emerald-50 border-emerald-600':'border-slate-200')}>
+                          <input type="radio" className="mt-1 accent-emerald-700" name="farmerMode" checked={mode===farmerMode}
+                            onChange={()=>{setSkipped({});setFarmerMode(mode);setFarmerSearch('');selectFarmer('');}}/>
+                          <span className="text-xs text-slate-600"><strong className="block text-sm text-slate-900">{mode==='new'?'New farmer':'Existing farmer'}</strong>
+                            {mode==='new'?'Register a person and their first farm.':'Add a farm to a registered farmer.'}</span>
+                        </label>
+                      ))}
+                    </div>
+                  </fieldset>
+                  {farmerMode==='existing' && !linkedFarmer && <>
+                    <label className="block text-xs font-semibold">Find a farmer
+                      <input type="search" value={farmerSearch} onChange={e=>setFarmerSearch(e.target.value)}
+                        placeholder="Name, RSBSA, parcel ID or barangay" className={OFFICE_INPUT_CLASS}/>
+                    </label>
+                    <div className="max-h-60 overflow-y-auto divide-y divide-slate-100 rounded border border-slate-200">
+                      {matches.map(p=><button type="button" key={p.tagNumber} onClick={()=>selectFarmer(p.tagNumber)}
+                        className="flex w-full items-center justify-between gap-3 p-3 text-left text-sm hover:bg-emerald-50">
+                        <span><strong>{p.raiserName}</strong><span className="block text-xs text-slate-600">{p.swineNameOrId || 'No RSBSA'} · {p.barangay} · {p.tagNumber}</span></span>
+                        <span className="font-semibold text-emerald-800">Select</span>
+                      </button>)}
+                      {!matches.length && <p className="p-3 text-sm">No matching farmers in your assigned barangays.</p>}
+                    </div>
+                  </>}
+                  {linkedFarmer && <>
+                    <div className="flex flex-wrap justify-between gap-2">
+                      <div><strong>{linkedFarmer.raiserName}</strong><p className="text-xs">{linkedFarmer.swineNameOrId || 'No RSBSA'} · {linkedFarmer.residential_address || linkedFarmer.address}</p></div>
+                      <button type="button" className="text-xs font-semibold text-emerald-800 underline" onClick={()=>selectFarmer('')}>Change farmer</button>
+                    </div>
+                    <ul className="rounded-md bg-slate-50 px-3 py-2 text-xs">
+                      {linkedFarms.map(p=><li className="py-1" key={p.tagNumber}>{farmLabel(p)} · {p.barangay} · {p.areaHa ?? p.weightKg} ha · {p.tagNumber}</li>)}
+                    </ul>
+                    <p className="text-sm font-medium text-emerald-900">Next registration · {nextFarmLabels[0]}</p>
+                  </>}
+                </section>
               )}
               {/* Full Name & Barangay Duplicate Warning */}
               {showNameDuplicateToast && duplicateNameMatch && (
@@ -1116,12 +1225,12 @@ export const AddParcelModal: React.FC<AddParcelModalProps> = ({
               {/* ========================================================
                   SECTION 1: FARMER & RSBSA IDENTIFICATION
                   ======================================================== */}
-              {activeStep === 1 && (
+              {activeStep === 1 && (editingParcel || farmerMode==='new') && (
                 <OfficeSectionCard title={sec1Label}>
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
                     {/* RSBSA Reference Number */}
                     {formSchema.isVisible('reg-rsbsa') && (
-                      <div style={{ order: formSchema.getFieldOrder('reg-rsbsa') }} className="space-y-1">
+                      <div data-registration="reg-rsbsa" style={{ order: formSchema.getFieldOrder('reg-rsbsa') }} className="space-y-1">
                         <div className="flex items-center justify-between gap-2">
                           <label className={OFFICE_LABEL_CLASS}>
                             {formSchema.getLabel('reg-rsbsa', 'RSBSA No. / Reference')}{' '}
@@ -1137,6 +1246,7 @@ export const AddParcelModal: React.FC<AddParcelModalProps> = ({
                         </div>
                         <input
                           type="text"
+                          disabled={isSkipped('reg-rsbsa',formData.swineNameOrId)}
                           required={formSchema.isRequired('reg-rsbsa')}
                           value={formData.swineNameOrId || ''}
                           onChange={(e) => setFormData({ ...formData, swineNameOrId: e.target.value })}
@@ -1150,6 +1260,7 @@ export const AddParcelModal: React.FC<AddParcelModalProps> = ({
                               : ''
                           }`}
                         />
+                        {optionalControl('reg-rsbsa',formData.swineNameOrId)}
                         {duplicateRsbsaMatch && (
                           <div className="mt-1 p-2 bg-red-50 border border-red-300 rounded-md flex items-start gap-1.5 text-[11px] text-red-800">
                             <AlertTriangle className="w-3.5 h-3.5 text-red-600 shrink-0 mt-0.5" />
@@ -1164,7 +1275,7 @@ export const AddParcelModal: React.FC<AddParcelModalProps> = ({
 
                     {/* Parcel ID (Unique Tag) */}
                     {formSchema.isVisible('reg-parcel-id') && (
-                      <div style={{ order: formSchema.getFieldOrder('reg-parcel-id') }} className="space-y-1">
+                      <div data-registration="reg-parcel-id" style={{ order: formSchema.getFieldOrder('reg-parcel-id') }} className="space-y-1">
                         <label className={OFFICE_LABEL_CLASS}>
                           {formSchema.getLabel('reg-parcel-id', 'Registration Parcel ID')}{' '}
                           {formSchema.isRequired('reg-parcel-id') && (
@@ -1188,7 +1299,7 @@ export const AddParcelModal: React.FC<AddParcelModalProps> = ({
 
                     {/* Contact Number */}
                     {formSchema.isVisible('reg-contact') && (
-                      <div style={{ order: formSchema.getFieldOrder('reg-contact') }} className="space-y-1">
+                      <div data-registration="reg-contact" style={{ order: formSchema.getFieldOrder('reg-contact') }} className="space-y-1">
                         <label className={OFFICE_LABEL_CLASS}>
                           {formSchema.getLabel('reg-contact', 'Mobile / Contact No.')}{' '}
                           {formSchema.isRequired('reg-contact') && (
@@ -1198,6 +1309,7 @@ export const AddParcelModal: React.FC<AddParcelModalProps> = ({
                         <input
                           type="tel"
                           inputMode="numeric"
+                          disabled={isSkipped('reg-contact',formData.contactNumber)}
                           required={formSchema.isRequired('reg-contact')}
                           value={formData.contactNumber || ''}
                           onKeyDown={(e) => {
@@ -1224,6 +1336,7 @@ export const AddParcelModal: React.FC<AddParcelModalProps> = ({
                           placeholder={formSchema.getPlaceholder('reg-contact', '09XXXXXXXXX')}
                           className={`${OFFICE_INPUT_CLASS} font-mono`}
                         />
+                        {optionalControl('reg-contact',formData.contactNumber)}
                       </div>
                     )}
                   </div>
@@ -1231,7 +1344,7 @@ export const AddParcelModal: React.FC<AddParcelModalProps> = ({
                   {/* Farmer Names (Family Name, Given Name, Middle Name) */}
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
                     {formSchema.isVisible('reg-family-name') && (
-                      <div style={{ order: formSchema.getFieldOrder('reg-family-name') }} className="space-y-1">
+                      <div data-registration="reg-family-name" style={{ order: formSchema.getFieldOrder('reg-family-name') }} className="space-y-1">
                         <label className={OFFICE_LABEL_CLASS}>
                           {formSchema.getLabel('reg-family-name', 'Family Name')}{' '}
                           {formSchema.isRequired('reg-family-name') && (
@@ -1250,7 +1363,7 @@ export const AddParcelModal: React.FC<AddParcelModalProps> = ({
                     )}
 
                     {formSchema.isVisible('reg-given-name') && (
-                      <div style={{ order: formSchema.getFieldOrder('reg-given-name') }} className="space-y-1">
+                      <div data-registration="reg-given-name" style={{ order: formSchema.getFieldOrder('reg-given-name') }} className="space-y-1">
                         <label className={OFFICE_LABEL_CLASS}>
                           {formSchema.getLabel('reg-given-name', 'Given Name')}{' '}
                           {formSchema.isRequired('reg-given-name') && (
@@ -1269,7 +1382,7 @@ export const AddParcelModal: React.FC<AddParcelModalProps> = ({
                     )}
 
                     {formSchema.isVisible('reg-middle-name') && (
-                      <div style={{ order: formSchema.getFieldOrder('reg-middle-name') }} className="space-y-1">
+                      <div data-registration="reg-middle-name" style={{ order: formSchema.getFieldOrder('reg-middle-name') }} className="space-y-1">
                         <label className={OFFICE_LABEL_CLASS}>
                           {formSchema.getLabel('reg-middle-name', 'Middle Name')}{' '}
                           {formSchema.isRequired('reg-middle-name') && (
@@ -1278,16 +1391,18 @@ export const AddParcelModal: React.FC<AddParcelModalProps> = ({
                         </label>
                         <input
                           type="text"
+                          disabled={isSkipped('reg-middle-name',formData.farmerMiddleName)}
                           required={formSchema.isRequired('reg-middle-name')}
                           value={formData.farmerMiddleName || ''}
                           onChange={(e) => handleNameChange('middle', e.target.value)}
                           placeholder={formSchema.getPlaceholder('reg-middle-name', 'e.g. CABUG-OS')}
                           className={`${OFFICE_INPUT_CLASS} uppercase`}
                         />
+                        {optionalControl('reg-middle-name',formData.farmerMiddleName)}
                       </div>
                     )}
                     {formSchema.isVisible('reg-suffix') && (
-                      <div style={{ order: formSchema.getFieldOrder('reg-suffix') }} className="space-y-1">
+                      <div data-registration="reg-suffix" style={{ order: formSchema.getFieldOrder('reg-suffix') }} className="space-y-1">
                         <label htmlFor={suffixId} className={OFFICE_LABEL_CLASS}>
                           {formSchema.getLabel('reg-suffix', 'Suffix')}{' '}
                           {formSchema.isRequired('reg-suffix') && <span className="text-red-600">*</span>}
@@ -1297,12 +1412,14 @@ export const AddParcelModal: React.FC<AddParcelModalProps> = ({
                           type="text"
                           list={`${suffixId}-options`}
                           maxLength={24}
+                          disabled={isSkipped('reg-suffix',formData.farmerSuffix)}
                           required={formSchema.isRequired('reg-suffix')}
                           value={formData.farmerSuffix || ''}
                           onChange={(e) => handleNameChange('suffix', e.target.value.replace(/,/g, ''))}
                           placeholder={formSchema.getPlaceholder('reg-suffix', 'None')}
                           className={`${OFFICE_INPUT_CLASS} uppercase`}
                         />
+                        {optionalControl('reg-suffix',formData.farmerSuffix)}
                         <datalist id={`${suffixId}-options`}>
                           {['JR.', 'SR.', 'II', 'III', 'IV'].map((suffix) => <option key={suffix} value={suffix} />)}
                         </datalist>
@@ -1381,7 +1498,7 @@ export const AddParcelModal: React.FC<AddParcelModalProps> = ({
                   {/* Birthday & Residential Address */}
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
                     {formSchema.isVisible('reg-birthday') && (
-                      <div style={{ order: formSchema.getFieldOrder('reg-birthday') }} className="space-y-1">
+                      <div data-registration="reg-birthday" style={{ order: formSchema.getFieldOrder('reg-birthday') }} className="space-y-1">
                         <label className={OFFICE_LABEL_CLASS}>
                           {formSchema.getLabel('reg-birthday', 'Date of Birth')}{' '}
                           {formSchema.isRequired('reg-birthday') && (
@@ -1390,16 +1507,18 @@ export const AddParcelModal: React.FC<AddParcelModalProps> = ({
                         </label>
                         <input
                           type="date"
+                          disabled={isSkipped('reg-birthday',formData.birthday)}
                           required={formSchema.isRequired('reg-birthday')}
                           value={formData.birthday || ''}
                           onChange={(e) => setFormData({ ...formData, birthday: e.target.value })}
                           className={OFFICE_INPUT_CLASS}
                         />
+                        {optionalControl('reg-birthday',formData.birthday)}
                       </div>
                     )}
 
                     {formSchema.isVisible('reg-res-barangay') && (
-                      <div style={{ order: formSchema.getFieldOrder('reg-res-barangay') }} className="space-y-1">
+                      <div data-registration="reg-res-barangay" style={{ order: formSchema.getFieldOrder('reg-res-barangay') }} className="space-y-1">
                         <label className={OFFICE_LABEL_CLASS}>
                           {formSchema.getLabel('reg-res-barangay', 'Residential Barangay')}{' '}
                           {formSchema.isRequired('reg-res-barangay') && (
@@ -1452,7 +1571,9 @@ export const AddParcelModal: React.FC<AddParcelModalProps> = ({
                   </div>
 
                   {formSchema.isVisible('reg-farmer-photo') && (
-                    <OfficePhotoField
+                    <div>
+                      {optionalControl('reg-farmer-photo',formData.photoUrl,isUploadingPhoto)}
+                      {!isSkipped('reg-farmer-photo',formData.photoUrl) && (<OfficePhotoField
                       label={`${formSchema.getLabel('reg-farmer-photo', 'Farmer ID Photo (1x1 / 2x2 Optional)')}${formSchema.isRequired('reg-farmer-photo') ? ' *' : ''}`}
                       uploadButtonLabel="Upload ID Photo"
                       urlPlaceholder="Or paste direct image URL (https://...)"
@@ -1465,7 +1586,7 @@ export const AddParcelModal: React.FC<AddParcelModalProps> = ({
                       onUploadFile={(file) => handlePhotoUpload('photoUrl', file)}
                       onChangeUrl={(url) => setFormData({ ...formData, photoUrl: url })}
                       onRemove={() => setFormData({ ...formData, photoUrl: undefined })}
-                    />
+                    />)}</div>
                   )}
 
                   <OfficeCustomFieldsGrid
@@ -1484,7 +1605,7 @@ export const AddParcelModal: React.FC<AddParcelModalProps> = ({
               {activeStep === 2 && (
                 <>
                   <OfficeSectionCard
-                    title={sec2Label}
+                    title={editingParcel ? sec2Label : nextFarmLabels[0] + ' · Location and area'}
                     rightContent={
                       <button
                         type="button"
@@ -1510,22 +1631,22 @@ export const AddParcelModal: React.FC<AddParcelModalProps> = ({
                     <div className="grid grid-cols-1 sm:grid-cols-4 gap-3.5">
                       <p className="sm:col-span-4 text-sm font-semibold">Farm Parcel Number · {editingParcel ? farmLabel(editingParcel) : nextFarmLabels[0]}</p>
                       <label className="space-y-1 sm:col-span-2">
-                        <span className={OFFICE_LABEL_CLASS}>Ecosystem</span>
-                        <select aria-label="Ecosystem" className={OFFICE_SELECT_CLASS} value={formData.purpose || ''}
+                        <span className={OFFICE_LABEL_CLASS}>Ecosystem {!editingParcel && <span className="text-red-600">*</span>}</span>
+                        <select data-farm-field="eco" aria-label="Ecosystem" className={OFFICE_SELECT_CLASS} value={formData.purpose || formData.ecosystem || ''}
                           onChange={event => setFormData(data => ({ ...data, purpose: event.target.value, ecosystem: event.target.value }))}>
                           <option value="">Select ecosystem</option>
-                          {formData.purpose && !['Irrigated', 'Rainfed'].includes(formData.purpose) &&
-                            <option>{formData.purpose}</option>}
+                          {(formData.purpose || formData.ecosystem) && !['Irrigated', 'Rainfed'].includes(formData.purpose || formData.ecosystem || '') &&
+                            <option>{formData.purpose || formData.ecosystem}</option>}
                           <option>Irrigated</option><option>Rainfed</option>
                         </select>
                       </label>
                       {/* Farm Barangay - RESTRICTED TO LFT ASSIGNED JURISDICTION */}
                       {(!editingParcel || formSchema.isVisible('reg-farm-barangay')) && (
-                        <div style={{ order: formSchema.getFieldOrder('reg-farm-barangay') }} className="space-y-1 sm:col-span-2">
+                        <div data-registration="reg-farm-barangay" style={{ order: formSchema.getFieldOrder('reg-farm-barangay') }} className="space-y-1 sm:col-span-2">
                           <div className="flex items-center justify-between gap-2">
                             <label className={OFFICE_LABEL_CLASS}>
                               {formSchema.getLabel('reg-farm-barangay', 'Farm Location Barangay')}{' '}
-                              {formSchema.isRequired('reg-farm-barangay') && (
+                              {(!editingParcel || formSchema.isRequired('reg-farm-barangay')) && (
                                 <span className="text-red-600">*</span>
                               )}
                             </label>
@@ -1563,30 +1684,32 @@ export const AddParcelModal: React.FC<AddParcelModalProps> = ({
 
                       {/* Purok / Sitio */}
                       {(!editingParcel || formSchema.isVisible('reg-purok')) && (
-                        <div style={{ order: formSchema.getFieldOrder('reg-purok') }} className="space-y-1">
+                        <div data-registration="reg-purok" style={{ order: formSchema.getFieldOrder('reg-purok') }} className="space-y-1">
                           <label className={OFFICE_LABEL_CLASS}>
                             {formSchema.getLabel('reg-purok', 'Purok / Sitio')}{' '}
-                            {formSchema.isRequired('reg-purok') && (
+                            {(!editingParcel || formSchema.isRequired('reg-purok')) && (
                               <span className="text-red-600">*</span>
                             )}
                           </label>
                           <input
                             type="text"
-                            required={formSchema.isRequired('reg-purok')}
+                            disabled={formData.purok==='N/A'} list="primary-puroks" data-farm-field="sitio" aria-label="Purok / Sitio" aria-required={!editingParcel || formSchema.isRequired('reg-purok')}
                             value={formData.purok || ''}
                             onChange={(e) => setFormData({ ...formData, purok: e.target.value })}
                             placeholder={formSchema.getPlaceholder('reg-purok', 'e.g. Purok Riverside')}
                             className={OFFICE_INPUT_CLASS}
                           />
+                          {purokList('primary-puroks',formData.barangay || effectiveDefaultBarangay)}
+                          {noSitioControl(formData.purok,purok=>setFormData(prev=>({...prev,purok})))}
                         </div>
                       )}
 
                       {/* Farm Area in Hectares */}
-                      {formSchema.isVisible('reg-area') && (
-                        <div style={{ order: formSchema.getFieldOrder('reg-area') }} className="space-y-1">
+                      {(!editingParcel || formSchema.isVisible('reg-area')) && (
+                        <div data-registration="reg-area" style={{ order: formSchema.getFieldOrder('reg-area') }} className="space-y-1">
                           <label className={OFFICE_LABEL_CLASS}>
                             {formSchema.getLabel('reg-area', 'Farm Area (Hectares)')}{' '}
-                            {formSchema.isRequired('reg-area') && (
+                            {(!editingParcel || formSchema.isRequired('reg-area')) && (
                               <span className="text-red-600">*</span>
                             )}
                           </label>
@@ -1595,7 +1718,7 @@ export const AddParcelModal: React.FC<AddParcelModalProps> = ({
                             step="0.01"
                             min={0.05}
                             max={100}
-                            required={formSchema.isRequired('reg-area')}
+                            data-farm-field="area" required={formSchema.isRequired('reg-area')}
                             value={formData.weightKg || ''}
                             onChange={(e) => setFormData({ ...formData, weightKg: Number(e.target.value) })}
                             placeholder={formSchema.getPlaceholder('reg-area', 'e.g. 1.25')}
@@ -1629,7 +1752,7 @@ export const AddParcelModal: React.FC<AddParcelModalProps> = ({
                     {/* GPS Coordinates */}
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                       {formSchema.isVisible('reg-lat') && (
-                        <div style={{ order: formSchema.getFieldOrder('reg-lat') }} className="space-y-1">
+                        <div data-registration="reg-lat" style={{ order: formSchema.getFieldOrder('reg-lat') }} className="space-y-1">
                           <label className={OFFICE_LABEL_CLASS}>
                             {formSchema.getLabel('reg-lat', 'Latitude')}{' '}
                             {formSchema.isRequired('reg-lat') && (
@@ -1649,7 +1772,7 @@ export const AddParcelModal: React.FC<AddParcelModalProps> = ({
                       )}
 
                       {formSchema.isVisible('reg-lng') && (
-                        <div style={{ order: formSchema.getFieldOrder('reg-lng') }} className="space-y-1">
+                        <div data-registration="reg-lng" style={{ order: formSchema.getFieldOrder('reg-lng') }} className="space-y-1">
                           <label className={OFFICE_LABEL_CLASS}>
                             {formSchema.getLabel('reg-lng', 'Longitude')}{' '}
                             {formSchema.isRequired('reg-lng') && (
@@ -1669,7 +1792,8 @@ export const AddParcelModal: React.FC<AddParcelModalProps> = ({
                       )}
                     </div>
 
-                    <RegistrationLocationMap
+                    <p className="text-xs text-slate-600">Tap the map to mark the farm location, then draw the boundary using at least three points.</p>
+                    <RegistrationLocationMap required={!editingParcel}
                       latitude={formData.lat}
                       longitude={formData.lng}
                       onPick={(lat, lng) => {
@@ -1678,11 +1802,13 @@ export const AddParcelModal: React.FC<AddParcelModalProps> = ({
                       }}
                       disabled={geoLoading}
                       boundary={formData.boundaryCoords}
-                      onBoundaryChange={(boundaryCoords) => setFormData(previous => ({ ...previous, boundaryCoords }))}
+                      onBoundaryChange={(boundaryCoords) => { setError(null); setFormData(previous => ({ ...previous, boundaryCoords })); }}
                     />
 
                     {formSchema.isVisible('reg-field-photo') && (
-                      <OfficePhotoField
+                      <div>
+                      {optionalControl('reg-field-photo',formData.fieldPhotoUrl,isUploadingFieldPhoto)}
+                      {!isSkipped('reg-field-photo',formData.fieldPhotoUrl) && (<OfficePhotoField
                         label={`${formSchema.getLabel('reg-field-photo', 'Georeferenced Farm Field Photo (Optional)')}${formSchema.isRequired('reg-field-photo') ? ' *' : ''}`}
                         uploadButtonLabel="Upload Field Photo"
                         urlPlaceholder="Or paste direct field image URL (https://...)"
@@ -1695,7 +1821,7 @@ export const AddParcelModal: React.FC<AddParcelModalProps> = ({
                         onUploadFile={(file) => handlePhotoUpload('fieldPhotoUrl', file)}
                         onChangeUrl={(url) => setFormData({ ...formData, fieldPhotoUrl: url })}
                         onRemove={() => setFormData({ ...formData, fieldPhotoUrl: undefined })}
-                      />
+                      />)}</div>
                     )}
 
                     <OfficeCustomFieldsGrid
@@ -1709,32 +1835,36 @@ export const AddParcelModal: React.FC<AddParcelModalProps> = ({
 
                   {!editingParcel && (
                     <div className="space-y-3">
+                      <div className="flex items-center justify-between rounded-lg border border-emerald-200 bg-white p-3 text-sm">
+                        <strong>{extraParcels.length + 1} farm{extraParcels.length ? 's' : ''} in this registration</strong>
+                        <span>New area · {extraParcels.reduce((sum,item)=>sum+(Number(item.area)||0),Number(formData.weightKg)||0).toFixed(2)} ha</span>
+                      </div>
                       {extraParcels.map((entry, index) => {
                         const update = (fields: Partial<typeof entry>) => setExtraParcels(before => before.map(item =>
                           item.id === entry.id ? { ...item, ...fields } : item
                         ));
                         return <OfficeSectionCard key={entry.id} title={nextFarmLabels[index + 1]}>
                           <div className="grid gap-3 sm:grid-cols-2">
-                            <label>Barangay<select aria-label="Barangay" className={OFFICE_SELECT_CLASS} value={entry.barangay} onChange={e => update({ barangay: e.target.value })}>
+                            <label>Farm barangay *<select aria-label="Barangay" className={OFFICE_SELECT_CLASS} value={entry.barangay} onChange={e => update({ barangay: e.target.value })}>
                               {availableBarangays.map(b => <option key={b.name}>{b.name}</option>)}
                             </select></label>
-                            <label>Sitio<input aria-label="Sitio" className={OFFICE_INPUT_CLASS} value={entry.purok} onChange={e => update({ purok: e.target.value })} /></label>
-                            <label>Area (ha)<input aria-label="Area (ha)" className={OFFICE_INPUT_CLASS} type="number" min="0.0001" step="any" value={entry.area} onChange={e => update({ area: e.target.value })} /></label>
-                            <label>Ecosystem<select aria-label="Ecosystem" className={OFFICE_SELECT_CLASS} value={entry.ecosystem} onChange={e => update({ ecosystem: e.target.value })}>
-                              <option>Irrigated</option><option>Rainfed</option>
+                            <div><label>Purok / Sitio *<input disabled={entry.purok==='N/A'} list={'puroks-'+entry.id} data-farm-field="sitio" aria-label="Sitio"  className={OFFICE_INPUT_CLASS} value={entry.purok} onChange={e => update({ purok: e.target.value })} /></label>{purokList('puroks-'+entry.id,entry.barangay)}{noSitioControl(entry.purok,purok=>update({purok}))}</div>
+                            <label>Farm area (ha) *<input data-farm-field="area" aria-label="Area (ha)" className={OFFICE_INPUT_CLASS} type="number" required min="0.05" max="100" step="0.01" value={entry.area} onChange={e => update({ area: e.target.value })} /></label>
+                            <label>Ecosystem *<select data-farm-field="eco" aria-label="Ecosystem" className={OFFICE_SELECT_CLASS} value={entry.ecosystem} onChange={e => update({ ecosystem: e.target.value })}>
+                              <option value="">Select ecosystem</option><option>Irrigated</option><option>Rainfed</option>
                             </select></label>
                           </div>
-                          <RegistrationLocationMap latitude={entry.lat} longitude={entry.lng} boundary={entry.boundary} disabled={false}
-                            onPick={(lat, lng) => update({ lat, lng })} onBoundaryChange={boundary => update({ boundary })} />
+                          <RegistrationLocationMap required latitude={entry.lat} longitude={entry.lng} boundary={entry.boundary} disabled={false}
+                            onPick={(lat, lng) => update({ lat, lng })} onBoundaryChange={boundary => {setError(null);update({ boundary })}} />
                           <button type="button" className="text-sm font-semibold text-red-700" onClick={() =>
                             setExtraParcels(before => before.filter(item => item.id !== entry.id))}>Remove {nextFarmLabels[index + 1]}</button>
                         </OfficeSectionCard>;
                       })}
-                      <button type="button" className="rounded-lg border border-emerald-300 px-3 py-2 text-sm font-semibold text-emerald-800"
+                      <button type="button" className="w-full rounded-lg border border-dashed border-emerald-500 bg-emerald-50 px-3 py-3 text-sm font-semibold text-emerald-900"
                         onClick={() => setExtraParcels(before => [...before, {
                           id: `${parcelPrefix}-${crypto.randomUUID().slice(0, 12).toUpperCase()}`,
-                          barangay: formData.barangay || effectiveDefaultBarangay, purok: '', area: '', ecosystem: 'Irrigated'
-                        }])}>+ Add Another Farm Parcel</button>
+                          barangay: formData.barangay || effectiveDefaultBarangay, purok: '', area: '', ecosystem: ''
+                        }])}>+ Add farm for this farmer</button>
                     </div>
                   )}
 
@@ -1772,7 +1902,7 @@ export const AddParcelModal: React.FC<AddParcelModalProps> = ({
                         ['reg-family-name', 'Family Name', formData.farmerFamilyName],
                         ['reg-given-name', 'Given Name', formData.farmerGivenName],
                         ['reg-middle-name', 'Middle Name', formData.farmerMiddleName],
-                        ['reg-suffix', 'Suffix', formData.farmerSuffix || 'NONE'],
+                        ['reg-suffix', 'Suffix', formData.farmerSuffix],
                         ['reg-contact', 'Mobile / Contact No.', formData.contactNumber],
                         ['reg-birthday', 'Date of Birth', formData.birthday],
                         ['reg-res-barangay', 'Residential Barangay', getBarangayLabel(selectedResidentialBarangay, barangayProfiles)],
@@ -1786,6 +1916,7 @@ export const AddParcelModal: React.FC<AddParcelModalProps> = ({
                       fields: [
                         ['reg-farm-barangay', 'Farm Location Barangay', `${getBarangayLabel(formData.barangay || effectiveDefaultBarangay, barangayProfiles)} (${getBarangayZone(formData.barangay || effectiveDefaultBarangay, barangayProfiles)})`],
                         ['reg-purok', 'Purok / Sitio', formData.purok],
+                        ['', 'Ecosystem', formData.purpose || formData.ecosystem],
                         ['reg-area', 'Farm Area (Hectares)', formData.weightKg],
                         ['reg-lat', 'Latitude', formData.lat],
                         ['reg-lng', 'Longitude', formData.lng],
@@ -1801,7 +1932,7 @@ export const AddParcelModal: React.FC<AddParcelModalProps> = ({
                         {fields.filter(([id]) => !id || formSchema.isVisible(String(id))).map(([id, label, value]) => (
                           <div key={label}>
                             <dt className={OFFICE_LABEL_CLASS}>{id ? formSchema.getLabel(String(id), String(label)) : label}</dt>
-                            <dd className="break-words text-sm text-slate-900">{value === '' || value == null ? '—' : value}</dd>
+                            <dd className="break-words text-sm text-slate-900">{value === '' || value == null ? (skipped[String(id)] ? 'N/A' : 'Not provided') : value}</dd>
                           </div>
                         ))}
                         {formSchema.getCustomFieldsForSection(title).map((field) => (
@@ -1816,7 +1947,7 @@ export const AddParcelModal: React.FC<AddParcelModalProps> = ({
                           <figcaption className={OFFICE_LABEL_CLASS}>{photoLabel}</figcaption>
                           {photo
                             ? <SafeImage src={photo} alt={photoLabel} className="mt-1 h-28 rounded object-cover" />
-                            : <p className="text-sm text-slate-600">No photo provided</p>}
+                            : <p className="text-sm text-slate-600">{skipped[photoLabel==='Farmer ID Photo'?'reg-farmer-photo':'reg-field-photo']?'N/A':'No photo provided'}</p>}
                         </figure>
                       )}
                     </OfficeSectionCard>
@@ -1826,7 +1957,7 @@ export const AddParcelModal: React.FC<AddParcelModalProps> = ({
             </div>
 
             {/* Modal Footer */}
-            <div className="bg-slate-50 px-5 py-3 border-t border-slate-200 flex items-center justify-between gap-3 flex-wrap shrink-0">
+            <div className="bg-slate-50 px-2 sm:px-5 py-2 border-t border-slate-200 flex items-center justify-between gap-1 flex-wrap shrink-0">
               <div className="flex items-center gap-2">
                 {permissions.canDeleteParcels && editingParcel && onDelete && (
                   <>
@@ -1875,7 +2006,7 @@ export const AddParcelModal: React.FC<AddParcelModalProps> = ({
                 </span>
               </div>
 
-              <div className="flex items-center gap-2 ml-auto">
+              <div className="flex flex-wrap justify-end items-center gap-2 ml-auto max-w-full">
                 <button
                   type="button"
                   onClick={onClose}
@@ -1891,7 +2022,7 @@ export const AddParcelModal: React.FC<AddParcelModalProps> = ({
                     className="px-3.5 py-2 bg-white hover:bg-slate-100 text-slate-800 rounded-md text-xs font-semibold border border-slate-300 transition flex items-center gap-1.5 cursor-pointer"
                   >
                     <ArrowLeft className="w-3.5 h-3.5" />
-                    <span>{activeStep === 3 ? 'Back / Edit' : 'Previous'}</span>
+                    <span>{activeStep === 3 ? 'Edit' : 'Back'}</span>
                   </button>
                 )}
 
@@ -1899,11 +2030,12 @@ export const AddParcelModal: React.FC<AddParcelModalProps> = ({
                   <button
                     type="submit"
                     disabled={
+                      (activeStep === 1 && farmerMode === 'existing' && !linkedFarmer) ||
                       isRestrictedForEditing ||
                       Boolean(duplicateRsbsaMatch) ||
                       Boolean(duplicateNameMatch && nameDuplicateResolution !== 'distinct_person')
                     }
-                    className={`px-4 py-2 rounded-md text-xs font-semibold transition flex items-center gap-1.5 ${
+                    className={`disabled:opacity-50 px-4 py-2 rounded-md text-xs font-semibold transition flex items-center gap-1.5 ${
                       isRestrictedForEditing ||
                       Boolean(duplicateRsbsaMatch) ||
                       Boolean(duplicateNameMatch && nameDuplicateResolution !== 'distinct_person')
@@ -1911,7 +2043,7 @@ export const AddParcelModal: React.FC<AddParcelModalProps> = ({
                         : 'bg-blue-700 hover:bg-blue-800 text-white cursor-pointer'
                     }`}
                   >
-                    <span>Next: {REGISTRATION_STEPS[activeStep].shortLabel}</span>
+                    <span>{activeStep === 1 ? "Next: Farm & GPS" : "Review"}</span>
                     <ArrowRight className="w-3.5 h-3.5" />
                   </button>
                 ) : (
@@ -1924,7 +2056,7 @@ export const AddParcelModal: React.FC<AddParcelModalProps> = ({
                       Boolean(duplicateNameMatch && nameDuplicateResolution !== 'distinct_person') ||
                       isSubmitting || isUploadingPhoto || isUploadingFieldPhoto || geoLoading
                     }
-                    className={`px-4 py-2 rounded-md text-xs font-semibold transition flex items-center gap-2 ${
+                    className={`disabled:opacity-50 px-4 py-2 rounded-md text-xs font-semibold transition flex items-center gap-2 ${
                       isRestrictedForEditing ||
                       Boolean(duplicateRsbsaMatch) ||
                       Boolean(duplicateNameMatch && nameDuplicateResolution !== 'distinct_person') ||

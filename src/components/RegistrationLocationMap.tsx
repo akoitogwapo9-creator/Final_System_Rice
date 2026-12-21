@@ -5,6 +5,7 @@ import { TOTAL_SILAGO_STATS } from '../data/barangays';
 import { OFFICE_LABEL_CLASS } from './OfficeFormPrimitives';
 
 interface RegistrationLocationMapProps {
+  required?: boolean;
   latitude?: number;
   longitude?: number;
   onPick: (latitude: number, longitude: number) => void;
@@ -13,7 +14,8 @@ interface RegistrationLocationMapProps {
   onBoundaryChange?: (boundary: [number, number][]) => void;
 }
 
-export function RegistrationLocationMap({ latitude, longitude, onPick, disabled, boundary, onBoundaryChange }: RegistrationLocationMapProps) {
+export function RegistrationLocationMap({ required, latitude, longitude, onPick, disabled, boundary, onBoundaryChange }: RegistrationLocationMapProps) {
+  const pointCount = new Set((boundary || []).map(([x,y])=>x.toFixed(6)+','+y.toFixed(6))).size;
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<L.Map | null>(null);
   const markerRef = useRef<L.Marker | null>(null);
@@ -100,8 +102,8 @@ export function RegistrationLocationMap({ latitude, longitude, onPick, disabled,
   }, [boundary]);
 
   return (
-    <div className="space-y-1">
-      <p className={OFFICE_LABEL_CLASS}>Farm location map (optional)</p>
+    <div data-farm-field="boundary" tabIndex={-1} className="space-y-1">
+      <p className={OFFICE_LABEL_CLASS}>Farm location map {required ? '· Boundary required *' : '(optional)'}</p>
       <p className="text-xs text-slate-600">{drawing ? 'Click each corner of the parcel in boundary order.' : 'Click the map or drag the pin to place the farm center.'}</p>
       {onBoundaryChange && <div className="flex flex-wrap gap-3 text-xs font-semibold text-emerald-800">
         <button type="button" disabled={disabled} onClick={() => {
@@ -115,7 +117,7 @@ export function RegistrationLocationMap({ latitude, longitude, onPick, disabled,
         }}>{drawing ? 'Finish boundary' : 'Draw boundary'}</button>
         <button type="button" disabled={!boundary?.length} onClick={() => onBoundaryChange(boundary?.slice(0, -1) || [])}>Undo vertex</button>
         <button type="button" disabled={!boundary?.length} onClick={() => onBoundaryChange([])}>Clear boundary</button>
-        <span>{boundary?.length || 0} vertices</span>
+        <span aria-live="polite" className={pointCount>=3?'text-emerald-800':'text-amber-800'}>{pointCount} distinct points {pointCount >= 3 ? '· Minimum met' : required ? '· Add '+(3-pointCount)+' more' : ''}</span>
       </div>}
       <div
         ref={containerRef}

@@ -44,7 +44,7 @@ export function clearLegacyLocalAuthStorage(): void {
  * `sessionStorage`, preventing cross-tab / cross-window BroadcastChannel auto-login.
  */
 export function getTabAuthStorageKey(): string {
-  if (typeof window === 'undefined' || !window.sessionStorage) {
+  if (typeof window === 'undefined') {
     return 'silago-auth-memory';
   }
   try {

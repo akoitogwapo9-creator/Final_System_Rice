@@ -1,3 +1,4 @@
+import { PasswordFields, usePasswordFields } from '../components/PasswordFields';
 import React, { useState, useRef } from 'react';
 import { useApp } from '../context/AppContext';
 import {
@@ -43,10 +44,7 @@ export const LftAccountSettingsModal: React.FC<LftAccountSettingsModalProps> = (
   const [photoUrl, setPhotoUrl] = useState(currentUser?.photoUrl || '');
 
   // Password fields
-  const [currentPassword, setCurrentPassword] = useState('');
-  const [newPassword, setNewPassword] = useState('');
-  const [confirmPassword, setConfirmPassword] = useState('');
-  const [showPasswords, setShowPasswords] = useState(false);
+  const secrets = usePasswordFields(currentUser?.username, currentUser?.email);
 
   // Status feedback
   const [notification, setNotification] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
@@ -102,30 +100,14 @@ export const LftAccountSettingsModal: React.FC<LftAccountSettingsModalProps> = (
 
   const handleChangePassword = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!currentPassword) {
-      showToast('error', 'Please enter your current account password.');
-      return;
-    }
-
-
-    if (newPassword.length < 6) {
-      showToast('error', 'New password must be at least 6 characters.');
-      return;
-    }
-
-    if (newPassword !== confirmPassword) {
-      showToast('error', 'New password and confirmation do not match.');
-      return;
-    }
-
-    const passwordError = await updateCurrentUserPassword(currentPassword, newPassword);
+    const values = secrets.read();
+    if (!values || !values.current) return;
+    const passwordError = await updateCurrentUserPassword(values.current, values.next, values.repeat);
     if (passwordError) {
       showToast('error', passwordError);
       return;
     }
-    setCurrentPassword('');
-    setNewPassword('');
-    setConfirmPassword('');
+    secrets.clear();
     showToast('success', 'Account password changed successfully!');
   };
 
@@ -370,55 +352,7 @@ export const LftAccountSettingsModal: React.FC<LftAccountSettingsModalProps> = (
                 </span>
               </div>
 
-              <div className="space-y-3">
-                <div className="space-y-1">
-                  <div className="flex items-center justify-between">
-                    <label className="text-xs font-bold text-slate-700">Current Password</label>
-                    <button
-                      type="button"
-                      onClick={() => setShowPasswords(!showPasswords)}
-                      className="text-[11px] text-slate-500 hover:text-slate-800 flex items-center gap-1 cursor-pointer"
-                    >
-                      {showPasswords ? <EyeOff size={12} /> : <Eye size={12} />}
-                      <span>{showPasswords ? 'Hide' : 'Show'}</span>
-                    </button>
-                  </div>
-                  <input
-                    type={showPasswords ? 'text' : 'password'}
-                    value={currentPassword}
-                    onChange={(e) => setCurrentPassword(e.target.value)}
-                    placeholder="Enter current password"
-                    className="w-full px-3 py-2 border border-slate-300 rounded-xl text-xs focus:ring-2 focus:ring-amber-500 outline-hidden font-mono"
-                    required
-                  />
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div className="space-y-1">
-                    <label className="text-xs font-bold text-slate-700">New Password</label>
-                    <input
-                      type={showPasswords ? 'text' : 'password'}
-                      value={newPassword}
-                      onChange={(e) => setNewPassword(e.target.value)}
-                      placeholder="At least 6 characters"
-                      className="w-full px-3 py-2 border border-slate-300 rounded-xl text-xs focus:ring-2 focus:ring-amber-500 outline-hidden font-mono"
-                      required
-                    />
-                  </div>
-
-                  <div className="space-y-1">
-                    <label className="text-xs font-bold text-slate-700">Confirm New Password</label>
-                    <input
-                      type={showPasswords ? 'text' : 'password'}
-                      value={confirmPassword}
-                      onChange={(e) => setConfirmPassword(e.target.value)}
-                      placeholder="Repeat new password"
-                      className="w-full px-3 py-2 border border-slate-300 rounded-xl text-xs focus:ring-2 focus:ring-amber-500 outline-hidden font-mono"
-                      required
-                    />
-                  </div>
-                </div>
-              </div>
+<PasswordFields fields={secrets} current />
 
               <div className="pt-2 flex justify-end gap-2">
                 <button
@@ -429,7 +363,7 @@ export const LftAccountSettingsModal: React.FC<LftAccountSettingsModalProps> = (
                   Close
                 </button>
                 <button
-                  type="submit"
+type="submit" disabled={!secrets.valid}
                   className="px-5 py-2 bg-amber-600 hover:bg-amber-700 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-xs transition cursor-pointer"
                 >
                   <Lock size={13} />

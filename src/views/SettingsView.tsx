@@ -1,5 +1,9 @@
+import {officeFields,facebookUrl,useHeroImage} from '../components/PublicOffice';
+import { LandingBarangays, LogoRow } from '../components/LandingControls';
+import { PasswordFields, usePasswordFields } from '../components/PasswordFields';
 import { DEFAULT_REGISTRY_PREFERENCES, MAP_LAYER_OPTIONS, normalizeRegistryPreferences, RegistryPreferences } from '../data/registryPreferences';
 import React, { useState, useRef, useEffect } from 'react';
+import { InterfaceEditor } from '../components/InterfaceEditor';
 import { DEFAULT_LANDING_PAGE_CONFIG, DEFAULT_MUNICIPAL_BRANDING, DEFAULT_OFFICE_CONTACT_INFO, useApp } from '../context/AppContext';
 import { SilagoSeal, DaLogo, BagOngSilagoLogo, SlsuBadge, OfficialSealsTrio } from '../components/Seals';
 import { MediaSettingsActions, PhotosView } from './PhotosView';
@@ -88,7 +92,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onNavigateToLanding,
 
   const isCentralAdmin = currentUser?.role === 'Central Admin';
 
-  const [activeSubTab, setActiveSubTab] = useState<'profile' | 'municipal' | 'featured_card' | 'display' | 'media' | 'landing' | 'gis' | 'maintenance'>(() => {
+  const [activeSubTab, setActiveSubTab] = useState<'appearance' | 'profile' | 'municipal' | 'featured_card' | 'display' | 'media' | 'landing' | 'gis' | 'maintenance'>(() => {
     return settingsActiveSubTab === 'featured_card' || settingsActiveSubTab === 'profile' ? 'media' : settingsActiveSubTab || 'landing';
   });
 
@@ -119,28 +123,28 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onNavigateToLanding,
     setSettingsDraft((previous) => ({ ...previous, [key]: value }));
 
 
-  const { heroHeadline, heroDescription, heroBgImageUrl } = landingPageConfig;
-  const [landingForm, setLandingForm] = useState<Pick<LandingPageConfig, 'heroHeadline' | 'heroDescription' | 'heroBgImageUrl'>>(
-    () => ({ heroHeadline, heroDescription, heroBgImageUrl })
+  const { heroHeadline, heroDescription, heroBgImageUrl, heroBgOpacity, heroBgOverlayOpacity, heroBgBlur } = landingPageConfig;
+  const [landingForm, setLandingForm] = useState<Pick<LandingPageConfig, 'heroHeadline' | 'heroDescription' | 'heroBgImageUrl' | 'heroBgOpacity' | 'heroBgOverlayOpacity' | 'heroBgBlur'>>(
+    () => ({ heroHeadline, heroDescription, heroBgImageUrl, heroBgOpacity, heroBgOverlayOpacity, heroBgBlur })
   );
   const [uploadingLandingImage, setUploadingLandingImage] = useState(false);
 
   useEffect(() => {
-    setLandingForm({ heroHeadline, heroDescription, heroBgImageUrl });
-  }, [heroHeadline, heroDescription, heroBgImageUrl]);
+    setLandingForm({ heroHeadline, heroDescription, heroBgImageUrl, heroBgOpacity, heroBgOverlayOpacity, heroBgBlur });
+  }, [heroHeadline, heroDescription, heroBgImageUrl, heroBgOpacity, heroBgOverlayOpacity, heroBgBlur]);
 
   const handleLandingImageUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.currentTarget.files?.[0];
     event.currentTarget.value = '';
     if (!file) return;
-    if (!file.type.startsWith('image/') || file.size > 15 * 1024 * 1024) {
+    if (!['image/jpeg','image/png','image/webp','image/avif','image/gif'].includes(file.type) || file.size > 15 * 1024 * 1024) {
       showToast('error', 'Select an image file up to 15 MB.');
       return;
     }
     setUploadingLandingImage(true);
     try {
       const url = await uploadHeroBackgroundImage(file);
-      setLandingForm((draft) => ({ ...draft, heroBgImageUrl: url }));
+      setLandingForm((draft) => ({ ...draft, heroBgImageUrl: url,heroBgOpacity:100,heroBgOverlayOpacity:45,heroBgBlur:0 }));
     } catch {
       showToast('error', 'Unable to load the selected image.');
     } finally {
@@ -149,23 +153,20 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onNavigateToLanding,
   };
 
   // Office Hours & Hotline Form State
-  const [contactForm, setContactForm] = useState({
-    schedule: officeContactInfo?.schedule || 'Monday – Friday: 8:00 AM – 5:00 PM',
-    hotline: officeContactInfo?.hotline || '(053) 572-8812',
-    mobile: officeContactInfo?.mobile || '0917-822-4911',
-    email: officeContactInfo?.email || 'agri.silago@southernleyte.gov.ph'
-  });
-
-  useEffect(() => {
-    if (officeContactInfo) {
-      setContactForm({
-        schedule: officeContactInfo.schedule,
-        hotline: officeContactInfo.hotline,
-        mobile: officeContactInfo.mobile,
-        email: officeContactInfo.email
-      });
+  const [contactForm,setContactForm]=useState(()=>officeFields(officeContactInfo));
+  useEffect(()=>setContactForm(officeFields(officeContactInfo)),[officeContactInfo]);
+  const previewImage=useHeroImage(landingForm.heroBgImageUrl);
+  const validContacts=()=>{
+    if(contactForm.facebook.trim() && !facebookUrl(contactForm.facebook)){
+      showToast('error','Enter an HTTPS Facebook page link or clear the field.');
+      return false;
     }
-  }, [officeContactInfo]);
+    if(contactForm.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contactForm.email.trim())){
+      showToast('error','Enter a valid public email or leave it blank.');
+      return false;
+    }
+    return true;
+  };
 
   // Municipal Identity & Registry System Branding Form State
   const [brandingForm, setBrandingForm] = useState({
@@ -179,11 +180,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onNavigateToLanding,
     bagOngSilagoLogoUrl: municipalBranding?.bagOngSilagoLogoUrl || null,
     daLogoUrl: municipalBranding?.daLogoUrl || null
   });
-
-  const [sealUrlInput, setSealUrlInput] = useState('');
-  const [bagOngUrlInput, setBagOngUrlInput] = useState('');
-  const sealFileInputRef = useRef<HTMLInputElement | null>(null);
-  const bagOngFileInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     if (municipalBranding) {
@@ -245,10 +241,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onNavigateToLanding,
   const [lftContact, setLftContact] = useState(currentUser?.contactNumber || '0917-234-5678');
   const [lftEmail, setLftEmail] = useState(currentUser?.email || 'wella.bongons@silago-agriculture.gov.ph');
   const [lftPhoto, setLftPhoto] = useState(currentUser?.photoUrl || '');
-  const [lftCurrentPass, setLftCurrentPass] = useState('');
-  const [lftNewPass, setLftNewPass] = useState('');
-  const [lftConfirmPass, setLftConfirmPass] = useState('');
-  const [lftShowPass, setLftShowPass] = useState(false);
+
   const lftPhotoFileRef = useRef<HTMLInputElement | null>(null);
 
   // Sync LFT state on user change
@@ -273,10 +266,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onNavigateToLanding,
   });
 
   // Password Change State (Admin)
-  const [currentPassword, setCurrentPassword] = useState('');
-  const [newPassword, setNewPassword] = useState('');
-  const [confirmPassword, setConfirmPassword] = useState('');
-  const [showPasswords, setShowPasswords] = useState(false);
+  const secrets = usePasswordFields(currentUser?.username, currentUser?.email);
 
   // Municipal Info State (stored in Cloud Database)
   const [municipalInfo, setMunicipalInfo] = useState({
@@ -315,83 +305,15 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onNavigateToLanding,
 
   const handleChangePassword = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!currentPassword) {
-      showToast('error', 'Please enter your current administrative password.');
-      return;
-    }
-    if (newPassword.length < 6) {
-      showToast('error', 'New password must be at least 6 characters.');
-      return;
-    }
-    if (newPassword !== confirmPassword) {
-      showToast('error', 'New password and confirmation do not match.');
-      return;
-    }
-
-    // Save password to Cloud Database
-    const passwordError = await updateCurrentUserPassword(currentPassword, newPassword);
+    const values = secrets.read();
+    if (!values || !values.current) return;
+    const passwordError = await updateCurrentUserPassword(values.current, values.next, values.repeat);
     if (passwordError) {
       showToast('error', passwordError);
       return;
     }
-    setCurrentPassword('');
-    setNewPassword('');
-    setConfirmPassword('');
+    secrets.clear();
     showToast('success', 'Administrative security password has been changed successfully in cloud database.');
-  };
-
-  const handleSealFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    if (!file.type.startsWith('image/')) {
-      showToast('error', 'Please upload a valid image file (PNG, JPG, SVG, WebP).');
-      return;
-    }
-    const reader = new FileReader();
-    reader.onload = (event) => {
-      const result = event.target?.result as string;
-      setBrandingForm((prev) => ({ ...prev, silagoSealUrl: result }));
-      showToast('success', 'Municipality of Silago Seal loaded. Click "Save Branding Adjustments" to persist.');
-    };
-    reader.readAsDataURL(file);
-  };
-
-  const handleBagOngFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    if (!file.type.startsWith('image/')) {
-      showToast('error', 'Please upload a valid image file (PNG, JPG, SVG, WebP).');
-      return;
-    }
-    const reader = new FileReader();
-    reader.onload = (event) => {
-      const result = event.target?.result as string;
-      setBrandingForm((prev) => ({ ...prev, bagOngSilagoLogoUrl: result }));
-      showToast('success', 'Bag-ong Silago Logo loaded. Click "Save Branding Adjustments" to persist.');
-    };
-    reader.readAsDataURL(file);
-  };
-
-  const handleApplySealUrl = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!sealUrlInput.trim()) {
-      showToast('error', 'Please enter a valid image URL.');
-      return;
-    }
-    setBrandingForm((prev) => ({ ...prev, silagoSealUrl: sealUrlInput.trim() }));
-    setSealUrlInput('');
-    showToast('success', 'Seal URL applied to preview. Click "Save Branding Adjustments" to persist.');
-  };
-
-  const handleApplyBagOngUrl = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!bagOngUrlInput.trim()) {
-      showToast('error', 'Please enter a valid image URL.');
-      return;
-    }
-    setBrandingForm((prev) => ({ ...prev, bagOngSilagoLogoUrl: bagOngUrlInput.trim() }));
-    setBagOngUrlInput('');
-    showToast('success', 'Bag-ong Silago URL applied to preview. Click "Save Branding Adjustments" to persist.');
   };
 
   const handleSaveBranding = (e?: React.FormEvent) => {
@@ -430,8 +352,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onNavigateToLanding,
         bagOngSilagoLogoUrl: null,
         daLogoUrl: null
       });
-      setSealUrlInput('');
-      setBagOngUrlInput('');
+
+
       showToast('success', 'Branding reset to official municipal defaults.');
     }
   };
@@ -442,27 +364,19 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onNavigateToLanding,
     showToast('success', 'Municipal Registry & Office jurisdiction settings saved to cloud database.');
   };
 
-  const handleSaveOfficeContact = (e: React.FormEvent) => {
+  const handleSaveOfficeContact = async (e: React.FormEvent) => {
     e.preventDefault();
-    updateOfficeContactInfo({
-      schedule: contactForm.schedule.trim() || 'Monday – Friday: 8:00 AM – 5:00 PM',
-      hotline: contactForm.hotline.trim() || '(053) 572-8812',
-      mobile: contactForm.mobile.trim() || '0917-822-4911',
-      email: contactForm.email.trim() || 'agri.silago@southernleyte.gov.ph'
-    });
-    showToast('success', 'Office Hours & Public Contact Hotline settings updated successfully!');
+    if(!validContacts())return;
+    updateOfficeContactInfo(officeFields(contactForm));
+    try {
+      const synced=await flushAdminSettings();
+      showToast(synced?'success':'error',synced?'Office contact details published.':'Contact changes are waiting for cloud sync.');
+    }catch{showToast('error','Could not publish contacts. Please retry.')}
   };
-
   const handleResetOfficeContact = () => {
-    if (window.confirm('Reset Office Hours & Contact Hotline information to official municipal defaults?')) {
+    if(window.confirm('Restore default office contacts?')){
       resetOfficeContactInfo();
-      setContactForm({
-        schedule: 'Monday – Friday: 8:00 AM – 5:00 PM',
-        hotline: '(053) 572-8812',
-        mobile: '0917-822-4911',
-        email: 'agri.silago@southernleyte.gov.ph'
-      });
-      showToast('success', 'Office Hours & Contact Hotline restored to defaults.');
+      setContactForm(officeFields(DEFAULT_OFFICE_CONTACT_INFO));
     }
   };
 
@@ -626,26 +540,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onNavigateToLanding,
 
   const handleLftChangePassword = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!lftCurrentPass) {
-      showToast('error', 'Please enter your current account password.');
-      return;
-    }
-    if (lftNewPass.length < 6) {
-      showToast('error', 'New password must be at least 6 characters.');
-      return;
-    }
-    if (lftNewPass !== lftConfirmPass) {
-      showToast('error', 'New password and confirmation do not match.');
-      return;
-    }
-    const passwordError = await updateCurrentUserPassword(lftCurrentPass, lftNewPass);
+    const values=secrets.read();
+    if (!values?.current) return;
+    const passwordError = await updateCurrentUserPassword(values.current,values.next,values.repeat);
     if (passwordError) {
       showToast('error', passwordError);
       return;
     }
-    setLftCurrentPass('');
-    setLftNewPass('');
-    setLftConfirmPass('');
+    secrets.clear();
     showToast('success', 'LFT account password updated successfully.');
   };
 
@@ -951,7 +853,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onNavigateToLanding,
                 </p>
               </div>
               <button
-                type="submit"
+                type="submit" disabled={!secrets.valid}
                 className="px-5 py-2.5 bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs rounded-xl shadow-xs transition flex items-center gap-1.5 cursor-pointer"
               >
                 <Lock className="w-4 h-4" />
@@ -959,71 +861,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onNavigateToLanding,
               </button>
             </div>
 
-            <div className="max-w-xl space-y-4">
-              <div>
-                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
-                  Current Account Password
-                </label>
-                <div className="relative">
-                  <Key className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                  <input
-                    type={lftShowPass ? 'text' : 'password'}
-                    value={lftCurrentPass}
-                    onChange={(e) => setLftCurrentPass(e.target.value)}
-                    placeholder="Enter your current password"
-                    required
-                    className="w-full pl-10 pr-10 py-2.5 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 text-sm font-medium text-slate-800"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setLftShowPass(!lftShowPass)}
-                    className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
-                  >
-                    {lftShowPass ? <EyeOff size={16} /> : <Eye size={16} />}
-                  </button>
-                </div>
-                <span className="text-[11px] text-slate-400 mt-1 block">Use the unique password assigned to your account.</span>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
-                    New Password
-                  </label>
-                  <input
-                    type={lftShowPass ? 'text' : 'password'}
-                    value={lftNewPass}
-                    onChange={(e) => setLftNewPass(e.target.value)}
-                    placeholder="At least 6 characters"
-                    required
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 text-sm font-medium text-slate-800"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
-                    Confirm New Password
-                  </label>
-                  <input
-                    type={lftShowPass ? 'text' : 'password'}
-                    value={lftConfirmPass}
-                    onChange={(e) => setLftConfirmPass(e.target.value)}
-                    placeholder="Repeat new password"
-                    required
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 text-sm font-medium text-slate-800"
-                  />
-                </div>
-              </div>
-
-              <div className="p-4 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 text-xs flex items-start gap-3">
-                <Shield className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
-                <div className="space-y-1">
-                  <p className="font-bold">Device Security Notice</p>
-                  <p className="text-amber-800">
-                    Your password is encrypted and saved to this field terminal. Do not share your login credentials with unverified persons.
-                  </p>
-                </div>
-              </div>
-            </div>
+              <PasswordFields fields={secrets} current />
           </form>
         )}
 
@@ -1174,6 +1012,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onNavigateToLanding,
     display: ['dateFormat', 'uppercaseNames']
   } as const;
   const settingsTabs = [
+    ['appearance', 'Logos & Interface'],
     ['municipal', 'Municipal Registry & Office Setup'],
     ['landing', 'Landing Page & Public Portal'],
     ['media', 'Branding, Seals & Media'],
@@ -1192,10 +1031,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onNavigateToLanding,
     setSettingsDraft((previous) => ({ ...previous, ...defaults }));
     if (activeSubTab === 'municipal') {
       setBrandingForm({ ...brandingForm, ...DEFAULT_MUNICIPAL_BRANDING, silagoSealUrl: brandingForm.silagoSealUrl, bagOngSilagoLogoUrl: brandingForm.bagOngSilagoLogoUrl, daLogoUrl: brandingForm.daLogoUrl });
-      setContactForm(DEFAULT_OFFICE_CONTACT_INFO);
+      setContactForm(officeFields(DEFAULT_OFFICE_CONTACT_INFO));
     }
     if (activeSubTab === 'landing') {
       setLandingForm({
+
         heroHeadline: DEFAULT_LANDING_PAGE_CONFIG.heroHeadline,
         heroDescription: DEFAULT_LANDING_PAGE_CONFIG.heroDescription,
         heroBgImageUrl: DEFAULT_LANDING_PAGE_CONFIG.heroBgImageUrl
@@ -1212,8 +1052,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onNavigateToLanding,
     setSavingSettings(true);
     try {
       if (activeSubTab === 'municipal') {
+        if(!validContacts())return;
         updateMunicipalBranding(brandingForm);
-        updateOfficeContactInfo(contactForm);
+        updateOfficeContactInfo(officeFields(contactForm));
+      }
+      if(activeSubTab==='landing' && landingForm.heroBgImageUrl?.trim() && !/^(https:\/\/|data:image\/(png|jpeg|webp);base64,)/i.test(landingForm.heroBgImageUrl.trim())){
+        showToast('error','Use an HTTPS image link or upload a photo.');
+        return;
       }
       if (activeSubTab === 'landing') updateLandingPageConfig({
         ...landingForm,
@@ -1294,7 +1139,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onNavigateToLanding,
       <section className="sticky top-[52px] z-20 space-y-2 rounded-xl border border-blue-100 bg-white p-3 shadow-sm">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h1 className="text-lg font-bold text-blue-950">Settings</h1>
-          {activeSubTab !== 'maintenance' && <div className="flex flex-wrap gap-2">
+          {activeSubTab !== 'appearance' && activeSubTab !== 'maintenance' && <div className="flex flex-wrap gap-2">
             <button type="button" onClick={resetSettingsDraft} disabled={activeSubTab === 'landing' && uploadingLandingImage} className={actionStyle}>Reset Defaults</button>
             <button type="button" disabled={savingSettings || (activeSubTab === 'landing' && uploadingLandingImage)} onClick={saveSettings} className="rounded-md bg-blue-700 px-3 py-2 text-sm font-semibold text-white hover:bg-blue-800 disabled:opacity-50">{savingSettings ? 'Saving…' : 'Save All Changes'}</button>
           </div>}
@@ -1302,11 +1147,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onNavigateToLanding,
         <nav aria-label="Settings sections" className="grid grid-cols-2 gap-1 lg:grid-cols-3">
           {settingsTabs.map(([id, label]) => <button key={id} type="button" aria-pressed={activeSubTab === id} onClick={() => {
             setActiveSubTab(id);
-            if (id !== 'gis' && id !== 'maintenance') setSettingsActiveSubTab(id);
+            if (id !== 'appearance' && id !== 'gis' && id !== 'maintenance') setSettingsActiveSubTab(id);
           }} className="rounded-md px-2 py-1.5 text-left text-xs font-semibold text-blue-900 hover:bg-blue-50 aria-pressed:bg-blue-700 aria-pressed:text-white">{label}</button>)}
         </nav>
       </section>
 
+      {activeSubTab === 'appearance' && <InterfaceEditor />}
       {activeSubTab === 'media' && <PhotosView initialTab="all" actionsRef={mediaActions} />}
 
       {activeSubTab === 'municipal' && <section className={panelStyle}>
@@ -1319,6 +1165,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onNavigateToLanding,
       </section>}
 
       {activeSubTab === 'landing' && <section className={panelStyle} aria-label="Landing Page & Public Portal">
+        <div className="space-y-2"><LogoRow logos={landingPageConfig.publicLogos}/><button type="button" className="text-sm font-semibold text-emerald-800 underline" onClick={()=>setActiveSubTab('appearance')}>Manage shared logos in Logos &amp; Interface</button></div>
+        <LandingBarangays/>
         <div className="grid gap-3">
           <label className="text-sm font-semibold text-slate-800">Hero Headline
             <input className={inputStyle} value={landingForm.heroHeadline} onChange={(e) => setLandingForm((draft) => ({ ...draft, heroHeadline: e.target.value }))} />
@@ -1342,7 +1190,19 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onNavigateToLanding,
               placeholder={landingForm.heroBgImageUrl?.startsWith('data:') ? 'Uploaded image' : 'Paste an image URL'}
               onChange={(e) => setLandingForm((draft) => ({ ...draft, heroBgImageUrl: e.target.value }))} />
           </label>
-          {landingForm.heroBgImageUrl && <img src={landingForm.heroBgImageUrl} alt="Background showcase preview" className="h-28 w-full max-w-sm rounded-md border border-slate-200 object-cover" />}
+          {previewImage && <div className="relative isolate overflow-hidden rounded-lg bg-emerald-950 px-6 py-12">
+            <img src={previewImage} alt="Background showcase preview" className="absolute inset-0 h-full w-full object-cover" style={{opacity:(landingForm.heroBgOpacity??90)/100,filter:'blur('+(landingForm.heroBgBlur??0)+'px)'}}/>
+            <div className="absolute inset-0 bg-black" style={{opacity:(landingForm.heroBgOverlayOpacity??45)/100}}/>
+            <strong className="relative text-xl text-white">{landingForm.heroHeadline}</strong>
+          </div>}
+          {landingForm.heroBgImageUrl && <div className="grid gap-4 sm:grid-cols-3">
+            {(['heroBgOpacity','heroBgOverlayOpacity','heroBgBlur'] as const).map((key,i)=>{
+              const value=landingForm[key]??[90,45,0][i];
+              return <label key={key} className="text-xs font-semibold">{['Image visibility','Dark overlay','Blur'][i]} · {value}{i===2?'px':'%'}
+                <input type="range" className="block w-full accent-emerald-700" min={0} max={i===2?16:100} value={value} onChange={e=>setLandingForm({...landingForm,[key]:Number(e.target.value)})}/>
+              </label>
+            })}
+          </div>}
           <div className="flex flex-wrap items-center gap-2">
             <label className="flex items-center gap-2 text-sm text-slate-700">
               <span className="sr-only">Upload background showcase image</span>
@@ -1354,7 +1214,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onNavigateToLanding,
               onClick={() => setLandingForm((draft) => ({ ...draft, heroBgImageUrl: '' }))}>Remove Image</button>}
           </div>
         </div>
-        <button type="button" className={actionStyle} onClick={onManageBarangays}>Manage Barangay Sectors &amp; Zones →</button>
+        <button type="button" className={actionStyle} onClick={onManageBarangays}>Open full barangay directory →</button>
       </section>}
 
       {activeSubTab === 'gis' && <section className={panelStyle}>
@@ -1580,61 +1440,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onNavigateToLanding,
                   <Key className="w-5 h-5 text-amber-600" />
                   <h3 className="font-bold text-sm text-slate-900">Change Administrative Password</h3>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setShowPasswords(!showPasswords)}
-                  className="text-xs text-slate-500 hover:text-slate-700 flex items-center gap-1 cursor-pointer"
-                >
-                  {showPasswords ? <EyeOff size={13} /> : <Eye size={13} />}
-                  <span>{showPasswords ? 'Hide Password' : 'Show Password'}</span>
-                </button>
+
               </div>
 
               <form onSubmit={handleChangePassword} className="space-y-3 bg-slate-50 p-4 rounded-2xl border border-slate-200">
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  <div className="space-y-1">
-                    <label className="text-[11px] font-bold text-slate-700">Current Password</label>
-                    <input
-                      type={showPasswords ? 'text' : 'password'}
-                      value={currentPassword}
-                      onChange={(e) => setCurrentPassword(e.target.value)}
-                      placeholder="Current password"
-                      className="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl text-xs focus:ring-2 focus:ring-amber-500 outline-hidden font-mono"
-                      required
-                    />
-                  </div>
-
-                  <div className="space-y-1">
-                    <label className="text-[11px] font-bold text-slate-700">New Password</label>
-                    <input
-                      type={showPasswords ? 'text' : 'password'}
-                      value={newPassword}
-                      onChange={(e) => setNewPassword(e.target.value)}
-                      placeholder="At least 6 chars"
-                      className="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl text-xs focus:ring-2 focus:ring-amber-500 outline-hidden font-mono"
-                      required
-                    />
-                  </div>
-
-                  <div className="space-y-1">
-                    <label className="text-[11px] font-bold text-slate-700">Confirm New Password</label>
-                    <input
-                      type={showPasswords ? 'text' : 'password'}
-                      value={confirmPassword}
-                      onChange={(e) => setConfirmPassword(e.target.value)}
-                      placeholder="Repeat new password"
-                      className="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl text-xs focus:ring-2 focus:ring-amber-500 outline-hidden font-mono"
-                      required
-                    />
-                  </div>
-                </div>
+<PasswordFields fields={secrets} current />
 
                 <div className="flex items-center justify-between pt-1">
-                  <span className="text-[11px] text-slate-500">
-                    Default factory admin pass: <code className="font-mono font-bold text-slate-700">silago2026</code>
-                  </span>
+
                   <button
-                    type="submit"
+type="submit" disabled={!secrets.valid}
                     className="px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white rounded-xl text-xs font-bold flex items-center gap-1.5 shadow-sm transition cursor-pointer"
                   >
                     <Lock size={13} />
@@ -1671,7 +1486,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onNavigateToLanding,
                     </span>
                   </div>
                   <p className="text-xs text-slate-500 mt-0.5">
-                    Adjust the Municipality Seal, Bag-ong Silago Logo, Municipality Name, Registry Title, and Agriculture Office across the system.
+                    Adjust the Municipality Name, Registry Title, and Agriculture Office across the system.
                   </p>
                 </div>
               </div>
@@ -1680,7 +1495,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onNavigateToLanding,
                 type="button"
                 onClick={handleResetBranding}
                 className="px-3.5 py-2 text-xs font-bold text-slate-600 hover:text-rose-600 hover:bg-rose-50 rounded-xl border border-slate-200 hover:border-rose-200 transition flex items-center gap-1.5 self-start sm:self-auto cursor-pointer"
-                title="Reset branding seals and text to official Silago defaults"
+                title="Reset branding text to official Silago defaults"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
                 <span>Reset to Defaults</span>
@@ -1690,126 +1505,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onNavigateToLanding,
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
               {/* Left Column: Form Controls (7 cols) */}
               <div className="lg:col-span-7 space-y-5">
-                {/* 1. Municipality of Silago Seal & 2. Bag-ong Silago Logo */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  {/* Item 1: Municipality of Silago Seal */}
-                  <div className="p-4 rounded-2xl border border-slate-200 bg-slate-50/60 space-y-3">
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-bold text-slate-800">Municipality of Silago Seal</span>
-                      {brandingForm.silagoSealUrl && (
-                        <span className="text-[10px] font-bold text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded-full">Custom</span>
-                      )}
-                    </div>
-
-                    <div className="flex items-center gap-3">
-                      <div className="w-16 h-16 rounded-2xl bg-white border border-slate-200 p-1 flex items-center justify-center shrink-0 shadow-xs">
-                        <SilagoSeal size={56} customUrl={brandingForm.silagoSealUrl || undefined} />
-                      </div>
-                      <div className="space-y-1.5 min-w-0 flex-1">
-                        <input
-                          type="file"
-                          ref={sealFileInputRef}
-                          accept="image/*"
-                          onChange={handleSealFileUpload}
-                          className="hidden"
-                        />
-                        <button
-                          type="button"
-                          onClick={() => sealFileInputRef.current?.click()}
-                          className="w-full px-3 py-1.5 bg-white hover:bg-slate-100 text-slate-700 rounded-xl border border-slate-200 text-xs font-bold flex items-center justify-center gap-1.5 transition cursor-pointer"
-                        >
-                          <Upload className="w-3.5 h-3.5 text-slate-500" />
-                          <span>Upload Seal File</span>
-                        </button>
-                        {brandingForm.silagoSealUrl && (
-                          <button
-                            type="button"
-                            onClick={() => setBrandingForm((p) => ({ ...p, silagoSealUrl: null }))}
-                            className="text-[10.5px] font-semibold text-rose-600 hover:underline block text-center w-full"
-                          >
-                            Restore default seal
-                          </button>
-                        )}
-                      </div>
-                    </div>
-
-                    {/* Direct Seal URL */}
-                    <form onSubmit={handleApplySealUrl} className="flex gap-1.5 pt-1">
-                      <input
-                        type="url"
-                        value={sealUrlInput}
-                        onChange={(e) => setSealUrlInput(e.target.value)}
-                        placeholder="Or paste Seal image URL..."
-                        className="flex-1 px-2.5 py-1.5 bg-white border border-slate-200 rounded-lg text-xs outline-none focus:ring-1 focus:ring-emerald-500 text-slate-700"
-                      />
-                      <button
-                        type="submit"
-                        className="px-2.5 py-1.5 bg-slate-200 hover:bg-slate-300 text-slate-800 rounded-lg text-xs font-bold transition cursor-pointer"
-                      >
-                        Set
-                      </button>
-                    </form>
-                  </div>
-
-                  {/* Item 2: Bag-ong Silago Logo */}
-                  <div className="p-4 rounded-2xl border border-slate-200 bg-slate-50/60 space-y-3">
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-bold text-slate-800">Bag-ong Silago Logo</span>
-                      {brandingForm.bagOngSilagoLogoUrl && (
-                        <span className="text-[10px] font-bold text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded-full">Custom</span>
-                      )}
-                    </div>
-
-                    <div className="flex items-center gap-3">
-                      <div className="w-16 h-16 rounded-2xl bg-white border border-slate-200 p-1 flex items-center justify-center shrink-0 shadow-xs">
-                        <BagOngSilagoLogo size={56} customUrl={brandingForm.bagOngSilagoLogoUrl || undefined} />
-                      </div>
-                      <div className="space-y-1.5 min-w-0 flex-1">
-                        <input
-                          type="file"
-                          ref={bagOngFileInputRef}
-                          accept="image/*"
-                          onChange={handleBagOngFileUpload}
-                          className="hidden"
-                        />
-                        <button
-                          type="button"
-                          onClick={() => bagOngFileInputRef.current?.click()}
-                          className="w-full px-3 py-1.5 bg-white hover:bg-slate-100 text-slate-700 rounded-xl border border-slate-200 text-xs font-bold flex items-center justify-center gap-1.5 transition cursor-pointer"
-                        >
-                          <Upload className="w-3.5 h-3.5 text-slate-500" />
-                          <span>Upload Logo File</span>
-                        </button>
-                        {brandingForm.bagOngSilagoLogoUrl && (
-                          <button
-                            type="button"
-                            onClick={() => setBrandingForm((p) => ({ ...p, bagOngSilagoLogoUrl: null }))}
-                            className="text-[10.5px] font-semibold text-rose-600 hover:underline block text-center w-full"
-                          >
-                            Restore default logo
-                          </button>
-                        )}
-                      </div>
-                    </div>
-
-                    {/* Direct Bag-ong Silago URL */}
-                    <form onSubmit={handleApplyBagOngUrl} className="flex gap-1.5 pt-1">
-                      <input
-                        type="url"
-                        value={bagOngUrlInput}
-                        onChange={(e) => setBagOngUrlInput(e.target.value)}
-                        placeholder="Or paste Logo image URL..."
-                        className="flex-1 px-2.5 py-1.5 bg-white border border-slate-200 rounded-lg text-xs outline-none focus:ring-1 focus:ring-emerald-500 text-slate-700"
-                      />
-                      <button
-                        type="submit"
-                        className="px-2.5 py-1.5 bg-slate-200 hover:bg-slate-300 text-slate-800 rounded-lg text-xs font-bold transition cursor-pointer"
-                      >
-                        Set
-                      </button>
-                    </form>
-                  </div>
-                </div>
+        <div className="space-y-2"><LogoRow logos={landingPageConfig.publicLogos}/><button type="button" className="text-sm font-semibold text-emerald-800 underline" onClick={()=>setActiveSubTab('appearance')}>Manage shared logos in Logos &amp; Interface</button></div>
 
                 {/* 3 Text Adjustment Fields */}
                 <div className="space-y-3.5">
@@ -1895,14 +1591,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onNavigateToLanding,
                   {/* Decorative background border */}
                   <div className="pointer-events-none absolute inset-3 rounded-[1.5rem] border border-white/10" />
 
-                  {/* Silago Seal Preview */}
-                  <div className="relative flex h-32 w-32 items-center justify-center rounded-full bg-white p-3 shadow-xl ring-6 ring-white/10">
-                    <SilagoSeal size={100} customUrl={brandingForm.silagoSealUrl || undefined} />
-                  </div>
-
-                  {/* Bag-ong Silago Logo + 3 texts */}
+                  <OfficialSealsTrio className="justify-center"/>
                   <div className="relative mt-4 flex items-center justify-center gap-3">
-                    <BagOngSilagoLogo size={46} customUrl={brandingForm.bagOngSilagoLogoUrl || undefined} />
+
                     <div className="text-left">
                       <span className="block text-[9.5px] font-bold uppercase tracking-[0.18em] text-lime-200">
                         {brandingForm.municipalityName || 'Municipality of Silago'}
@@ -2068,7 +1759,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onNavigateToLanding,
                     onChange={(e) => setContactForm({ ...contactForm, schedule: e.target.value })}
                     placeholder="e.g. Monday – Friday: 8:00 AM – 5:00 PM"
                     className="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl font-semibold text-slate-800 focus:ring-2 focus:ring-blue-500 outline-hidden"
-                    required
                   />
                   <span className="text-[10px] text-slate-400 block">Regular government working hours &amp; public assistance days</span>
                 </div>
@@ -2085,7 +1775,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onNavigateToLanding,
                     onChange={(e) => setContactForm({ ...contactForm, hotline: e.target.value })}
                     placeholder="e.g. (053) 572-8812"
                     className="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl font-semibold text-slate-800 focus:ring-2 focus:ring-blue-500 outline-hidden font-mono"
-                    required
                   />
                   <span className="text-[10px] text-slate-400 block">Municipal Agriculture Office landline telephone</span>
                 </div>
@@ -2102,7 +1791,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onNavigateToLanding,
                     onChange={(e) => setContactForm({ ...contactForm, mobile: e.target.value })}
                     placeholder="e.g. 0917-822-4911"
                     className="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl font-semibold text-slate-800 focus:ring-2 focus:ring-blue-500 outline-hidden font-mono"
-                    required
                   />
                   <span className="text-[10px] text-slate-400 block">Emergency &amp; SMS advisory hotline for farmers</span>
                 </div>
@@ -2119,9 +1807,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onNavigateToLanding,
                     onChange={(e) => setContactForm({ ...contactForm, email: e.target.value })}
                     placeholder="e.g. agri.silago@southernleyte.gov.ph"
                     className="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl font-semibold text-slate-800 focus:ring-2 focus:ring-blue-500 outline-hidden"
-                    required
                   />
                   <span className="text-[10px] text-slate-400 block">Inquiries, endorsements &amp; official correspondence</span>
+                </div>
+                <label className="block text-xs font-semibold text-slate-700 sm:col-span-2">Facebook Page
+                  <input type="url" className={inputStyle} placeholder="https://www.facebook.com/YourPage" value={contactForm.facebook} onChange={e=>setContactForm({...contactForm,facebook:e.target.value})}/>
+                </label>
+                <div className="sm:col-span-2 flex gap-3 items-center flex-wrap text-xs">
+                  Clear any field to hide it on the public landing page.
+                  <button type="button" className={actionStyle} onClick={()=>setContactForm({...contactForm,hotline:'',mobile:''})}>Remove both hotlines</button>
+                  {facebookUrl(contactForm.facebook) && <a className="underline" href={facebookUrl(contactForm.facebook)} target="_blank" rel="noopener noreferrer">Preview Facebook page</a>}
                 </div>
               </div>
 

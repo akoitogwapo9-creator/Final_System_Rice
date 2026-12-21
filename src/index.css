@@ -876,3 +876,18 @@ textarea:focus {
 
 
 
+
+.public-home {overflow-wrap:anywhere}
+.public-home > header {max-height:90dvh;overflow:auto}
+.public-home > header > div:first-child {gap:8px}
+.public-home > header > div:first-child > div:last-child {flex-shrink:0}
+.public-home img {max-width:100%}
+@media(max-width:639px){
+ .public-home > header > div:first-child {padding:10px 12px}
+ .public-home > header > div:first-child > div:first-child {flex-wrap:wrap}
+ .public-home > header > div:first-child > div:first-child > div:first-child {max-width:100%}
+ .public-home > header h1 {font-size:13px}
+ .public-home > section {min-width:0;max-width:100%}
+ .public-home > section > div {min-width:0}
+ .public-home button {white-space:normal}
+}

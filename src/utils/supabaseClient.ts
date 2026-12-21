@@ -598,7 +598,7 @@ export const supabaseStorage = {
         .from('farm-photos')
         .upload(filePath, file, {
           cacheControl: '3600',
-          upsert: true,
+          upsert: false,
           contentType: file.type || 'image/jpeg'
         });
 
@@ -1555,38 +1555,8 @@ export const supabase = {
     /**
      * Update user password securely
      */
-    updateUser: async ({
-      password
-    }: {
-      password: string;
-    }): Promise<{ data: { user: any } | null; error: Error | null }> => {
-      if (!password || password.length < 6) {
-        return {
-          data: null,
-          error: new Error('New password must be at least 6 characters long.')
-        };
-      }
-
-      try {
-        if (supabaseClient && supabaseClient.auth) {
-          const res = await supabaseClient.auth.updateUser({ password });
-          if (!res.error && res.data) {
-            return { data: res.data, error: null };
-          }
-        }
-      } catch (err) {
-        // Handled
-      }
-
-      return {
-        data: {
-          user: {
-            id: `usr_updated_${Date.now()}`,
-            updated_at: new Date().toISOString()
-          }
-        },
-        error: null
-      };
+    updateUser: async () => {
+      return {data:null,error:new Error('Use the verified account password form.')};
     }
   }
 };

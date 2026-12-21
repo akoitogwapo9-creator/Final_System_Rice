@@ -105,7 +105,9 @@ export const ParcelDetailModal: React.FC<ParcelDetailModalProps> = ({
   ];
 
   return (
-    <div className="fixed inset-0 z-100 flex justify-end bg-black/40 backdrop-blur-xs animate-in fade-in duration-200" onClick={onClose}>
+    <div className="fixed inset-0 z-100 flex justify-end bg-black/40 backdrop-blur-xs animate-in fade-in duration-200" onClick={(event) => {
+      if (!seasonalModalOpen && event.target === event.currentTarget) onClose();
+    }}>
       <div
         onClick={(e) => e.stopPropagation()}
         className="bg-white text-gov-ink w-full max-w-xl h-full shadow-2xl border-l border-gov-line animate-in slide-in-from-right duration-250 flex flex-col"

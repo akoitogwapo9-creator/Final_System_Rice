@@ -1,3 +1,4 @@
+import { changeStaffPassword } from '../utils/staffAccounts';
 import { distributionQueueKey, readDistributionQueue, syncDistributionQueue } from '../utils/officeDistribution';
 import { boundaryKey, farmerKey, farmLabel } from '../data/officeRegistry';
 import { RegistryPreferences, REGISTRY_PREFERENCES_KEY, normalizeRegistryPreferences, readRegistryPreferences } from '../data/registryPreferences';
@@ -215,7 +216,7 @@ interface AppContextType {
   currentUser: User | null;
   setCurrentUser: (user: User | null | ((prev: User | null) => User | null)) => void;
   updateCurrentUserProfile: (profile: Partial<User>) => void;
-  updateCurrentUserPassword: (currentPassword: string, newPassword: string) => Promise<string | null>;
+  updateCurrentUserPassword: (currentPassword: string, newPassword: string, repeat:string) => Promise<string | null>;
   parcels: FarmParcel[];
   addParcel: (parcel: FarmParcel, additionalParcels?: FarmParcel[]) => Promise<void>;
   updateParcel: (tagNumber: string, updated: Partial<FarmParcel>) => Promise<void>;
@@ -617,7 +618,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode; syncPortalNaviga
     const typedZone = profile.classification.trim();
     const classification = BARANGAY_CLASSIFICATIONS.find((zone) => zone.toLowerCase() === typedZone.toLowerCase()) || typedZone;
     if (!displayName || !classification || classification.length > 60) return false;
-    pendingBarangayProfiles.current[name] = { ...barangayProfiles[name], ...pendingBarangayProfiles.current[name], ...profile, displayName, classification };
+    pendingBarangayProfiles.current[name] = { ...barangayProfiles[name], ...pendingBarangayProfiles.current[name], ...profile, displayName, classification,
+      ...(classification === 'Coastal' ? { publicSector: 'coastal' as const } : classification === 'Upland' ? { publicSector: 'inland' as const } : {})
+    };
     try { localStorage.setItem(PENDING_BARANGAY_PROFILES_KEY, JSON.stringify(pendingBarangayProfiles.current)); } catch {}
     applyBarangayProfiles(barangayProfiles);
     return flushBarangayProfiles();
@@ -689,6 +692,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode; syncPortalNaviga
       return { ...staff, email: user.email || staff.email };
     };
 
+    const restoreTab = (user: User) => {
+      const admin = user.role === 'Central Admin';
+      const tab = new URLSearchParams(window.location.search).get('tab') || readSessionActiveTab();
+      const allowed: PortalTab[] = ['map','reports','eartags','subsidies','settings','account','barangays','legal_decrees','lft_dashboard'];
+      if (admin) allowed.push('dashboard','accounts','registry_form','gis_measure');
+      setActiveTab(allowed.find(value => value === tab) ?? (admin ? 'dashboard' : 'lft_dashboard'));
+    };
+    let initializing = true;
     let authChange = 0;
     let resolvedStaffId: string | undefined;
     const checkInitialSession = async () => {
@@ -702,13 +713,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode; syncPortalNaviga
           if (isMounted && change === authChange && resolvedUser) {
             resolvedStaffId = resolvedUser.id;
             setCurrentUser(resolvedUser);
-            setActiveTab(resolvedUser.role === 'Central Admin' ? 'dashboard' : 'lft_dashboard');
+            restoreTab(resolvedUser);
           }
         }
       } catch (err) {
         console.warn('Initial session check note:', err);
       } finally {
         if (isMounted) {
+          initializing = false;
           setIsAuthLoading(false);
         }
       }
@@ -723,7 +735,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode; syncPortalNaviga
         authChange++;
         resolvedStaffId = undefined;
         setCurrentUser(null);
-      } else if ((event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED') && session?.access_token) {
+      } else if (!initializing && (event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED') && session?.access_token) {
         const change = ++authChange;
         window.setTimeout(async () => {
           if (!isMounted || change !== authChange) return;
@@ -1710,25 +1722,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode; syncPortalNaviga
     }
   };
 
-  const updateCurrentUserPassword = async (currentPassword: string, newPassword: string): Promise<string | null> => {
-    if (!currentUser) return 'Sign in before changing your password.';
-    try {
-      const { data: { user }, error: userError } = await supabase.auth.getUser();
-      if (userError || !user || user.is_anonymous) return 'Sign in before changing your password.';
-      const credentials = user.email ? { email: user.email } : { phone: user.phone || '' };
-      const { error: verificationError } = await supabase.auth.signInWithPassword({
-        ...credentials,
-        password: currentPassword
-      });
-      if (verificationError) return 'Unable to verify the current password.';
-      const { error } = await supabase.auth.updateUser({
-        password: newPassword,
-        current_password: currentPassword
-      });
-      return error?.message || null;
-    } catch {
-      return 'Unable to change your password. Check your connection and try again.';
-    }
+  const updateCurrentUserPassword = async (currentPassword:string,newPassword:string,repeat:string) => {
+    if (!currentUser || !currentPassword) return 'Sign in and enter the current password.';
+    try { await changeStaffPassword(currentPassword,newPassword,repeat); return null; }
+    catch(e) { return e instanceof Error ? e.message : 'Password change failed.'; }
   };
 
   // SLSU Center Settings
@@ -1832,6 +1829,21 @@ export const AppProvider: React.FC<{ children: React.ReactNode; syncPortalNaviga
     } catch {}
     return DEFAULT_LANDING_PAGE_CONFIG;
   });
+
+  // Sign-in and staff views share the published marks even before private settings load.
+  useEffect(()=>{
+    let active=true;
+    async function refreshMarks(){
+      if(document.hidden || Object.hasOwn(settingsQueue.current,'silago_landing_page_config'))return;
+      const {data,error}=await supabase.rpc('registry_public_landing',{previous:''});
+      if(!active||error||!data?.revision||Object.hasOwn(settingsQueue.current,'silago_landing_page_config'))return;
+      const publicLogos=data.landing?.publicLogos;
+      setLandingPageConfigState(prev=>JSON.stringify(prev.publicLogos)===JSON.stringify(publicLogos)?prev:{...prev,publicLogos});
+    }
+    void refreshMarks();
+    window.addEventListener('focus',refreshMarks);
+    return ()=>{active=false;window.removeEventListener('focus',refreshMarks)};
+  },[parcelOwner]);
 
   const updateLandingPageConfig = (config: Partial<LandingPageConfig>) => {
     if (currentUser?.role !== 'Central Admin') return;
@@ -2418,6 +2430,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode; syncPortalNaviga
 
   // Initial Cloud Database Hydration for Settings and Custom Branding
   useEffect(() => {
+    if (!parcelOwner) return;
     let isMounted = true;
 
     const loadSettingsFromCloud = async () => {
@@ -2576,7 +2589,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode; syncPortalNaviga
     return () => {
       isMounted = false;
     };
-  }, []);
+  }, [parcelOwner]);
 
   const scopedParcels = useMemo(() => currentUser?.role === 'Barangay Focal Person'
     ? parcels.filter((parcel) => isUserAuthorizedForBarangay(currentUser, parcel.barangay))

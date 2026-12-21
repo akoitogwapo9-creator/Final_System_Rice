@@ -1,3 +1,4 @@
+import { ReportMarks } from './PrintLogos';
 import React from 'react';
 import { useApp } from '../context/AppContext';
 import { DaLogo, SilagoSeal, SouthernLeyteSeal } from './Seals';
@@ -46,72 +47,7 @@ export const StandardReportHeader: React.FC<StandardReportHeaderProps> = ({
 
   return (
     <div className={`flex flex-col items-center justify-center pb-3 border-b-2 border-black text-center select-none ${className}`}>
-      {/* Logos Container: DA • Silago • Southern Leyte */}
-      <div className="flex items-center justify-center gap-6 mb-2">
-        {/* Logo 1: Department of Agriculture / Bagong Silago */}
-        <div className="relative group/logo h-14 w-14 flex items-center justify-center shrink-0">
-          <div
-            onClick={() => isEditable && onEditLogo?.('da')}
-            className={`h-14 w-14 flex items-center justify-center shrink-0 ${isEditable ? 'cursor-pointer hover:opacity-85' : ''}`}
-            title={isEditable ? 'Click to change Department of Agriculture logo' : 'Department of Agriculture'}
-          >
-            <DaLogo size={56} customUrl={daLogoUrl || undefined} className="h-14 w-14 object-contain" />
-          </div>
-          {isEditable && (
-            <button
-              type="button"
-              onClick={() => onEditLogo?.('da')}
-              className="print:hidden absolute -bottom-1 -right-1 bg-white hover:bg-amber-100 text-amber-900 p-0.5 rounded-full shadow-xs border border-amber-300 cursor-pointer transition opacity-70 group-hover/logo:opacity-100"
-              title="Change DA Seal"
-            >
-              <Camera size={10} />
-            </button>
-          )}
-        </div>
-
-        {/* Logo 2: Municipality of Silago Seal */}
-        <div className="relative group/logo h-14 w-14 flex items-center justify-center shrink-0">
-          <div
-            onClick={() => isEditable && onEditLogo?.('silago')}
-            className={`h-14 w-14 flex items-center justify-center shrink-0 ${isEditable ? 'cursor-pointer hover:opacity-85' : ''}`}
-            title={isEditable ? 'Click to change Municipality of Silago Seal' : 'Municipality of Silago'}
-          >
-            <SilagoSeal size={56} customUrl={silagoLogoUrl || undefined} className="h-14 w-14 object-contain" />
-          </div>
-          {isEditable && (
-            <button
-              type="button"
-              onClick={() => onEditLogo?.('silago')}
-              className="print:hidden absolute -bottom-1 -right-1 bg-white hover:bg-amber-100 text-amber-900 p-0.5 rounded-full shadow-xs border border-amber-300 cursor-pointer transition opacity-70 group-hover/logo:opacity-100"
-              title="Change Silago Seal"
-            >
-              <Camera size={10} />
-            </button>
-          )}
-        </div>
-
-        {/* Logo 3: Province of Southern Leyte Seal */}
-        <div className="relative group/logo h-14 w-14 flex items-center justify-center shrink-0">
-          <div
-            onClick={() => isEditable && onEditLogo?.('southernLeyte')}
-            className={`h-14 w-14 flex items-center justify-center shrink-0 ${isEditable ? 'cursor-pointer hover:opacity-85' : ''}`}
-            title={isEditable ? 'Click to change Southern Leyte Seal' : 'Province of Southern Leyte'}
-          >
-            <SouthernLeyteSeal size={56} customUrl={southernLeyteLogoUrl || undefined} className="h-14 w-14 object-contain" />
-          </div>
-          {isEditable && (
-            <button
-              type="button"
-              onClick={() => onEditLogo?.('southernLeyte')}
-              className="print:hidden absolute -bottom-1 -right-1 bg-white hover:bg-amber-100 text-amber-900 p-0.5 rounded-full shadow-xs border border-amber-300 cursor-pointer transition opacity-70 group-hover/logo:opacity-100"
-              title="Change Southern Leyte Seal"
-            >
-              <Camera size={10} />
-            </button>
-          )}
-        </div>
-      </div>
-
+      <ReportMarks/>
       {/* Official Hierarchy Text */}
       <div className="text-center w-full max-w-xl mx-auto space-y-0.5">
         {isEditable && onHeaderChange ? (

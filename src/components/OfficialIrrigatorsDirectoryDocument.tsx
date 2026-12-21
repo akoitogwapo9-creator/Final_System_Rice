@@ -187,7 +187,7 @@ export const OfficialIrrigatorsDirectoryDocument: React.FC<OfficialIrrigatorsDir
         officeHeader="MUNICIPAL AGRICULTURE OFFICE"
         subtitle={
           totalPages && totalPages > 1
-            ? `OFFICIAL IRRIGATORS ASSOCIATION DIRECTORY - PAGE ${pageNumber} OF ${totalPages}`
+            ? `OFFICIAL IRRIGATORS ASSOCIATION DIRECTORY - PART ${pageNumber} OF ${totalPages}`
             : undefined
         }
         onEditLogo={(logo) => setEditingLogo(logo)}
@@ -390,7 +390,7 @@ export const OfficialIrrigatorsDirectoryDocument: React.FC<OfficialIrrigatorsDir
       {/* Multi-Page Split: If Page 1 of multi-page, show continuation notice. If Page 2 or single page, show Signatories Block */}
       {isMultiPage && pageNumber === 1 ? (
         <div className="mt-auto pt-4 border-t border-slate-300 text-center font-mono text-[9pt] text-slate-600 italic">
-          *** Document continues on Page 2 for Remaining Irrigators Associations and Official Signatures ***
+          *** Continued on the following sheet for Remaining Irrigators Associations and Official Signatures ***
         </div>
       ) : (
         /* SIGNATORIES BLOCK AT BOTTOM (Fully Customizable, Clean & Aligned) */

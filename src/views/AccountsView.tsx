@@ -1,3 +1,5 @@
+import { PasswordReviews } from '../components/PasswordReviews';
+import { PasswordFields, usePasswordFields } from '../components/PasswordFields';
 import React, { useState, useMemo } from 'react';
 import { useApp } from '../context/AppContext';
 import {
@@ -48,6 +50,7 @@ import {
   EyeOff
 } from 'lucide-react';
 import { uploadFarmPhoto } from '../utils/supabaseClient';
+import { isStaffEmail } from '../utils/staffEmail';
 import { provisionLftAccount } from '../utils/staffAccounts';
 import { SafeImage } from '../components/SafeImage';
 
@@ -92,36 +95,31 @@ export const AccountsView: React.FC = () => {
     barangay: '',
     username: '',
     contactNumber: '',
-    terrain: 'NIA Irrigated Lowland & River Basin Sector',
-    areaHa: 25.0,
+    terrain: '',
+    areaHa: 0,
     status: 'Active / Certified',
     email: '',
-    puroks: 22,
+    puroks: 0,
     photoUrl: '',
   });
 
-  const [initialPassword, setInitialPassword] = useState('');
-  const [showInitialPassword, setShowInitialPassword] = useState(false);
+  const secrets = usePasswordFields(formData.username, formData.email);
   const [saveError, setSaveError] = useState('');
   const [isSaving, setIsSaving] = useState(false);
 
   const [isUploadingPhoto, setIsUploadingPhoto] = useState(false);
 
   const handleUploadOfficerPhoto = async (file: File) => {
+    setSaveError('');
     setIsUploadingPhoto(true);
     try {
       const cleanUsername = (formData.username || formData.name || 'officer').replace(/[^a-zA-Z0-9_-]/g, '_');
       const publicUrl = await uploadFarmPhoto(file, `lft_account_${cleanUsername}`);
+      if (!/^https?:\/\//i.test(publicUrl) || publicUrl.length > 2048) throw new Error();
       setFormData((prev) => ({ ...prev, photoUrl: publicUrl }));
       showToast('Officer photo uploaded to cloud storage.');
     } catch {
-      const reader = new FileReader();
-      reader.onload = (e) => {
-        if (e.target?.result) {
-          setFormData((prev) => ({ ...prev, photoUrl: e.target?.result as string }));
-        }
-      };
-      reader.readAsDataURL(file);
+      setSaveError('Photo upload failed. Retry, enter a photo URL, or leave the photo blank.');
     } finally {
       setIsUploadingPhoto(false);
     }
@@ -164,29 +162,33 @@ export const AccountsView: React.FC = () => {
   // Format uniform display tag names for barangay chips
   const formatBarangayChipName = (name: string) => getBarangayLabel(getDisplayBarangay(name), barangayProfiles);
 
+  const closeOfficerForm = () => {
+    secrets.clear();
+    setIsModalOpen(false);
+    setSaveError('');
+  };
+
   const handleOpenAdd = () => {
-    setInitialPassword('');
-    setShowInitialPassword(false);
+    secrets.clear();
     setEditingAccount(null);
     setSaveError('');
     setFormData({
       name: '',
       barangay: '',
       username: '',
-      contactNumber: '0917-000-0000',
-      terrain: 'NIA Irrigated Lowland & River Basin Sector',
-      areaHa: 20.0,
+      contactNumber: '',
+      terrain: '',
+      areaHa: 0,
       status: 'Active / Certified',
       email: '',
-      puroks: 15,
+      puroks: 0,
       photoUrl: '',
     });
     setIsModalOpen(true);
   };
 
   const handleOpenEdit = (acc: LftAccount) => {
-    setInitialPassword('');
-    setShowInitialPassword(false);
+    secrets.clear();
     setEditingAccount(acc);
     setSaveError('');
     setFormData({
@@ -198,7 +200,7 @@ export const AccountsView: React.FC = () => {
       areaHa: acc.areaHa,
       status: acc.status || 'Active / Certified',
       email: acc.email || `${acc.username.replace('@', '')}@silago-agriculture.gov.ph`,
-      puroks: acc.puroks || 20,
+      puroks: acc.puroks || 0,
       photoUrl: acc.photoUrl || '',
     });
     setIsModalOpen(true);
@@ -307,14 +309,22 @@ export const AccountsView: React.FC = () => {
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (isSaving) return;
+    if (isSaving || isUploadingPhoto) return;
     setSaveError('');
     const name = formData.name.trim();
     const email = formData.email.trim().toLowerCase();
     const assignedBarangays = parseAssignedBarangays(formData.barangay);
 
-    if (!name || !email || !assignedBarangays.length) {
-      setSaveError('Enter the officer name, registered email, and at least one assigned barangay.');
+    if (!isStaffEmail(email)) {
+      setSaveError('Enter a valid municipal email address for sign-in.');
+      return;
+    }
+    if (!assignedBarangays.length) {
+      setSaveError('Select at least one assigned barangay.');
+      return;
+    }
+    if (!name) {
+      setSaveError('Enter the officer’s full name.');
       return;
     }
     if (!/^[a-z0-9][a-z0-9._-]{1,59}$/i.test(formData.username.trim()) ||
@@ -341,26 +351,23 @@ export const AccountsView: React.FC = () => {
       terrain: formData.terrain,
       areaHa: Number(formData.areaHa) || 0,
       status: formData.status,
-      puroks: Number(formData.puroks) || 20,
+      puroks: Number(formData.puroks) || 0,
       photoUrl: formData.photoUrl.trim() || undefined
     };
-    if (!editingAccount && initialPassword.length < 8) {
-      setSaveError('Enter an initial password of at least 8 characters.');
-      return;
-    }
+    const values = secrets.read();
+    if (!editingAccount && !values) return setSaveError('Check the password requirements and confirmation.');
     setIsSaving(true);
     try {
       const saved = editingAccount
         ? await updateLftAccount(editingAccount.id, account)
-        : Boolean(await provisionLftAccount(account, initialPassword));
+        : Boolean(await provisionLftAccount(account, values!.next, values!.repeat));
       if (!saved) {
         setSaveError('Supabase could not save this LFT account. Check your connection and admin access.');
         return;
       }
-      if (!editingAccount) void syncWithSupabase();
-      setInitialPassword('');
-      setShowInitialPassword(false);
-      showToast(editingAccount ? 'LFT account updated.' : 'LFT account created and ready to sign in.');
+      if (!editingAccount) { setSearchTerm(''); await syncWithSupabase(); }
+    secrets.clear();
+      showToast(editingAccount ? 'LFT account updated.' : isAccountActive(account.status) ? 'LFT login created. The officer can now sign in.' : 'LFT account created. Activate it to allow access.');
       setIsModalOpen(false);
       setEditingAccount(null);
     } catch (error) {
@@ -447,6 +454,7 @@ export const AccountsView: React.FC = () => {
 
   return (
     <div className="space-y-6 pb-12">
+      <PasswordReviews />
       {/* Toast Notification */}
       {notification && (
         <div className="fixed bottom-6 right-6 z-50 bg-emerald-800 text-white px-4 py-3 rounded-xl shadow-2xl flex items-center gap-3 border border-emerald-600 animate-in fade-in slide-in-from-bottom-2 duration-200">
@@ -728,35 +736,39 @@ export const AccountsView: React.FC = () => {
         <div
           role="dialog"
           aria-modal="true"
-          onClick={() => setIsModalOpen(false)}
-          className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-150"
+          aria-labelledby="officer-heading"
+          className="fixed inset-0 z-[1100] flex items-center justify-center p-3 sm:p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-150"
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="bg-white rounded-2xl shadow-2xl max-w-2xl w-full max-h-[92vh] flex flex-col overflow-hidden border border-slate-200"
+            className="bg-white rounded-2xl shadow-2xl max-w-[1160px] w-full max-h-[calc(100dvh-2rem)] flex flex-col overflow-hidden border border-slate-200"
           >
-            <div className="bg-[#0c2340] text-white px-6 py-4 flex items-center justify-between shrink-0">
+            <div className="bg-emerald-950 text-white px-6 py-4 flex items-center justify-between shrink-0">
               <div className="flex items-center gap-2">
                 <Users className="w-5 h-5 text-emerald-400" />
-                <h3 className="font-serif font-bold text-base">
+                <h3 id="officer-heading" className="font-serif font-bold text-base">
                   {editingAccount ? 'Edit LFT Officer Account' : 'Add New LFT Officer Account'}
                 </h3>
               </div>
               <button
-                type="button"
-                onClick={() => setIsModalOpen(false)}
+                aria-label="Close officer form" type="button"
+                disabled={isSaving || isUploadingPhoto} onClick={closeOfficerForm}
                 className="text-slate-300 hover:text-white p-1 rounded-lg transition cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            <form onSubmit={handleSave} className="p-5 sm:p-6 space-y-4 overflow-y-auto flex-1 text-xs">
+            <form onSubmit={handleSave} className="grid min-h-0 grid-rows-[minmax(0,1fr)_auto] text-xs" aria-busy={isSaving}>
+              <div className="min-h-0 min-w-0 overflow-y-scroll overscroll-contain p-4 sm:px-6" style={{scrollbarGutter:'stable',scrollbarWidth:'auto'}} tabIndex={0} aria-label="Officer details and barangay assignments">
+              <fieldset disabled={isSaving} className="grid min-w-0 gap-4 lg:grid-cols-2">
+              <div className="min-w-0 space-y-3">
+              {!editingAccount && <p className="text-sm text-slate-600">Create the officer’s login and assign their coverage here. Fields marked * are required.</p>}
               <fieldset className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <legend className="mb-3 font-semibold text-blue-950">Account Information &amp; Login Credentials</legend>
+                <legend className="mb-3 font-semibold text-blue-950">Officer details and login</legend>
                 <div className="space-y-1">
                   <label htmlFor="lft-account-name" className="font-bold text-slate-700">Full Name *</label>
-                  <input id="lft-account-name" autoComplete="name"
+                  <input id="lft-account-name" maxLength={240} autoComplete="off" autoFocus
                     type="text"
                     required
                     value={formData.name}
@@ -767,7 +779,7 @@ export const AccountsView: React.FC = () => {
                 </div>
                 <div className="space-y-1">
                   <label htmlFor="lft-account-contact" className="font-bold text-slate-700">Contact Number</label>
-                  <input id="lft-account-contact" autoComplete="tel"
+                  <input id="lft-account-contact" maxLength={30} autoComplete="off"
                     type="tel"
                     value={formData.contactNumber}
                     onChange={(e) => setFormData({ ...formData, contactNumber: e.target.value })}
@@ -777,7 +789,7 @@ export const AccountsView: React.FC = () => {
                 </div>
                 <div className="space-y-1">
                   <label htmlFor="lft-account-username" className="font-bold text-slate-700">Login Username *</label>
-                  <input id="lft-account-username" autoComplete="username"
+                  <input id="lft-account-username" maxLength={60} autoComplete="off" autoCapitalize="none" spellCheck={false}
                     type="text"
                     required
                     value={formData.username}
@@ -787,8 +799,8 @@ export const AccountsView: React.FC = () => {
                   />
                 </div>
                 <div className="space-y-1">
-                  <label htmlFor="lft-account-email" className="font-bold text-slate-700">Official Municipal Email</label>
-                  <input id="lft-account-email" autoComplete="email"
+                  <label htmlFor="lft-account-email" className="font-bold text-slate-700">Official Municipal Email *</label>
+                  <input id="lft-account-email" maxLength={255} autoComplete="off"
                     type="email"
                     required
                     readOnly={Boolean(editingAccount?.authUserId)}
@@ -799,21 +811,7 @@ export const AccountsView: React.FC = () => {
                     className="w-full px-3 py-2 border border-slate-300 rounded-xl focus:ring-2 focus:ring-emerald-600 focus:outline-none text-xs"
                   />
                 </div>
-                {!editingAccount && (
-                  <div className="space-y-1">
-                    <label htmlFor="lft-initial-password" className="font-bold text-slate-700">Initial Password *</label>
-                    <div className="relative">
-                      <input id="lft-initial-password" type={showInitialPassword ? 'text' : 'password'}
-                        value={initialPassword} onChange={(event) => setInitialPassword(event.target.value)}
-                        minLength={8} required autoComplete="new-password"
-                        className="w-full rounded-xl border border-slate-300 px-3 py-2 pr-10 text-xs focus:outline-none focus:ring-2 focus:ring-emerald-600" />
-                      <button type="button" onClick={() => setShowInitialPassword(!showInitialPassword)}
-                        aria-label={showInitialPassword ? 'Hide initial password' : 'Show initial password'} className="absolute right-2 top-2 text-slate-600">
-                        {showInitialPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                      </button>
-                    </div>
-                  </div>
-                )}
+<label className="space-y-1 font-bold text-slate-700">Role *<select required className="block w-full rounded-md border border-slate-300 bg-slate-50 p-2" value="LFT_OFFICER" onChange={()=>{}}><option value="LFT_OFFICER">Local Farmer Technician (LFT)</option></select></label>
                 <div className="space-y-1">
                   <label htmlFor="lft-account-status" className="font-bold text-slate-700">Account Status *</label>
                   <select id="lft-account-status" required
@@ -826,16 +824,19 @@ export const AccountsView: React.FC = () => {
                     <option value="Disabled / Inactive">Disabled / Inactive</option>
                   </select>
                 </div>
+{!editingAccount && <PasswordFields fields={secrets} initial />}
               </fieldset>
 
-              {saveError && <p role="alert" className="text-xs text-red-700">{saveError}</p>}
+              
 
+              </div>
+              <div className="min-w-0 space-y-3">
               {/* Profile Picture URL Field */}
               <div className="space-y-1">
                 <div className="flex items-center justify-between">
                   <label htmlFor="lft-account-photo" className="font-bold text-slate-700 flex items-center gap-1.5 text-xs">
                     <ImageIcon className="w-3.5 h-3.5 text-emerald-600" />
-                    <span>Profile Photo (Cloud Storage / URL)</span>
+                    <span>Profile photo (optional)</span>
                   </label>
                   {isUploadingPhoto && (
                     <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-md animate-pulse">
@@ -859,8 +860,8 @@ export const AccountsView: React.FC = () => {
                       <Users className="w-5 h-5 text-slate-400" />
                     )}
                   </div>
-                  <input id="lft-account-photo" autoComplete="url"
-                    type="url"
+                  <input id="lft-account-photo" style={{ minWidth: 0 }} autoComplete="url"
+                    type="url" maxLength={2048} pattern="https?://.+"
                     value={formData.photoUrl}
                     onChange={(e) => setFormData({ ...formData, photoUrl: e.target.value })}
                     placeholder="Paste direct URL or upload photo"
@@ -900,47 +901,57 @@ export const AccountsView: React.FC = () => {
                   <div className="flex flex-wrap gap-2" aria-label="Select assigned barangays by zone">
                     {getBarangayClassifications(barangayProfiles).map((zone) => {
                       const names = OFFICIAL_15_BARANGAYS.filter((name) => getBarangayZone(name, barangayProfiles) === zone);
-                      return <button type="button" key={zone} disabled={!names.length}
-                        onClick={() => setAssignedBarangaysList(names)}
-                        className="rounded-md border border-blue-200 bg-white px-2 py-1 text-xs font-medium text-blue-800 hover:bg-blue-50 disabled:opacity-40">
+                      if (!names.length) return null;
+                      const selected = parseAssignedBarangays(formData.barangay);
+                      const complete = names.every(name => selected.includes(name));
+                      return <button type="button" key={zone} aria-pressed={complete}
+                        onClick={() => setAssignedBarangaysList(complete ? selected.filter(name => !names.some(item => item === name)) : [...new Set([...selected, ...names])])}
+                        className="rounded-md border border-blue-200 bg-white px-2 py-1 text-xs font-medium text-blue-800 hover:bg-blue-50 aria-pressed:bg-emerald-100 aria-pressed:text-emerald-900">
                         {zone}
                       </button>;
                     })}
-                    <button type="button" onClick={() => setAssignedBarangaysList(OFFICIAL_15_BARANGAYS)} className="rounded-md border border-blue-200 bg-white px-2 py-1">All 15</button>
+                    <button type="button" onClick={() => setAssignedBarangaysList(OFFICIAL_15_BARANGAYS)} className="rounded-md border border-blue-200 bg-white px-2 py-1">Select all</button>
                     <button type="button" onClick={() => setAssignedBarangaysList([])} className="rounded-md border border-slate-300 bg-white px-2 py-1">Clear</button>
                   </div>
                 </div>
-                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2 xl:grid-cols-3">
                   {OFFICIAL_15_BARANGAYS.map((name) => (
-                    <label key={name} className="flex min-w-0 items-start gap-2 rounded-md border border-slate-200 bg-white p-2 text-sm text-slate-800 has-checked:border-blue-300 has-checked:bg-blue-50">
+                    <label key={name} className="flex min-w-0 items-start gap-2 rounded-md border border-slate-200 bg-white p-2 text-xs text-slate-800 cursor-pointer has-checked:border-emerald-500 has-checked:bg-emerald-50">
                       <input type="checkbox" checked={isBarangayAssigned(name, formData.barangay)}
-                        onChange={() => toggleAssignedBarangay(name)} className="mt-0.5 h-4 w-4 shrink-0 accent-blue-700" />
+                        onChange={() => toggleAssignedBarangay(name)} className="mt-0.5 h-4 w-4 shrink-0 accent-emerald-700" />
                       <span className="min-w-0 break-words leading-snug">{getBarangayLabel(name, barangayProfiles)}</span>
                     </label>
                   ))}
                 </div>
               </div>
 
-              <div className="flex items-center justify-end gap-3 pt-4 border-t border-slate-100 shrink-0">
+              </div>
+              </fieldset>
+              </div>
+              <div className="shrink-0 border-t border-slate-200 bg-slate-50 p-3 sm:px-6">
+                {saveError && <p role="alert" className="mb-2 text-sm font-medium text-red-800">{saveError}</p>}
+                <div className="flex flex-wrap items-center justify-end gap-2">
+                <span aria-live="polite" className="mr-auto text-slate-600">{parseAssignedBarangays(formData.barangay).length} of {OFFICIAL_15_BARANGAYS.length} barangays</span>
                 <button
                   type="button"
-                  onClick={() => setIsModalOpen(false)}
+                  disabled={isSaving || isUploadingPhoto} onClick={closeOfficerForm}
                   className="px-4 py-2 border border-slate-300 text-slate-700 font-bold rounded-xl hover:bg-slate-50 transition cursor-pointer text-xs"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  disabled={isSaving}
-                  className={`px-5 py-2 font-bold rounded-xl shadow-xs transition cursor-pointer text-xs flex items-center gap-1.5 ${
-                    !isSaving
+                  disabled={isSaving || isUploadingPhoto || (!editingAccount && !secrets.valid) || !formData.barangay || !isStaffEmail(formData.email.trim()) || !formData.username.trim() || !formData.name.trim()}
+                  className={`disabled:opacity-50 disabled:cursor-not-allowed px-5 py-2 font-bold rounded-xl shadow-xs transition cursor-pointer text-xs flex items-center gap-1.5 ${
+                    !isSaving && !isUploadingPhoto && (editingAccount || secrets.valid)
                       ? 'bg-emerald-700 hover:bg-emerald-800 text-white'
                       : 'bg-slate-300 text-slate-500 cursor-not-allowed opacity-70'
                   }`}
                 >
                   <Lock className="w-3.5 h-3.5" />
-                  <span>{isSaving ? 'Saving…' : editingAccount ? 'Save Changes' : 'Create Account'}</span>
+                  <span>{isUploadingPhoto ? 'Uploading…' : isSaving ? 'Saving…' : editingAccount ? 'Save Changes' : 'Create Account'}</span>
                 </button>
+              </div>
               </div>
             </form>
           </div>

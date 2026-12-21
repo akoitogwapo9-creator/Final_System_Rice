@@ -1,3 +1,4 @@
+import { PasswordFields, usePasswordFields } from '../components/PasswordFields';
 import React, { useState, useRef } from 'react';
 import { useApp } from '../context/AppContext';
 import {
@@ -23,7 +24,7 @@ interface AdminProfileModalProps {
 }
 
 export const AdminProfileModal: React.FC<AdminProfileModalProps> = ({ isOpen, onClose }) => {
-  const { adminProfile, updateAdminProfile, updateCurrentUserPassword } = useApp();
+  const { currentUser, adminProfile, updateAdminProfile, updateCurrentUserPassword } = useApp();
 
   const [activeTab, setActiveTab] = useState<'profile' | 'security'>('profile');
 
@@ -36,11 +37,7 @@ export const AdminProfileModal: React.FC<AdminProfileModalProps> = ({ isOpen, on
   const [photoUrl, setPhotoUrl] = useState(adminProfile.photoUrl || '');
 
   // Password fields
-  const [currentPassword, setCurrentPassword] = useState('');
-  const [newPassword, setNewPassword] = useState('');
-  const [confirmPassword, setConfirmPassword] = useState('');
-  const [showCurrentPassword, setShowCurrentPassword] = useState(false);
-  const [showNewPassword, setShowNewPassword] = useState(false);
+  const secrets = usePasswordFields(currentUser?.username, currentUser?.email);
 
   // Status feedback
   const [error, setError] = useState<string | null>(null);
@@ -98,30 +95,14 @@ export const AdminProfileModal: React.FC<AdminProfileModalProps> = ({ isOpen, on
     setError(null);
     setSuccess(null);
 
-    if (!currentPassword) {
-      setError('Please enter your current password');
-      return;
-    }
-
-
-    if (newPassword.length < 6) {
-      setError('New password must be at least 6 characters long');
-      return;
-    }
-
-    if (newPassword !== confirmPassword) {
-      setError('New password and confirmation do not match');
-      return;
-    }
-
-    const passwordError = await updateCurrentUserPassword(currentPassword, newPassword);
+    const values = secrets.read();
+    if (!values || !values.current) return;
+    const passwordError = await updateCurrentUserPassword(values.current, values.next, values.repeat);
     if (passwordError) {
       setError(passwordError);
       return;
     }
-    setCurrentPassword('');
-    setNewPassword('');
-    setConfirmPassword('');
+    secrets.clear();
     setSuccess('Admin password changed successfully!');
     setTimeout(() => setSuccess(null), 3000);
   };
@@ -387,72 +368,10 @@ export const AdminProfileModal: React.FC<AdminProfileModalProps> = ({ isOpen, on
                   <Lock className="w-4 h-4 text-amber-700" />
                   <span>Change Central Admin Password</span>
                 </div>
-                <p className="text-[11px] text-amber-800">
-                  The initial Central Admin password is <code>admin123</code>. Change it here after signing in to protect the account.
-                </p>
+
               </div>
 
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">
-                  Current Password <span className="text-rose-500">*</span>
-                </label>
-                <div className="relative">
-                  <input
-                    type={showCurrentPassword ? 'text' : 'password'}
-                    required
-                    value={currentPassword}
-                    onChange={(e) => setCurrentPassword(e.target.value)}
-                    placeholder="Enter existing password"
-                    className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-blue-500 outline-hidden pr-9"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowCurrentPassword(!showCurrentPassword)}
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700"
-                  >
-                    {showCurrentPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                  </button>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">
-                    New Password <span className="text-rose-500">*</span>
-                  </label>
-                  <div className="relative">
-                    <input
-                      type={showNewPassword ? 'text' : 'password'}
-                      required
-                      value={newPassword}
-                      onChange={(e) => setNewPassword(e.target.value)}
-                      placeholder="Minimum 6 characters"
-                      className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-blue-500 outline-hidden pr-9"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowNewPassword(!showNewPassword)}
-                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700"
-                    >
-                      {showNewPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                    </button>
-                  </div>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">
-                    Confirm New Password <span className="text-rose-500">*</span>
-                  </label>
-                  <input
-                    type={showNewPassword ? 'text' : 'password'}
-                    required
-                    value={confirmPassword}
-                    onChange={(e) => setConfirmPassword(e.target.value)}
-                    placeholder="Re-type new password"
-                    className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl focus:bg-white focus:border-blue-500 outline-hidden"
-                  />
-                </div>
-              </div>
+<PasswordFields fields={secrets} current />
 
               <div className="pt-3 border-t border-slate-200 flex justify-end gap-2">
                 <button
@@ -463,7 +382,7 @@ export const AdminProfileModal: React.FC<AdminProfileModalProps> = ({ isOpen, on
                   Cancel
                 </button>
                 <button
-                  type="submit"
+type="submit" disabled={!secrets.valid}
                   className="px-5 py-2 text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl shadow-xs transition flex items-center gap-1.5 cursor-pointer"
                 >
                   <Lock className="w-4 h-4" />

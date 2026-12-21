@@ -1,3 +1,4 @@
+import {LogoRow} from './RegistryMarks';
 import React from 'react';
 import { useApp } from '../context/AppContext';
 import { Pencil } from 'lucide-react';
@@ -113,77 +114,8 @@ export const OfficialSealsTrio: React.FC<OfficialSealsTrioProps> = ({
   className = '',
   sizeClass = 'w-10 h-10',
 }) => {
-  const { daLogoUrl, silagoLogoUrl, bagOngSilagoLogoUrl } = useApp();
-
-  return (
-    <div className={`flex items-center gap-2 ${className}`}>
-      {/* 1. DA Logo Badge */}
-      <div
-        className={`${sizeClass} rounded-full overflow-hidden flex items-center justify-center bg-white shadow-sm border border-slate-200/20 aspect-square shrink-0`}
-        title="Department of Agriculture - Philippines"
-      >
-        <img
-          src={daLogoUrl || '/assets/da_logo.svg'}
-          alt="Department of Agriculture Seal"
-          className="w-full h-full object-contain p-0.5"
-          referrerPolicy="no-referrer"
-          onError={(e) => {
-            const target = e.currentTarget;
-            target.style.display = 'none';
-            const parent = target.parentElement;
-            if (parent) {
-              parent.className = `${sizeClass} rounded-full overflow-hidden flex items-center justify-center bg-[#15612D] text-[#FDE047] font-bold text-[9px] shadow-sm border border-slate-200/20 aspect-square shrink-0`;
-              parent.innerText = 'DA';
-            }
-          }}
-        />
-      </div>
-
-      {/* 2. Silago Seal Badge */}
-      <div
-        className={`${sizeClass} rounded-full overflow-hidden flex items-center justify-center bg-white shadow-sm border border-slate-200/20 aspect-square shrink-0`}
-        title="Municipality of Silago Official Seal"
-      >
-        <img
-          src={silagoLogoUrl || '/assets/silago_seal.png'}
-          alt="Municipality of Silago Seal"
-          className="w-full h-full object-contain p-0.5"
-          referrerPolicy="no-referrer"
-          onError={(e) => {
-            const target = e.currentTarget;
-            target.style.display = 'none';
-            const parent = target.parentElement;
-            if (parent) {
-              parent.className = `${sizeClass} rounded-full overflow-hidden flex items-center justify-center bg-[#0b2b64] text-white font-bold text-[9px] shadow-sm border border-slate-200/20 aspect-square shrink-0`;
-              parent.innerText = 'SILAGO';
-            }
-          }}
-        />
-      </div>
-
-      {/* 3. Bag-ong Silago Logo Badge */}
-      <div
-        className={`${sizeClass} rounded-full overflow-hidden flex items-center justify-center bg-white shadow-sm border border-slate-200/20 aspect-square shrink-0`}
-        title="Aktibo. Pursigido. Bag-ong Silago"
-      >
-        <img
-          src={bagOngSilagoLogoUrl || '/assets/bag_ong_silago.svg'}
-          alt="Bag-ong Silago Logo"
-          className="w-full h-full object-contain p-0.5"
-          referrerPolicy="no-referrer"
-          onError={(e) => {
-            const target = e.currentTarget;
-            target.style.display = 'none';
-            const parent = target.parentElement;
-            if (parent) {
-              parent.className = `${sizeClass} rounded-full overflow-hidden flex items-center justify-center bg-amber-500 text-white font-bold text-[9px] shadow-sm border border-slate-200/20 aspect-square shrink-0`;
-              parent.innerText = 'BAG-ONG';
-            }
-          }}
-        />
-      </div>
-    </div>
-  );
+  const {landingPageConfig}=useApp();
+  return <LogoRow logos={landingPageConfig.publicLogos} className={'max-w-[11rem] sm:max-w-none '+className}/>;
 };
 
 export const SouthernLeyteSeal: React.FC<SealProps> = ({ className = '', size = 48, customUrl }) => {

@@ -1,9 +1,9 @@
+import { pageNames, useLivePage, VisitorPresence } from './components/LivePage';
+import { LandingPage } from './components/LandingPage';
+import { groupRegistryRows } from './data/officeRegistry';
 import { OfficeDistributionView } from './views/OfficeDistributionView';
-import { OfficeAuditView } from './views/OfficeAuditView';
 import React, { useState, useEffect, useRef } from 'react';
 import { AppProvider, useApp } from './context/AppContext';
-import { LandingPage } from './components/LandingPage';
-import { PUBLIC_LAW_REPOSITORY_PATH, PublicLawRepositoryPage } from './views/PublicLawRepositoryPage';
 import { isPasswordRecoveryLocation, PasswordRecoveryPage } from './views/PasswordRecoveryPage';
 import { LoginModal } from './components/LoginModal';
 import { SignInToast } from './components/SignInToast';
@@ -12,6 +12,7 @@ import { ParcelDetailErrorBoundary } from './components/ParcelDetailErrorBoundar
 import { BarangayDetailModal } from './components/BarangayDetailModal';
 import { AddParcelModal } from './components/AddParcelModal';
 import { CropPlantingModal } from './components/CropPlantingModal';
+import { RegistryLogos, sidebarColor } from './components/InterfaceEditor';
 import { DaLogo, SilagoSeal, BagOngSilagoLogo, OfficialSealsTrio } from './components/Seals';
 import { DashboardView } from './views/DashboardView';
 import { LftDashboardView } from './views/LftDashboardView';
@@ -31,7 +32,7 @@ import { LftAccountSettingsModal } from './components/LftAccountSettingsModal';
 import { UnifiedSidebarNav } from './components/UnifiedSidebarNav';
 import { RiceSsistantChat } from './components/RiceSsistantChat';
 import { SafeImage } from './components/SafeImage';
-import { supabase } from './supabase';
+import { supabase, clearTabSession } from './supabase';
 import {
   clearSessionUserKeys,
   clearSessionActiveTab,
@@ -58,7 +59,8 @@ import {
   Shield
 } from 'lucide-react';
 
-const PUBLIC_PORTAL_TABS: PortalTab[] = ['evaluation', 'legal_decrees', 'map'];
+const fieldSections = [['map','GIS Rice Map'],['eartags','Rice Farm Records'],['subsidies','Crops & Seed Distribution'],['reports','Print Official Reports']] as const;
+const PUBLIC_PORTAL_TABS: PortalTab[] = [];
 
 const AppContent: React.FC = () => {
   const {
@@ -98,6 +100,34 @@ const AppContent: React.FC = () => {
   const isCentralAdmin = currentUser?.role === 'Central Admin';
 
   const [viewMode, setViewMode] = useState<'landing' | 'portal'>('landing');
+  const explorationKey = currentUser && permissions.isLftOfficer
+    ? 'silago.explored.v1.' + currentUser.username : '';
+  const [progress, setProgress] = useState<{key:string; visited:string[]; dismissed:boolean}>({key:'',visited:[],dismissed:false});
+  const ready = progress.key === explorationKey && explorationKey !== '';
+  const remaining = fieldSections.filter(([id]) => !ready || !progress.visited.includes(id));
+  const evaluationAvailable = !explorationKey || (ready && remaining.length===0);
+  useEffect(() => {
+    if (!explorationKey || viewMode!=='portal') return;
+    let saved: string[] = [];
+    let dismissed = false;
+    try {
+      const stored = JSON.parse(localStorage.getItem(explorationKey) || '{}');
+      if (Array.isArray(stored.visited)) saved = stored.visited;
+      dismissed = stored.dismissed === true;
+    } catch { /* Use this session when storage is unavailable. */ }
+    setProgress(previous => {
+      const same = previous.key===explorationKey;
+      const visited=fieldSections.map(([id])=>id).filter(id=>
+        (same ? previous.visited : saved).includes(id) || id===activeTab);
+      return {key:explorationKey, visited, dismissed: activeTab==='evaluation' && visited.length===fieldSections.length ? true : same ? previous.dismissed : dismissed};
+    });
+  },[explorationKey,viewMode,activeTab]);
+  useEffect(()=>{
+    if(!ready) return;
+    try { localStorage.setItem(explorationKey,JSON.stringify({visited:progress.visited,dismissed:progress.dismissed})); } catch {}
+    if(activeTab==='evaluation' && !evaluationAvailable) setActiveTab('lft_dashboard');
+  },[ready,progress,explorationKey,activeTab,evaluationAvailable,setActiveTab]);
+
 
   useEffect(() => {
     if (activeTab === 'photos') {
@@ -106,13 +136,13 @@ const AppContent: React.FC = () => {
     }
   }, [activeTab, isCentralAdmin, setActiveTab, setSettingsActiveSubTab]);
 
-  const [isLoginModalOpen, setIsLoginModalOpen] = useState(false);
+  const [isLoginModalOpen, setIsLoginModalOpen] = useState(() => new URLSearchParams(window.location.search).get('login') === '1');
   useEffect(() => {
     if (currentUser) {
       setViewMode('portal');
       setIsLoginModalOpen(false);
     }
-  }, [currentUser]);
+  }, [!!currentUser]);
 
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
 
@@ -120,6 +150,7 @@ const AppContent: React.FC = () => {
   const [selectedParcel, setSelectedParcel] = useState<FarmParcel | null>(null);
   const [openCertificateOnLoad, setOpenCertificateOnLoad] = useState(false);
   const [selectedBarangay, setSelectedBarangay] = useState<Barangay | null>(null);
+  const [existingTag, setExistingTag] = useState<string>();
   const [isAddParcelOpen, setIsAddParcelOpen] = useState(false);
   const [editingParcel, setEditingParcel] = useState<FarmParcel | null>(null);
   const [distributionView, setDistributionView] = useState<'inventory' | 'programs'>('inventory');
@@ -168,14 +199,14 @@ const AppContent: React.FC = () => {
         const tabParam = url.searchParams.get('tab');
         const routeTabs: Record<string, PortalTab> = {
           '/barangays': 'barangays', '/account': 'account',
-          '/admin/registry-form-customization': 'registry_form', '/admin/user-accounts': 'accounts', '/admin/activity': 'audit',
+          '/admin/registry-form-customization': 'registry_form', '/admin/user-accounts': 'accounts',
           '/gis-measure': 'gis_measure', '/subsidies': 'subsidies',
           '/map': 'map', '/dashboard': 'dashboard', '/lft_dashboard': 'lft_dashboard',
           '/brgy_dashboard': 'brgy_dashboard'
         };
         const routeTab = routeTabs[url.pathname.replace(/\/$/, '')];
         const sanitizeDeepLink = (target: PortalTab): PortalTab => {
-          if (currentUser && currentUser.role !== 'Central Admin' && ['dashboard', 'accounts', 'photos', 'registry_form', 'gis_measure', 'audit'].includes(target)) {
+          if (currentUser && currentUser.role !== 'Central Admin' && ['dashboard', 'accounts', 'photos', 'registry_form', 'gis_measure'].includes(target)) {
             return 'lft_dashboard';
           }
           return target;
@@ -198,10 +229,10 @@ const AppContent: React.FC = () => {
           } else {
             setIsLoginModalOpen(true);
           }
-        } else if (tabParam === 'evaluation') {
+        } else if (tabParam === 'evaluation' && currentUser) {
           setActiveTab('evaluation');
           setViewMode('portal');
-        } else if (tabParam && ['dashboard', 'lft_dashboard', 'brgy_dashboard', 'map', 'gis_measure', 'eartags', 'subsidies', 'reports', 'accounts', 'photos', 'settings', 'legal_decrees', 'barangays', 'account', 'registry_form', 'audit'].includes(tabParam)) {
+        } else if (tabParam && ['dashboard', 'lft_dashboard', 'brgy_dashboard', 'map', 'gis_measure', 'eartags', 'subsidies', 'reports', 'accounts', 'photos', 'settings', 'legal_decrees', 'barangays', 'account', 'registry_form'].includes(tabParam)) {
           if (!currentUser && !PUBLIC_PORTAL_TABS.includes(tabParam as PortalTab)) {
             setIsLoginModalOpen(true);
             setViewMode('landing');
@@ -243,14 +274,9 @@ const AppContent: React.FC = () => {
 
   // Enforce strict role-based & authentication route boundaries across all tabs
   useEffect(() => {
-    if (!currentUser) {
-      if (!PUBLIC_PORTAL_TABS.includes(activeTab)) {
-        setActiveTab('eartags');
-      }
-      return;
-    }
+    if (!currentUser) return;
     if (!isCentralAdmin) {
-      if (activeTab === 'dashboard' || activeTab === 'accounts' || activeTab === 'photos' || activeTab === 'registry_form' || activeTab === 'gis_measure' || activeTab === 'audit') {
+      if (activeTab === 'dashboard' || activeTab === 'accounts' || activeTab === 'photos' || activeTab === 'registry_form' || activeTab === 'gis_measure') {
         setActiveTab('lft_dashboard');
       }
     }
@@ -285,13 +311,16 @@ const AppContent: React.FC = () => {
       if (typeof window !== 'undefined') {
         const url = new URL(window.location.href);
         url.searchParams.delete('tab');
+        url.searchParams.delete('login');
         window.history.replaceState({}, '', url.toString());
       }
     } catch {}
     setViewMode('landing');
     try {
-      await supabase.auth.signOut();
+      const { error } = await supabase.auth.signOut();
+      if (error) throw error;
     } catch (e) {
+      clearTabSession();
       console.warn('Sign out notice:', e);
     }
   };
@@ -300,7 +329,7 @@ const AppContent: React.FC = () => {
     tab: PortalTab,
     subTab?: 'profile' | 'municipal' | 'featured_card' | 'display' | 'media' | 'landing'
   ) => {
-    const adminOnlyTabs: PortalTab[] = ['dashboard', 'accounts', 'photos', 'registry_form', 'gis_measure', 'audit'];
+    const adminOnlyTabs: PortalTab[] = ['dashboard', 'accounts', 'photos', 'registry_form', 'gis_measure'];
     if (!currentUser && !PUBLIC_PORTAL_TABS.includes(tab)) {
       setIsLoginModalOpen(true);
       return;
@@ -324,7 +353,7 @@ const AppContent: React.FC = () => {
 
   useEffect(() => {
     if (currentUser) return;
-    setIsAddParcelOpen(false);
+    setIsAddParcelOpen(false); setExistingTag(undefined);
     setEditingParcel(null);
     setInitialCoordsForAdd(null);
     setIsCropPlantingOpen(false);
@@ -369,7 +398,6 @@ const AppContent: React.FC = () => {
       case 'legal_decrees': return 'Legal Decrees & Ordinances Management';
       case 'barangays': return 'Manage Silago Barangays';
       case 'account': return 'My Account & Profile Settings';
-      case 'audit': return 'Activity Audit Log';
       case 'registry_form': return 'Form Customization';
       default:
         return t('common.appTitle', 'Rice Farm Registry and Georeferencing');
@@ -397,6 +425,10 @@ const AppContent: React.FC = () => {
     return descriptions[activeTab] || 'Rice Farm Registry and Georeferencing';
   };
 
+  useLivePage(!currentUser ? '' : isAddParcelOpen ? (editingParcel ? 'Edit farm' : 'Farm registration') :
+    isCropPlantingOpen ? 'Crop planting' : selectedParcel ? 'Farm details' : selectedBarangay ? 'Barangay details' :
+    isAdminProfileOpen || isLftAccountModalOpen ? 'Account details' : pageNames[activeTab]);
+
   if (isAuthLoading && !currentUser) {
     return (
       <div className="min-h-screen bg-[#0c2340] text-white flex flex-col items-center justify-center p-6 relative">
@@ -416,6 +448,13 @@ const AppContent: React.FC = () => {
     );
   }
 
+  if (currentUser && viewMode === 'landing') return <LandingPage currentUser={currentUser} language={language} setLanguage={setLanguage}
+    onOpenLogin={() => setViewMode('portal')} onNavigateToPortalTab={handleNavigateToPortalTab}/>;
+  if (!currentUser) return <>
+    <VisitorPresence login={isLoginModalOpen}/>
+    <LandingPage language={language} setLanguage={setLanguage} onOpenLogin={handleOpenLogin} onNavigateToPortalTab={handleOpenLogin}/>
+    <LoginModal isOpen={isLoginModalOpen} onClose={() => setIsLoginModalOpen(false)} onSuccess={handleLoginSuccess}/>
+  </>;
   return (
     <div className="min-h-screen bg-slate-100 text-slate-900 relative selection:bg-emerald-700 selection:text-white">
       {/* Dynamic Background Image Layer */}
@@ -435,15 +474,6 @@ const AppContent: React.FC = () => {
 
       {/* Top Offline Detection & Queued Sync Banner */}
 
-      {/* View Switcher: Public Landing Page vs Authenticated / LFT Portal */}
-      {viewMode === 'landing' ? (
-        <div className="relative z-10">
-          <LandingPage
-            onOpenLogin={handleOpenLogin}
-            onNavigateToPortalTab={(tab, subTab) => handleNavigateToPortalTab(tab as PortalTab, subTab)}
-          />
-        </div>
-      ) : (
         <div className={`app-portal relative z-10 flex ${activeTab === 'registry_form' ? 'h-dvh overflow-hidden' : 'min-h-screen'} ${bgActive && bgPhotoUrl ? 'has-portal-wallpaper bg-transparent' : 'bg-[#f4f6f1]'}`}>
           {/* Mobile Sidebar Backdrop */}
           {mobileSidebarOpen && (
@@ -455,7 +485,7 @@ const AppContent: React.FC = () => {
 
           {/* Registry navigation */}
           <aside
-            className={`portal-sidebar fixed inset-y-0 left-0 z-50 bg-gov-forest text-white flex flex-col justify-between border-r border-gov-forest-dark transition-all duration-300 lg:translate-x-0 lg:static lg:h-dvh shrink-0 ${
+            style={{backgroundColor:sidebarColor(municipalBranding.appearance)}} className={`portal-sidebar fixed inset-y-0 left-0 z-50 bg-gov-forest text-white flex flex-col justify-between border-r border-gov-forest-dark transition-all duration-300 lg:translate-x-0 lg:static lg:h-dvh shrink-0 ${
               mobileSidebarOpen ? 'translate-x-0 w-68' : '-translate-x-full lg:translate-x-0'
             } ${isSidebarCollapsed ? 'lg:w-[70px]' : 'lg:w-68'}`}
           >
@@ -463,7 +493,7 @@ const AppContent: React.FC = () => {
             {!isSidebarCollapsed ? (
               <div className="p-3.5 border-b border-white/10 space-y-2.5 shrink-0">
                 <div className="flex items-center justify-between">
-                  <OfficialSealsTrio />
+                  <RegistryLogos value={municipalBranding.appearance}/>
                   <div className="flex items-center gap-1">
                     {/* Mobile Sidebar Close Button */}
                     <button
@@ -479,7 +509,7 @@ const AppContent: React.FC = () => {
                 <div>
                   <div className="flex items-center justify-between gap-1.5">
                     <span className="text-[9.5px] font-semibold px-1.5 py-0.5 rounded-sm bg-white/10 text-emerald-100 border border-white/15 uppercase tracking-wider inline-block">
-                      {isCentralAdmin ? 'Central Admin' : permissions.isLftOfficer ? 'LFT Officer' : 'Visitor'}
+                      {isCentralAdmin ? 'Central Admin' : permissions.isLftOfficer ? 'LFT Officer' : 'Staff'}
                     </span>
                     {!isOnline ? (
                       <button
@@ -535,7 +565,7 @@ const AppContent: React.FC = () => {
                   </div>
                   <div className="min-w-0 flex-1">
                     <span className="text-xs font-semibold text-white block truncate leading-tight">
-                      {currentUser?.name || (isCentralAdmin ? adminProfile.name : 'Public Visitor')}
+                      {currentUser?.name || (isCentralAdmin ? adminProfile.name : 'Staff')}
                     </span>
                     <span className="text-[10px] text-white/65 block truncate leading-tight mt-0.5">
                       {currentUser?.title || (isCentralAdmin ? adminProfile.title : 'View-Only Mode (Sign in to edit)')}
@@ -589,7 +619,7 @@ const AppContent: React.FC = () => {
             ) : (
               /* Collapsed Mini Header for Desktop */
               <div className="p-2.5 border-b border-white/10 flex flex-col items-center space-y-2 shrink-0">
-                <SilagoSeal size={28} />
+                <RegistryLogos compact value={municipalBranding.appearance}/>
                 <button
                   type="button"
                   onClick={() => setIsSidebarCollapsed(false)}
@@ -611,7 +641,7 @@ const AppContent: React.FC = () => {
                     }
                   }}
                   className="relative cursor-pointer group"
-                  title={!currentUser ? 'Public Visitor - Click to Sign In' : `${currentUser?.name || (isCentralAdmin ? adminProfile.name : 'Authorized LFT')} - Settings`}
+                  title={!currentUser ? 'Staff - Click to Sign In' : `${currentUser?.name || (isCentralAdmin ? adminProfile.name : 'Authorized LFT')} - Settings`}
                 >
                   <div className="w-8 h-8 rounded-md bg-emerald-800 text-white font-bold flex items-center justify-center text-xs overflow-hidden border border-white/20">
                     {(currentUser?.photoUrl || (isCentralAdmin && adminProfile.photoUrl)) ? (
@@ -662,14 +692,10 @@ const AppContent: React.FC = () => {
             )}
 
             {/* Unified Accordion Sidebar Navigation Component */}
-            <UnifiedSidebarNav
+            <UnifiedSidebarNav showEvaluation={evaluationAvailable}
               activeTab={activeTab}
               onNavigateTab={(tab) => {
                 handleNavigateToPortalTab(tab);
-                setMobileSidebarOpen(false);
-              }}
-              onOpenPublicPortal={() => {
-                setViewMode('landing');
                 setMobileSidebarOpen(false);
               }}
               onOpenAddParcel={() => {
@@ -690,7 +716,7 @@ const AppContent: React.FC = () => {
               isAuthenticated={Boolean(currentUser)}
               isCentralAdmin={isCentralAdmin}
               isSidebarCollapsed={isSidebarCollapsed}
-              parcelsCount={parcels.length}
+              parcelsCount={groupRegistryRows(parcels).length}
             />
 
             {/* Bottom Controls */}
@@ -730,6 +756,7 @@ const AppContent: React.FC = () => {
                   <span className="text-slate-400 font-medium">GIS Synced</span>
                 </div>
 
+                <button type="button" onClick={()=>{setMobileSidebarOpen(false); setViewMode('landing'); window.scrollTo(0,0);}} className="w-full block rounded border border-white/20 p-2 text-center text-xs text-white hover:bg-white/10">View landing page</button>
                 {/* Sign Out Button */}
                 <button
                   type="button"
@@ -793,9 +820,7 @@ const AppContent: React.FC = () => {
                   )}
                 </button>
 
-                <span className="hidden sm:flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-gov-line bg-gov-canvas p-0.5">
-                  <SilagoSeal size={28} className="h-full w-full rounded-full object-contain" />
-                </span>
+                <RegistryLogos compact value={municipalBranding.appearance}/>
 
                 <div className="min-w-0">
                   <div className="flex items-center gap-2 flex-wrap">
@@ -803,7 +828,7 @@ const AppContent: React.FC = () => {
                       {municipalBranding?.municipalityName ? municipalBranding.municipalityName.toUpperCase() : 'MUNICIPALITY OF SILAGO'}
                     </span>
                     <span className="gov-badge gov-badge-green">
-                      {isCentralAdmin ? 'Admin' : permissions.isLftOfficer ? 'LFT Officer' : 'Public'}
+                      {isCentralAdmin ? 'Admin' : permissions.isLftOfficer ? 'LFT Officer' : 'Staff'}
                     </span>
                     <span className="hidden md:inline text-[10.5px] font-semibold uppercase tracking-widest text-gov-muted truncate">
                       {municipalBranding?.registryTitle ? municipalBranding.registryTitle.toUpperCase() : 'MUNICIPAL RICE REGISTRY & GEOREFERENCING'}
@@ -852,7 +877,7 @@ const AppContent: React.FC = () => {
                   </div>
                   <div className="hidden sm:flex flex-col text-left">
                     <span className="text-xs font-semibold text-gov-ink leading-tight">
-                      {currentUser?.name || 'Public Visitor'}
+                      {currentUser?.name || 'Staff'}
                     </span>
                     <span className="text-[10px] text-gov-muted leading-tight">
                       {currentUser?.title || 'View-Only Mode · Sign In to Edit'}
@@ -880,6 +905,23 @@ const AppContent: React.FC = () => {
                 />
               )}
 
+              {ready && activeTab==='lft_dashboard' && remaining.length>0 && (
+                <div className="mx-auto mb-3 flex max-w-7xl flex-wrap items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-3 text-xs">
+                  <strong>Explore the system · {fieldSections.length-remaining.length}/{fieldSections.length}</strong>
+                  {remaining.map(([id,title])=><button type="button" key={id} onClick={()=>setActiveTab(id)}
+                    className="rounded-md border border-slate-200 px-2.5 py-1 font-medium text-emerald-800 hover:bg-emerald-50">{title}</button>)}
+                </div>
+              )}
+              {ready && evaluationAvailable && !progress.dismissed && activeTab!=='evaluation' && (
+                <aside role="status" className="fixed bottom-5 left-4 z-40 max-w-[min(22rem,85vw)] rounded-xl border border-emerald-200 bg-white p-4 text-sm shadow-lg sm:left-1/2 sm:-translate-x-1/2">
+                  <strong>Quality &amp; Evaluation (ISO 25010)</strong>
+                  <p className="mt-1 text-slate-600">You’ve explored all four sections. How was your experience?</p>
+                  <div className="mt-3 flex gap-3">
+                    <button type="button" className="rounded bg-emerald-800 px-3 py-2 text-white" onClick={()=>setActiveTab('evaluation')}>Start evaluation</button>
+                    <button type="button" onClick={()=>setProgress(prev=>({...prev,dismissed:true}))}>Later</button>
+                  </div>
+                </aside>
+              )}
               {activeTab === 'lft_dashboard' && Boolean(currentUser) && (
                 <LftDashboardView
                   onNavigateToTab={(tab) => setActiveTab(tab)}
@@ -937,6 +979,13 @@ const AppContent: React.FC = () => {
 
               {activeTab === 'eartags' && (
                 <DatabaseView
+                  onAddFarm={parcel => {
+                    if (!currentUser || !permissions.canAddParcels) return;
+                    setEditingParcel(null);
+                    setInitialCoordsForAdd(null);
+                    setExistingTag(parcel.tagNumber);
+                    setIsAddParcelOpen(true);
+                  }}
                   initialSearchQuery={databaseSearchFilter}
                   openCertificateOnLoad={openCertificateOnLoad}
                   onCertificateRouteHandled={() => setOpenCertificateOnLoad(false)}
@@ -965,7 +1014,6 @@ const AppContent: React.FC = () => {
                     setCropTargetParcel(p || null);
                     setIsCropPlantingOpen(true);
                   }}
-                  onOpenPublicInterface={() => setViewMode('landing')}
                   onNavigateToReports={(b) => {
                     if (b) setReportBarangayFilter(b);
                     setActiveTab('reports');
@@ -992,17 +1040,15 @@ const AppContent: React.FC = () => {
                   }} /> : <SubsidiesView />}
                 </div>
               )}
-              {activeTab === 'audit' && isCentralAdmin && <OfficeAuditView />}
 
               {activeTab === 'reports' && <ReportsView initialBarangay={reportBarangayFilter} />}
 
               {activeTab === 'accounts' && isCentralAdmin && <AccountsView />}
 
-              {activeTab === 'evaluation' && <EvaluationView />}
+              {activeTab === 'evaluation' && evaluationAvailable && <EvaluationView />}
 
               {activeTab === 'settings' && isCentralAdmin && (
                 <SettingsView
-                  onNavigateToLanding={() => setViewMode('landing')}
                   onManageBarangays={() => handleNavigateToPortalTab('barangays')}
                 />
               )}
@@ -1039,7 +1085,6 @@ const AppContent: React.FC = () => {
             </main>
           </div>
         </div>
-      )}
 
       {/* Global Modals */}
       <LoginModal
@@ -1078,9 +1123,10 @@ const AppContent: React.FC = () => {
       />
 
       <AddParcelModal
+        existingTag={existingTag}
         isOpen={Boolean(currentUser) && isAddParcelOpen}
         onClose={() => {
-          setIsAddParcelOpen(false);
+          setIsAddParcelOpen(false); setExistingTag(undefined);
           setEditingParcel(null);
           setInitialCoordsForAdd(null);
         }}
@@ -1178,17 +1224,19 @@ const AppContent: React.FC = () => {
   );
 };
 
+function PublicHome() {
+  const [language,setLanguage] = useState<'EN'|'CEB'>('EN');
+  const openStaff = () => {
+    if (window.self !== window.top) return;
+    window.location.assign('/?login=1');
+  };
+  return <><VisitorPresence/><LandingPage language={language} setLanguage={setLanguage} onOpenLogin={openStaff} onNavigateToPortalTab={openStaff}/></>;
+}
+
 export function App() {
-  const path = typeof window !== 'undefined' ? window.location.pathname.replace(/\/$/, '') : '';
-  const isPublicLawPage = path === PUBLIC_LAW_REPOSITORY_PATH;
-
+  if (window.location.pathname.replace(/\/$/, '') === '/welcome') return <PublicHome/>;
   if (isPasswordRecoveryLocation) return <PasswordRecoveryPage />;
-
-  return (
-    <AppProvider syncPortalNavigation={!isPublicLawPage}>
-      {isPublicLawPage ? <PublicLawRepositoryPage /> : <AppContent />}
-    </AppProvider>
-  );
+  return <AppProvider syncPortalNavigation><AppContent /></AppProvider>;
 }
 
 export default App;

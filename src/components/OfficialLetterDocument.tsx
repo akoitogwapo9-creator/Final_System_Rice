@@ -218,8 +218,8 @@ export const OfficialLetterDocument: React.FC<OfficialLetterDocumentProps> = ({
         subtitle={
           totalPages && totalPages > 1
             ? pageNumber === 2
-              ? 'TRANSMITTAL MEMORANDUM (PAGE 2: OFFICIAL CERTIFICATION & SIGNATURES)'
-              : 'TRANSMITTAL MEMORANDUM (PAGE 1: NARRATIVE & AGRICULTURAL METRICS)'
+              ? 'TRANSMITTAL MEMORANDUM (PART 2: OFFICIAL CERTIFICATION & SIGNATURES)'
+              : 'TRANSMITTAL MEMORANDUM (PART 1: NARRATIVE & AGRICULTURAL METRICS)'
             : undefined
         }
         onEditLogo={(logo) => handleOpenLogoEditor(logo)}
@@ -690,7 +690,7 @@ export const OfficialLetterDocument: React.FC<OfficialLetterDocumentProps> = ({
           {/* Continuation prompt on Page 1 if multi-page */}
           {totalPages === 2 && pageNumber === 1 && (
             <div className="mt-auto pt-4 border-t border-slate-300 text-center font-mono text-[9pt] text-slate-600 italic">
-              *** Document continues on Page 2 for Official Verification and Signatures ***
+              *** Continued on the following sheet for Official Verification and Signatures ***
             </div>
           )}
         </>

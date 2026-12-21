@@ -25,18 +25,22 @@ export const memoryAuthStorage = {
 
 clearLegacyLocalAuthStorage();
 
-// Browser sessionStorage (isolated per tab/window/browser run) or in-memory fallback
-const browserAuthStorage = typeof window !== 'undefined' && window.sessionStorage
-  ? window.sessionStorage
-  : memoryAuthStorage;
+const authKey = getTabAuthStorageKey();
+const authStorage = authKey === 'silago-auth-memory' ? memoryAuthStorage : window.sessionStorage;
+
+export function clearTabSession() {
+  for (const suffix of ['', '-code-verifier', '-user']) {
+    authStorage.removeItem(authKey + suffix);
+  }
+}
 
 export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
   auth: {
     persistSession: true,
     autoRefreshToken: true,
     detectSessionInUrl: true,
-    storageKey: getTabAuthStorageKey(),
-    storage: browserAuthStorage,
+    storageKey: authKey,
+    storage: authStorage,
   },
   realtime: {
     params: {

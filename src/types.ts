@@ -1,6 +1,7 @@
 export interface Barangay {
   name: string;
   puroks: number;
+  purokNames?: string[];
   terrain: string;
   registeredSwine: number; // registered farm parcels
   registeredRaisers: number; // registered farmers
@@ -181,7 +182,7 @@ export const isAccountActive = (status?: string): boolean => {
 
 export type Language = 'EN' | 'CEB';
 
-export type PortalTab = 'dashboard' | 'lft_dashboard' | 'brgy_dashboard' | 'map' | 'gis_measure' | 'eartags' | 'subsidies' | 'reports' | 'accounts' | 'photos' | 'evaluation' | 'settings' | 'legal_decrees' | 'barangays' | 'account' | 'registry_form' | 'audit';
+export type PortalTab = 'dashboard' | 'lft_dashboard' | 'brgy_dashboard' | 'map' | 'gis_measure' | 'eartags' | 'subsidies' | 'reports' | 'accounts' | 'photos' | 'evaluation' | 'settings' | 'legal_decrees' | 'barangays' | 'account' | 'registry_form';
 
 export type SubsidyCategory = 'Seedlings / Seeds' | 'Fertilizer' | 'Farm Input Pack' | 'Cash / Voucher';
 
@@ -263,6 +264,7 @@ export interface ReportConfig {
 }
 
 export interface OfficeContactInfo {
+  facebook?: string;
   schedule: string;
   hotline: string;
   mobile: string;
@@ -270,6 +272,7 @@ export interface OfficeContactInfo {
 }
 
 export interface MunicipalBrandingSettings {
+  appearance?: import('./components/InterfaceEditor').Appearance;
   municipalityName: string;
   registryTitle: string;
   officeName: string;
@@ -290,6 +293,7 @@ export interface MandateCardItem {
 }
 
 export interface LandingPageConfig {
+  publicLogos?: string[];
   // Hero Badges & Headlines
   heroBadge: string;
   heroPwaBadge: string;

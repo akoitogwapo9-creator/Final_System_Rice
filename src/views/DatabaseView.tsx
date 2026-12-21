@@ -1,4 +1,5 @@
-import { farmLabel } from '../data/officeRegistry';
+import { OfficialSealsTrio as SharedMarks } from '../components/Seals';
+import { farmLabel, groupRegistryRows } from '../data/officeRegistry';
 import { formatRegistryDate, formatRegistryName } from '../data/registryPreferences';
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { useApp } from '../context/AppContext';
@@ -67,6 +68,7 @@ interface DatabaseViewProps {
   onSelectParcel: (parcel: FarmParcel) => void;
   onEditParcel: (parcel: FarmParcel) => void;
   onOpenAddParcel: () => void;
+  onAddFarm: (parcel: FarmParcel) => void;
   onOpenCropPlanting?: (parcel?: FarmParcel | null) => void;
   onOpenPublicInterface?: () => void;
   onNavigateToReports?: (barangay?: string) => void;
@@ -80,6 +82,7 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
   onSelectParcel,
   onEditParcel,
   onOpenAddParcel,
+  onAddFarm,
   onOpenCropPlanting,
   onOpenPublicInterface,
   onNavigateToReports,
@@ -449,12 +452,17 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
     return count;
   }, [activeAdvancedFilterCount, searchQuery, searchScope, selectedBarangay, statusFilter, showArchived]);
 
-  const totalPages = Math.ceil(filteredParcels.length / itemsPerPage) || 1;
-
+  const farmerGroups = useMemo(() => groupRegistryRows(filteredParcels), [filteredParcels]);
+  const totalPages = Math.max(1, Math.ceil(farmerGroups.length / itemsPerPage));
+  useEffect(() => setCurrentPage(page => Math.min(page, totalPages)), [totalPages]);
   const paginatedParcels = useMemo(() => {
     const start = (currentPage - 1) * itemsPerPage;
-    return filteredParcels.slice(start, start + itemsPerPage);
-  }, [filteredParcels, currentPage, itemsPerPage]);
+    return farmerGroups.slice(start, start + itemsPerPage).flatMap((farms,groupIndex) => {
+      const area = farms.reduce((sum,p) => sum + Number(p.areaHa ?? p.weightKg ?? 0),0);
+      const editingGroup = farms.some(p => p.tagNumber === editingTag && inlineEditData !== null);
+      return farms.map((parcel, index) => ({parcel, index, groupIndex, farms, area, editingGroup}));
+    });
+  }, [farmerGroups, currentPage, itemsPerPage, editingTag, inlineEditData]);
 
   const certificateCandidates = useMemo(
     () => filteredParcels.filter((parcel) => {
@@ -898,7 +906,7 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
           <div className="flex items-center gap-2 flex-wrap">
             <h2 className="gov-heading text-xl">{t('database.title', 'Rice Records Registry')}</h2>
             <span className="gov-badge gov-badge-green">
-              {filteredParcels.length} Parcels
+              {farmerGroups.length} {farmerGroups.length===1?"farmer":"farmers"} · {filteredParcels.length} {filteredParcels.length===1?"farm":"farms"}
             </span>
             {currentUser?.barangay && currentUser?.role !== 'Central Admin' && (
               <span className="gov-badge gov-badge-neutral">
@@ -1008,7 +1016,7 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
                 className="px-4 py-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-bold flex items-center gap-1.5 shadow-sm transition cursor-pointer"
               >
                 <Plus className="w-4 h-4" />
-                <span>+ Register Farmer &amp; Farm</span>
+                <span>Register farmer or farm</span>
               </button>
               {onOpenCropPlanting && (
                 <button
@@ -1242,7 +1250,7 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
               {totalActiveFilterCount} active filter{totalActiveFilterCount !== 1 ? 's' : ''}
             </span>
             <span>
-              Showing {paginatedParcels.length > 0 ? `${(currentPage - 1) * itemsPerPage + 1}-${Math.min(currentPage * itemsPerPage, filteredParcels.length)}` : '0-0'} of {filteredParcels.length} matching rice farms
+              Showing {paginatedParcels.length > 0 ? `${(currentPage - 1) * itemsPerPage + 1}-${Math.min(currentPage * itemsPerPage, farmerGroups.length)}` : '0-0'} of {farmerGroups.length} farmers · {paginatedParcels.length} farms on this page
             </span>
             {totalActiveFilterCount > 0 && (
               <button
@@ -1342,7 +1350,7 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
 
                 {/* 2. PARCEL ID TAG */}
                 <th className="w-40 min-w-[150px] py-2.5 px-3 text-left whitespace-nowrap text-gov-muted border-r border-gov-line">
-                  PARCEL ID TAG
+                  FARM / PARCEL ID
                 </th>
 
                 {/* 3. FARMER NAME */}
@@ -1422,7 +1430,7 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
                   </td>
                 </tr>
               ) : (
-                paginatedParcels.map((parcel, idx) => {
+                paginatedParcels.map(({ parcel, index, groupIndex: idx, farms, area, editingGroup }) => {
                   const isAuthorized = isUserAuthorizedForBarangay(currentUser, parcel.barangay);
                   const isEditing = editingTag === parcel.tagNumber && inlineEditData !== null;
                   const isSelected = selectedTags.includes(parcel.tagNumber);
@@ -1638,35 +1646,27 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
                       }`}
                     >
                       {/* 1. [Checkbox Selection] */}
-                      <td className="w-10 min-w-[40px] max-w-[40px] py-2.5 px-2 text-center whitespace-nowrap border-r border-stone-200">
-                        <input
-                          type="checkbox"
-                          checked={isSelected}
-                          onChange={(e) => {
-                            e.stopPropagation();
-                            handleToggleSelectRow(parcel.tagNumber);
-                          }}
-                          className="w-4 h-4 text-emerald-600 rounded border-stone-300 focus:ring-emerald-500 cursor-pointer transition"
-                          title={`Select ${parcel.swineNameOrId || parcel.raiserName}`}
-                        />
+                      <td
+                        onClick={(event) => event.stopPropagation()}
+                        className="w-10 min-w-[40px] max-w-[40px] cursor-default border-r border-stone-200 p-0"
+                      >
+                        <label className="flex min-h-11 w-full cursor-pointer items-center justify-center">
+                          <input
+                            type="checkbox"
+                            checked={isSelected}
+                            onChange={() => handleToggleSelectRow(parcel.tagNumber)}
+                            aria-label={`Select ${farmLabel(parcel)} — ${parcel.raiserName}, ${parcel.tagNumber}`}
+                            className="h-4 w-4 cursor-pointer rounded border-stone-300 accent-emerald-700 focus-visible:ring-2 focus-visible:ring-emerald-500"
+                          />
+                        </label>
                       </td>
 
-                      {/* 2. PARCEL ID TAG */}
-                      <td className="w-40 min-w-[150px] py-2.5 px-3 text-left whitespace-nowrap border-r border-stone-200">
+                      <td className="py-2 px-3 border-r border-stone-200">
                         <div className="flex flex-col items-start gap-1">
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              onSelectParcel(parcel);
-                            }}
-                            className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded bg-gov-canvas hover:bg-gov-canvas/80 border border-gov-line text-gov-ink font-mono text-[11px] font-bold tracking-tight cursor-pointer transition"
-                            title="Click to open Farmer Profile Dossier"
-                          >
-                            <span className="text-gov-muted text-[10px]">#</span>
-                            <span>{parcel.swineNameOrId || parcel.tagNumber}</span>
-                            <span className="text-xs font-semibold text-emerald-800">{farmLabel(parcel)} · {parcel.parcelVerificationStatus || 'Pending Verification'}</span>
+                          <button type="button" className="text-xs font-bold text-emerald-800 hover:underline" onClick={e=>{e.stopPropagation();onSelectParcel(parcel);}}>
+                            {farmLabel(parcel)} · {parcel.tagNumber}
                           </button>
+                          <span className="text-[11px] text-slate-600">{parcel.parcelVerificationStatus || 'Pending Verification'}</span>
                           {(parcel.is_pending_sync || parcel.isPendingSync) && (
                             <span
                               className="inline-flex items-center gap-1 text-[9px] font-extrabold text-amber-800 bg-amber-100/90 border border-amber-300 px-1.5 py-0.5 rounded-full animate-pulse"
@@ -1680,8 +1680,8 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
                       </td>
 
                       {/* 3. FARMER NAME */}
-                      <td className="w-56 min-w-[210px] py-2 px-3 whitespace-nowrap border-r border-stone-200">
-                        <div className="flex items-center gap-2">
+                      {(index===0 || editingGroup) && <td rowSpan={editingGroup ? 1 : farms.length} className="w-56 min-w-[210px] py-2 px-3 whitespace-nowrap border-r border-stone-200">
+                        {!editingGroup && <div className="flex items-center gap-2">
                           <button
                             type="button"
                             onClick={(e) => {
@@ -1710,9 +1710,15 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
                             >
                               {getFarmerDisplayName(parcel)}
                             </span>
+                            <span className="text-[11px] text-slate-600">{parcel.swineNameOrId || 'No RSBSA'}</span>
+                            <span className="text-xs text-emerald-800">{farms.length} {farms.length === 1 ? 'farm' : 'farms'} · {area.toFixed(2)} ha</span>
+                            {permissions.canAddParcels && isAuthorized && (
+                              <button type="button" className="mt-1 self-start text-xs font-semibold text-emerald-800 hover:underline"
+                                onClick={event => {event.stopPropagation();onAddFarm(parcel);}}>+ Add farm</button>
+                            )}
                           </div>
-                        </div>
-                      </td>
+                        </div>}
+                      </td>}
 
                       {/* 4. BARANGAY */}
                       <td className="w-36 min-w-[130px] py-2 px-3 whitespace-nowrap text-xs font-semibold text-gov-ink border-r border-stone-200">
@@ -1849,7 +1855,7 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
           <div className="flex items-center gap-2">
             <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
             <span>
-              Showing {paginatedParcels.length > 0 ? `${(currentPage - 1) * itemsPerPage + 1}-${Math.min(currentPage * itemsPerPage, filteredParcels.length)}` : '0-0'} of {filteredParcels.length} matching rice farms
+              Showing {paginatedParcels.length > 0 ? `${(currentPage - 1) * itemsPerPage + 1}-${Math.min(currentPage * itemsPerPage, farmerGroups.length)}` : '0-0'} of {farmerGroups.length} farmers · {paginatedParcels.length} farms on this page
             </span>
             <span className="text-stone-300">&bull;</span>
             <span>
@@ -1859,7 +1865,7 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
 
           <div className="flex items-center gap-2">
             <div className="flex items-center gap-1 mr-2 text-[11px] text-stone-500">
-              <span>Per page:</span>
+              <span>Farmers per page:</span>
               <select
                 value={itemsPerPage}
                 onChange={(e) => {
@@ -2144,10 +2150,7 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
                 }}
               >
               {/* Official Seal Header */}
-              <div className="flex items-center justify-between gap-2 border-b-2 border-emerald-900/20 pb-4">
-                <div className="w-14 h-14 shrink-0 flex items-center justify-center">
-                  <DaLogo className="w-14 h-14" />
-                </div>
+              <div className="flex flex-col items-center gap-2 border-b-2 border-emerald-900/20 pb-4"><SharedMarks/>
 
                 <div className="text-center space-y-0.5">
                   <div className="text-[10px] sm:text-xs font-bold uppercase tracking-widest text-slate-600">
@@ -2164,9 +2167,6 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
                   </div>
                 </div>
 
-                <div className="w-14 h-14 shrink-0 flex items-center justify-center">
-                  <SilagoSeal className="w-14 h-14" />
-                </div>
               </div>
 
               {/* Certificate Title */}
@@ -2314,15 +2314,14 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
             <div className="p-8 space-y-6 text-xs text-slate-800 printable-document bg-white">
               {/* Official Header */}
               <div className="text-center border-b-2 border-emerald-800 pb-4">
-                <div className="flex items-center justify-center gap-4 mb-2">
-                  <DaLogo size={56} className="h-14 w-14 object-contain shrink-0" />
+                <div className="flex flex-col items-center gap-2 mb-2">
+                  <SharedMarks/>
                   <div>
                     <p className="text-[11px] uppercase tracking-wider text-slate-600 font-medium">Republic of the Philippines</p>
                     <p className="text-[11px] uppercase tracking-wider text-slate-600 font-medium">{municipalBranding.provinceText}</p>
                     <h2 className="text-base font-black text-emerald-950 tracking-tight">{municipalBranding.municipalityName}</h2>
                     <h3 className="text-xs font-bold text-emerald-800">OFFICE OF THE MUNICIPAL AGRICULTURIST</h3>
                   </div>
-                  <SilagoSeal size={56} className="h-14 w-14 object-contain shrink-0" />
                 </div>
                 <h4 className="text-sm font-black uppercase text-slate-900 mt-3 tracking-wide">
                   OFFICIAL RICE FARM REGISTRY &amp; MONITORING SUMMARY REPORT

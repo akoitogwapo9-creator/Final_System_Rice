@@ -1,3 +1,4 @@
+import { PasswordFields, usePasswordFields } from '../components/PasswordFields';
 import React, { useMemo, useState, useEffect, useRef, useCallback } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
@@ -830,6 +831,15 @@ export function BarangaysView({ onNavigate, onMeasureBarangay }: { onNavigate: (
                   <td className="px-4 py-3.5 font-semibold text-slate-900">
                     {getBarangayLabel(b.name, barangayProfiles)}
                     <div className="mt-1 font-normal text-slate-600">{getPublicSectorLabel(getBarangayPublicSector(b.name, barangayProfiles), landingPageConfig)}</div>
+                      <button
+                        type="button"
+                        onClick={() => setEditingBarangayModal(b)}
+                        className="mt-2 inline-flex items-center gap-1 text-[11px] font-semibold text-blue-800 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-lg px-2.5 py-1 transition cursor-pointer"
+                        title="Edit barangay details"
+                      >
+                        <Pencil className="w-3 h-3 text-blue-700" />
+                        <span>Edit name &amp; zone</span>
+                      </button>
                   </td>
                   <td className="px-4 py-3.5">
                     <span className={`inline-flex rounded-full border px-2.5 py-0.5 text-xs font-semibold ${zoneColors[getBarangayZone(b.name, barangayProfiles)] || 'border-slate-200 bg-slate-50 text-slate-700'}`}>
@@ -847,15 +857,6 @@ export function BarangaysView({ onNavigate, onMeasureBarangay }: { onNavigate: (
                   </td>
                   <td className="px-4 py-3.5 text-right">
                     <div className="inline-flex items-center gap-1">
-                      <button
-                        type="button"
-                        onClick={() => setEditingBarangayModal(b)}
-                        className="inline-flex items-center gap-1 text-[11px] font-semibold text-blue-800 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-lg px-2.5 py-1 transition cursor-pointer"
-                        title="Edit barangay details"
-                      >
-                        <Pencil className="w-3 h-3 text-blue-700" />
-                        <span>Edit</span>
-                      </button>
                       <button
                         type="button"
                         onClick={() => handleSelectBarangay(b)}
@@ -899,9 +900,7 @@ export function AccountProfileView({ onSignOut }: { onSignOut: () => void }) {
   const { currentUser, updateCurrentUserProfile, updateCurrentUserPassword } = useApp();
   const [name, setName] = useState(currentUser?.name || 'Admin');
   const [phone, setPhone] = useState(currentUser?.contactNumber || '');
-  const [current, setCurrent] = useState('');
-  const [next, setNext] = useState('');
-  const [confirm, setConfirm] = useState('');
+  const secrets = usePasswordFields(currentUser?.username, currentUser?.email);
   const [notice, setNotice] = useState('');
 
   const save = () => {
@@ -911,18 +910,14 @@ export function AccountProfileView({ onSignOut }: { onSignOut: () => void }) {
   };
 
   const password = async () => {
-    if (next.length < 6 || next !== confirm) {
-      setNotice('Use at least 6 characters and confirm the new password.');
-      return;
-    }
-    const passwordError = await updateCurrentUserPassword(current, next);
+    const values = secrets.read();
+    if (!values || !values.current) return;
+    const passwordError = await updateCurrentUserPassword(values.current, values.next, values.repeat);
     if (passwordError) {
       setNotice(passwordError);
       return;
     }
-    setCurrent('');
-    setNext('');
-    setConfirm('');
+    secrets.clear();
     setNotice('Password updated successfully.');
     setTimeout(() => setNotice(''), 4000);
   };
@@ -1026,39 +1021,7 @@ export function AccountProfileView({ onSignOut }: { onSignOut: () => void }) {
             <h3 className="text-base font-bold text-slate-900">Account Security &amp; Password</h3>
           </div>
 
-          <div>
-            <label className="block text-xs font-bold text-slate-700 mb-1.5">Current Password</label>
-            <input
-              type="password"
-              className={input}
-              value={current}
-              onChange={(e) => setCurrent(e.target.value)}
-              placeholder="Enter current password"
-            />
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1.5">New Password</label>
-              <input
-                type="password"
-                className={input}
-                value={next}
-                onChange={(e) => setNext(e.target.value)}
-                placeholder="At least 6 characters"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1.5">Confirm New Password</label>
-              <input
-                type="password"
-                className={input}
-                value={confirm}
-                onChange={(e) => setConfirm(e.target.value)}
-                placeholder="Re-type new password"
-              />
-            </div>
-          </div>
+<PasswordFields fields={secrets} current />
 
           <p className="text-[11px] text-slate-400 leading-relaxed">
             Keep your credentials secure. As a designated officer, your login authorizes rice registrations, certificate verifications, and seasonal reports.
@@ -1067,7 +1030,7 @@ export function AccountProfileView({ onSignOut }: { onSignOut: () => void }) {
           <div className="pt-2 flex justify-end">
             <button
               type="button"
-              onClick={password}
+              disabled={!secrets.valid} onClick={password}
               className="inline-flex items-center gap-2 rounded-xl bg-[#1e293b] hover:bg-[#0f172a] px-4 py-2.5 text-xs font-bold text-white shadow-sm transition cursor-pointer"
             >
               <ShieldCheck className="h-4 w-4" />

@@ -19,11 +19,16 @@ export function EditBarangayDialog({ barangay, onClose, onSave }: EditBarangayDi
   const dialog = useRef<HTMLDialogElement>(null);
   const [name, setName] = useState(() => getBarangayLabel(barangay.name, barangayProfiles));
   const [zone, setZone] = useState(() => getBarangayZone(barangay.name, barangayProfiles));
-  const [sector, setSector] = useState(() => getBarangayPublicSector(barangay.name, barangayProfiles));
+  const [otherSector, setSector] = useState(() => getBarangayPublicSector(barangay.name, barangayProfiles));
+  const sector = zone === 'Coastal' ? 'coastal' : zone === 'Upland' ? 'inland' : otherSector;
   const [terrain, setTerrain] = useState(barangay.terrain || '');
   const [focalPerson, setFocalPerson] = useState(barangay.focalPerson || '');
   const [contact, setContact] = useState(barangay.contactNumber || '');
-  const [puroks, setPuroks] = useState(String(barangay.puroks ?? 0));
+  const savedDetails=barangayProfiles[barangay.name]?.details;
+  const [names,setNames]=useState<string[]>(savedDetails?.purokNames ?? barangay.purokNames ?? []);
+  const [puroks, setPuroks] = useState(String(savedDetails?.puroks ?? barangay.puroks ?? 0));
+  const total=Math.max(Number(puroks)||0,names.length);
+
   const [latitude, setLatitude] = useState(String(barangay.lat));
   const [longitude, setLongitude] = useState(String(barangay.lng));
   const [area, setArea] = useState(String(barangay.totalAreaHa ?? 0));
@@ -46,11 +51,18 @@ export function EditBarangayDialog({ barangay, onClose, onSave }: EditBarangayDi
       return;
     }
 
+    const purokNames=names.map(n=>n.trim().replace(/\s+/g,' '));
+    if(purokNames.some(n=>!n || /^n\/?a$/i.test(n))){
+      setError('Enter each purok name or remove the empty row.'); return;
+    }
+    if(new Set(purokNames.map(n=>n.toLowerCase())).size!==purokNames.length){
+      setError('Each purok name must be unique in this barangay.'); return;
+    }
     setSaving(true);
     setError('');
     const details = {
       terrain: terrain.trim(), focalPerson: focalPerson.trim(), contactNumber: contact.trim(),
-      puroks: Number(puroks), lat: Number(latitude), lng: Number(longitude), totalAreaHa: Number(area)
+      puroks: total, purokNames, lat: Number(latitude), lng: Number(longitude), totalAreaHa: Number(area)
     };
     try {
       const synced = await updateBarangayProfile(barangay.name, {
@@ -74,13 +86,15 @@ export function EditBarangayDialog({ barangay, onClose, onSave }: EditBarangayDi
         </header>
         <fieldset disabled={saving} className="grid gap-4 p-5 text-sm font-semibold sm:grid-cols-2">
           <label>Barangay Name<input autoFocus required maxLength={100} value={name} onChange={(event) => setName(event.target.value)} className={inputClass} /></label>
-          <label>Primary Zone<input required maxLength={60} list="edit-barangay-zones" value={zone} onChange={(event) => setZone(event.target.value)} className={inputClass} />
-            <datalist id="edit-barangay-zones">{BARANGAY_CLASSIFICATIONS.map((item) => <option key={item} value={item} />)}</datalist>
+          <label>Barangay classification
+            <select required value={zone} onChange={event => setZone(event.target.value)} className={inputClass}>
+              {[...new Set([...BARANGAY_CLASSIFICATIONS, zone])].map(item => <option key={item} value={item}>{item}</option>)}
+            </select>
           </label>
           <label>Terrain / Agro-Zone<input required list="edit-barangay-terrains" value={terrain} onChange={(event) => setTerrain(event.target.value)} className={inputClass} />
             <datalist id="edit-barangay-terrains">{BARANGAY_TERRAINS.map((item) => <option key={item} value={item} />)}</datalist>
           </label>
-          <label>Public Sector Group<select value={sector} onChange={(event) => setSector(event.target.value as PublicBarangaySector)} className={inputClass}>
+          <label>Sector group<select disabled={zone === 'Coastal' || zone === 'Upland'} value={sector} onChange={(event) => setSector(event.target.value as PublicBarangaySector)} className={inputClass}>
             <option value="coastal">{getPublicSectorLabel('coastal', landingPageConfig)}</option>
             <option value="inland">{getPublicSectorLabel('inland', landingPageConfig)}</option>
           </select></label>
@@ -89,7 +103,21 @@ export function EditBarangayDialog({ barangay, onClose, onSave }: EditBarangayDi
           <label>Latitude<input required type="number" min={-90} max={90} step="any" value={latitude} onChange={(event) => setLatitude(event.target.value)} className={inputClass} /></label>
           <label>Longitude<input required type="number" min={-180} max={180} step="any" value={longitude} onChange={(event) => setLongitude(event.target.value)} className={inputClass} /></label>
           <label>Measured Area (ha)<input required type="number" min={0} step="any" value={area} onChange={(event) => setArea(event.target.value)} className={inputClass} /></label>
-          <label>Purok Count<input required type="number" min={0} step={1} value={puroks} onChange={(event) => setPuroks(event.target.value)} className={inputClass} /></label>
+          <label>Purok Count<input required type="number" min={names.length} step={1} value={Number(puroks)<names.length?total:puroks} onChange={(event) => setPuroks(event.target.value)} className={inputClass} /></label>
+          <section className="rounded-md border border-emerald-200 bg-emerald-50 p-3 sm:col-span-2 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <strong>Purok names ({names.length} of {total})</strong>
+              <button type="button" className="rounded bg-emerald-800 px-3 py-2 text-xs text-white" onClick={()=>setNames(prev=>[...prev,''])}>+ Add purok</button>
+            </div>
+            <p className="text-xs font-normal text-slate-700">Names appear in the public directory and farm registration. The count includes unnamed puroks. Adjust it above if needed.</p>
+            {names.map((item,index)=><div key={index} className="flex items-center gap-2">
+              <input aria-label={'Purok name '+(index+1)} className={inputClass} maxLength={80} placeholder="Enter purok name" value={item} onChange={e=>{setError('');setNames(names.map((n,i)=>i===index?e.target.value:n))}}/>
+              <button type="button" aria-label={'Remove purok '+(index+1)} className="text-xs text-red-700" onClick={()=>{
+                setNames(names.filter((_,i)=>i!==index));setError('');
+                if(total===names.length && item.trim())setPuroks(String(total-1));
+              }}>Remove</button>
+            </div>)}
+          </section>
           {error && <p role="alert" className="text-sm text-red-700 sm:col-span-2">{error}</p>}
         </fieldset>
         <footer className="sticky bottom-0 flex justify-end gap-2 border-t border-blue-100 bg-white px-5 py-3">

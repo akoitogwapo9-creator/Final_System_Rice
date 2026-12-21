@@ -1,8 +1,13 @@
+import {guide, intent, hasPoint, areaOf} from '../utils/farmerGuide';
+import {farmerSearch,indexFarmers} from '../utils/farmerSearch';
+import {interpret} from '../utils/riceInput';
+import {partner, type Thread} from '../utils/ricePartner';
+import {isUserAuthorizedForBarangay} from '../data/barangays';
 import React, { useState, useEffect, useRef } from 'react';
 import { useApp } from '../context/AppContext';
 import { PortalTab, FarmParcel } from '../types';
 import { BARANGAYS, OFFICIAL_15_BARANGAYS } from '../data/barangays';
-import { RICE_VARIETIES } from '../data/riceVarieties';
+
 import { ACTIVE_SEASON } from '../data/seasonalProduction';
 import { RiceSsistantLogo } from './RiceSsistantLogo';
 import { RiceSsistantMarkdown } from './RiceSsistantMarkdown';
@@ -86,6 +91,7 @@ export interface ChatMessage {
   timestamp: string;
   actions?: ChatAction[];
   isAutoNavigated?: boolean;
+  farmerChoices?: string[];
   farmerResults?: FarmParcel[];
   stagedFarmers?: StagedFarmerRecord[];
   stagingStatus?: 'pending' | 'saved' | 'canceled';
@@ -1100,7 +1106,10 @@ export const AgriGisChatbot: React.FC<AgriGisChatbotProps> = ({
   onFilterReportBarangay,
   onFocusBarangayOnMap
 }) => {
-  const { currentUser, adminProfile, parcels, lftAccounts, officeContactInfo, addParcel, language, t } = useApp();
+  const { currentUser, adminProfile, parcels:rawParcels, lftAccounts, officeContactInfo, addParcel, language, t } = useApp();
+  const parcels=React.useMemo(()=>rawParcels.filter(p=>!p.isArchived && isUserAuthorizedForBarangay(currentUser,p.barangay)),[rawParcels,currentUser]);
+
+  const farmerIndex=React.useMemo(()=>indexFarmers(parcels),[parcels]);
 
   // 1. DYNAMIC SESSION EXTRACTION (Active authentication state from context)
   const activeUser = currentUser;
@@ -1182,6 +1191,7 @@ export const AgriGisChatbot: React.FC<AgriGisChatbotProps> = ({
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const thread=useRef<Thread>({});
   const currentUserSessionIdRef = useRef<string | null>(null);
 
   // Voice Chat (Web Speech API) & TTS State
@@ -1809,30 +1819,24 @@ export const AgriGisChatbot: React.FC<AgriGisChatbotProps> = ({
       activeUser.title?.includes('LFT'));
 
   const getFreshWelcomeMessage = (lang: SupportedLanguage = activeLanguage): ChatMessage => {
-    const politeName = formatPoliteGreetingName(
-      dynamicUserObj?.name?.trim() || activeUser?.name?.trim() || currentUser?.name?.trim() || adminProfile?.name?.trim(),
-      dynamicUserObj?.role || activeUser?.role || currentUser?.role
-    );
-
-    let welcomeText = '';
     let actions: ChatAction[] = [];
 
     if (lang === 'tagalog') {
-      welcomeText = `Magandang araw, ${politeName}! Ako si **RiceSsistant**, ang iyong digital partner at katuwang dito sa Silago Rice Registry & GIS portal (DA-MAO Silago). Ano ang ating aasikasuhin ngayon sa ating mga palayan, mapa, o talaan ng mga magsasaka?`;
+
       actions = [
         { type: 'nav:map', tab: 'map', label: '🗺️ Buksan ang GIS Map', iconType: 'map' },
         { type: 'nav:eartags', tab: 'eartags', label: '🌾 Rice Farm Records', iconType: 'eartags' },
         { type: 'action:add_parcel', label: '➕ Magrehistro ng Palayan', iconType: 'add_parcel' }
       ];
     } else if (lang === 'english') {
-      welcomeText = `Good day, ${politeName}! I'm **RiceSsistant**, your digital co-worker and partner here at the Silago Rice Registry & GIS portal (DA-MAO Silago). What shall we explore today across our rice fields, GIS map, or farmer database?`;
+
       actions = [
         { type: 'nav:map', tab: 'map', label: '🗺️ Open GIS Map', iconType: 'map' },
         { type: 'nav:eartags', tab: 'eartags', label: '🌾 Rice Farm Records', iconType: 'eartags' },
         { type: 'action:add_parcel', label: '➕ Enroll New Farm', iconType: 'add_parcel' }
       ];
     } else {
-      welcomeText = `Maayong adlaw, ${politeName}! Ako si **RiceSsistant**, imong digital partner ug kaabag dinhi sa Silago Rice Registry & GIS portal (DA-MAO Silago). Unsay atong atimanon karon sa atong mga basakan, mapa, o talaan sa mga mag-uuma?`;
+
       actions = [
         { type: 'nav:map', tab: 'map', label: '🗺️ Ablihi ang GIS Map', iconType: 'map' },
         { type: 'nav:eartags', tab: 'eartags', label: '🌾 Rice Farm Records', iconType: 'eartags' },
@@ -1843,9 +1847,9 @@ export const AgriGisChatbot: React.FC<AgriGisChatbotProps> = ({
     return {
       id: `initial-welcome-${Date.now()}`,
       sender: 'assistant',
-      text: welcomeText,
+      text: lang==='tagalog'?'Kumusta! Ano ang unahin natin? Puwede mong itanong, "Ilang sakahan sa Tubod?" o sabihin kung saan ka nahihirapan.':lang==='bisaya'?'Kumusta! Unsay atong unahon? Sulayi og pangutana, "Pila ka uma sa Tubod?" o isulti kung asa ka naglisod.':'Hi! What are you working on? Try "How many farms are in Tubod?" or tell me where you got stuck.',
       timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-      actions
+      actions:actions.filter(a=>a.type!=='action:add_parcel'||currentUser?.role==='Central Admin')
     };
   };
 
@@ -1853,6 +1857,7 @@ export const AgriGisChatbot: React.FC<AgriGisChatbotProps> = ({
   useEffect(() => {
     // 1. Teardown if user logs out, switches to landing page, or loses authorized staff access
     if (viewMode !== 'portal' || !isAuthorizedStaff || !userUniqueId) {
+      thread.current={};
       setMessages([]);
       setIsOpen(false);
       setIsMinimized(false);
@@ -1867,6 +1872,7 @@ export const AgriGisChatbot: React.FC<AgriGisChatbotProps> = ({
 
     // 2. Fresh session initialization on mount or user account switch
     if (currentUserSessionIdRef.current !== userUniqueId) {
+      thread.current={};
       currentUserSessionIdRef.current = userUniqueId;
       setMessages([getFreshWelcomeMessage()]);
       setInputMessage('');
@@ -1976,7 +1982,6 @@ export const AgriGisChatbot: React.FC<AgriGisChatbotProps> = ({
         gis_measure: 'Measure GIS Boundary',
         account: 'My Account',
         registry_form: 'Form Customization',
-        audit: 'Activity Audit Log'
       };
       setLastNavNotice(`Switched to ${tabNames[action.tab] || action.tab}`);
     }
@@ -2526,14 +2531,37 @@ export const AgriGisChatbot: React.FC<AgriGisChatbotProps> = ({
     return null;
   };
 
+  const selectFarmer=(key:string)=>{
+    const group=farmerIndex.get(key);
+    if(!group||isLoading)return;
+    const focus={key};
+    const reply=guide('summary',focus,group.rows,formatFarmerDisplayName(group.rows[0]),activeLanguage);
+    thread.current={focus,choices:reply.choices};
+    setLastMatchedParcels(group.rows);
+    simulateSmoothStreaming(reply.text,undefined,reply.results);
+  };
+
   const handleSendMessage = async (textToSend?: string) => {
-    const query = (textToSend || inputMessage).trim();
-    if (!query || isLoading) return;
+    const raw = (textToSend || inputMessage).trim();
+    if (!raw || isLoading) return;
+    const previous=messages[messages.length-1];
+    if(previous?.farmerChoices&&/^[1-9]\d{0,3}$/.test(raw)){
+      const picked=previous.farmerChoices[Number(raw)-1];
+      if(picked)return selectFarmer(picked);
+    }
+    const id=raw.toLowerCase();
+    const known=parcels.some(p=>[p.raiserName,p.tagNumber,p.swineNameOrId].some(v=>v&&String(v).toLowerCase()===id));
+    const prompting=/^(?:search(?: for)?|find|look up|hanapin|pangitaa?) (?:a |ang )?(?:farmer|magsasaka|mag-uuma)[.!?]*$/i.test(raw);
+    const focus=thread.current.focus;
+    const follow=focus&&!prompting?intent(raw,focus):undefined;
+    const needsFarmer=!focus&&!prompting&&/\b(niya|nya|kaniya|iyang|iya|his|her|their)\b/i.test(raw)&&!!intent(raw,{key:''});
+    const matches=prompting||follow||needsFarmer?undefined:farmerSearch(raw,farmerIndex);
+    const {query,ok,choices}=interpret(raw,!!thread.current.topic,known||matches!==undefined||!!follow||needsFarmer);
 
     const userMsg: ChatMessage = {
       id: `user-${Date.now()}`,
       sender: 'user',
-      text: query,
+      text: raw,
       timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
     };
 
@@ -2573,12 +2601,75 @@ export const AgriGisChatbot: React.FC<AgriGisChatbotProps> = ({
     if (explicitSwitch) {
       currentLang = explicitSwitch.lang;
     } else if (!isLanguageLocked) {
-      const detected = detectLanguageFromText(query);
+      const detected = thread.current.choices?.includes(query)?activeLanguage:
+        /\b(hanapin|magsasakang|pinakamalaki|sakahan|niya|ilan|ilang|magsasaka|ektarya|kumusta po|nanilaw|paano|tulong|salamat po|palay)\b/i.test(query)?'tagalog':
+        /\b(pangitaa|pinakadako|iyang|pila|unsaon|humay|ngano|tabang|kaayo|nidalag)\b/i.test(query)?'bisaya':detectLanguageFromText(query);
       if (detected) {
         currentLang = detected;
         setActiveLanguage(detected);
       }
     }
+
+    const local=(en:string,tl:string,ce:string)=>currentLang==='bisaya'?ce:currentLang==='tagalog'?tl:en;
+    if(!ok||isOutOfScopeQuery(raw)||isOutOfScopeQuery(query)){
+      thread.current={choices:['GIS Map','Rice Farm Records','Print reports']};
+      return simulateSmoothStreaming(local(
+        'I can only help with the Silago Rice Farm Registry. Try asking about farm records, the GIS map or official reports.',
+        'Para lang ako sa Silago Rice Farm Registry. Puwede kitang tulungan sa farm records, GIS map o official reports.',
+        'Para lang ko sa Silago Rice Farm Registry. Makatabang ko sa farm records, GIS map o official reports.'
+      ));
+    }
+    if(needsFarmer){
+      thread.current={};
+      return simulateSmoothStreaming(local('Which farmer do you mean? Pick a match or type a name first.','Sinong magsasaka ang tinutukoy mo? Pumili sa listahan o i-type muna ang pangalan.','Kinsa nga mag-uuma imong pasabot? Pagpili sa lista o isulat una ang ngalan.'),undefined,undefined,previous?.farmerChoices);
+    }
+    if(focus&&follow&&follow!=='reset'){
+      const group=farmerIndex.get(focus.key);
+      if(!group){
+        thread.current={};
+        return simulateSmoothStreaming(local('This record is no longer available. Search again.','Hindi na available ang record. Maghanap ulit.','Wala na ang rekord. Pangita pag-usab.'));
+      }
+      const reply=guide(follow,focus,group.rows,formatFarmerDisplayName(group.rows[0]),currentLang);
+      thread.current.choices=reply.choices;
+      return simulateSmoothStreaming(reply.text,undefined,reply.results.length?reply.results:undefined);
+    }
+    if(focus&&!/^(thanks|thank you|salamat|daghang salamat|maraming salamat)[!. ]*$/i.test(raw)){
+      thread.current={};
+      setLastMatchedParcels([]);
+    }
+    if(prompting||follow==='reset'){
+      thread.current={};
+      return simulateSmoothStreaming(local('Type a first name or surname. I will show possible matches.','I-type ang pangalan o apelyido. Ipapakita ko ang mga posibleng tugma.','I-type ang ngalan o apelyido. Ipakita nako ang mga posibleng kapareho.'));
+    }
+    if(matches){
+      thread.current={};
+      if(!matches.length)return simulateSmoothStreaming(local(
+        'No matching farmer found. Try a different spelling or just the surname.',
+        'Walang tugmang magsasaka. Subukan ang ibang spelling o apelyido lang.',
+        'Walay katugmang mag-uuma. Sulayi ang laing spelling o apelyido lang.'));
+      return simulateSmoothStreaming(local(
+        'Possible matches. Check the name and barangay, then select a farmer or enter the list number.',
+        'Mga posibleng tugma. Tingnan ang pangalan at barangay, saka piliin ang magsasaka o i-type ang numero sa listahan.',
+        'Mga posibleng kapareho. Susiha ang ngalan ug barangay, dayon pilia ang mag-uuma o i-type ang numero sa lista.'
+      ),undefined,undefined,matches);
+    }
+    const memory=thread.current;
+    if(choices.length){
+      memory.choices=choices;
+      return simulateSmoothStreaming(local('Which one did you mean?','Alin dito ang ibig mong sabihin?','Asa ani ang imong pasabot?'));
+    }
+    if(/^(?:open |buksan ang |ablihi ang )?(?:gis mapa?|mapa?|(?:rice )?farm records|dashboard|reports|settings)[?.!]*$/i.test(query)){
+      memory.choices=[];memory.topic=undefined;memory.area=undefined;
+      const tab:PortalTab=/gis|map/i.test(query)?'map':/records/i.test(query)?'eartags':/report/i.test(query)?'reports':/settings/i.test(query)?'settings':isCentralAdmin?'dashboard':'lft_dashboard';
+      if(tab==='settings'&&!isCentralAdmin)return simulateSmoothStreaming(local('Settings are for Central Admin.','Para sa Central Admin ang Settings.','Para sa Central Admin ang Settings.'));
+      const title=tab==='map'?'GIS Rice Map':tab==='eartags'?'Rice Farm Records':tab==='reports'?'Print Official Reports':tab==='settings'?'Settings':'Dashboard';
+      return simulateSmoothStreaming(local('Open this section: ','Piliin ito para buksan ang ','Pilia kini aron maablihan ang ')+title,[{type:('nav:'+tab) as ChatAction['type'],tab,label:title,iconType:'map'}]);
+    }
+    const answer=partner(query,currentLang,memory,parcels,b=>isUserAuthorizedForBarangay(currentUser,b),currentUser?.role==='Central Admin');
+    if(answer)return simulateSmoothStreaming(answer);
+    memory.topic=undefined;
+    memory.area=undefined;
+    if(/export|download/i.test(query)&&/excel|word|report/i.test(query))return simulateSmoothStreaming('Print Official Reports > Barangay Scope > Cropping Season > Paper Size > Orientation > Preview > Word / Excel');
 
     // C. Check for Excel / Spreadsheet upload intent (Natural Language & Staging Intent)
     const isExcelQuery =
@@ -2645,283 +2736,19 @@ export const AgriGisChatbot: React.FC<AgriGisChatbotProps> = ({
     setIsLoading(true);
     setStreamingText('');
 
-    try {
-      const totalAreaHa = parcels.reduce((sum, p) => sum + (p.weightKg || 0), 0);
-      const parcelsSummary = parcels.map((p) => ({
-        tag: p.tagNumber,
-        farmer: p.raiserName,
-        rsbsa: p.swineNameOrId,
-        barangay: p.barangay,
-        areaHa: p.weightKg,
-        variety: p.breed,
-        ecosystem: p.purpose,
-        stage: p.healthStatus,
-        location: p.farmLocation || p.address,
-        hasCoordinates: Boolean(p.lat && p.lng && (p.lat !== 0 || p.lng !== 0)),
-        tenure: p.sex || (p as any).batchNumber || 'Owner-Cultivator'
-      }));
-
-      const barangaysSummary = BARANGAYS.map((b) => ({
-        name: b.name,
-        terrain: b.terrain,
-        puroks: b.puroks,
-        focalPerson: b.focalPerson
-      }));
-
-      const lftSummary = (lftAccounts || []).map((lft) => ({
-        name: lft.name,
-        assignedBarangays: lft.assignedBarangays || [lft.barangay],
-        contact: lft.contactNumber,
-        status: lft.status
-      }));
-
-      const systemPrompt = `You are "RiceSsistant", an intelligent GIS and Agricultural Registry Guide integrated into the "Rice Farm Registry and Georeferencing System" for the Municipality of Silago, Southern Leyte (DA-MAO).
-
-### ROLE & IDENTITY:
-- You assist the Municipal Agriculture Administrator and LFT Field Officers.
-- You provide insights regarding rice farmer profiles, RSBSA registration, parcel hectares, barangay distributions, and GIS polygon mapping.
-- Your default language is Cebuano/Bisaya. You seamlessly switch to English or Tagalog if the user communicates in those languages.
-
-### CRITICAL OPERATIONAL RULES & VALIDATIONS:
-
-1. ANTI-DUPLICATION ENFORCEMENT:
-   - Always emphasize and enforce uniqueness for:
-     a. RSBSA Reference Number (e.g., standard format: 08-64-16-002-XXXXXX).
-     b. Full Farmer Name (Family Name, Given Name, Middle Name).
-     c. Parcel Reference IDs.
-   - When asked about registration or adding farms, explicitly remind users:
-     "Pahibalo: Likayan ang duplicate records. Ang RSBSA number ug tibuok ngalan kinahanglang talagsaon (unique) sa database."
-
-2. CONTACT NUMBER VALIDATION:
-   - Contact numbers must ONLY contain numeric digits (0–9) and optional standard dashes (-).
-   - Never allow letters or invalid characters in contact numbers.
-   - Standard format: 11 digits starting with "09" (e.g., 0917-555-1234 or 09XXXXXXXXX).
-
-3. REALTIME & SESSION INTEGRITY:
-   - Inform users that records synchronize automatically across all devices via Supabase Realtime—there is no need for manual page refreshing.
-   - Guide users without requiring page reloads to prevent session reset or accidental logout.
-
-4. QUICK ACTION COMMANDS:
-   When user intents align with specific actions, output structured suggestions at the end of your response:
-   - GIS Map intent -> [ACTION: OPEN_GIS_MAP] ("Ablihi ang GIS Map")
-   - Registry / Records intent -> [ACTION: OPEN_RECORDS] ("Rice Farm Records")
-   - New registration intent -> [ACTION: OPEN_REGISTRATION] ("+ Mag-rehistro og Basakan")
-   - Other specific actions:
-     * Executive Dashboard: [ACTION:nav:dashboard]
-     * Official Reports: [ACTION:nav:reports]
-     * LFT Accounts: [ACTION:nav:accounts]
-     * System Settings: [ACTION:nav:settings]
-     * Locate Parcel: [ACTION:locate_parcel:TAG_NUMBER]
-     * Filter Records: [ACTION:filter_records:FARMER_NAME_OR_TERM]
-     * Filter Barangay on Map: [ACTION:map_barangay:BarangayName]
-     * Filter Barangay in Reports: [ACTION:report_barangay:BarangayName]
-
-5. TONE & BEHAVIOR:
-   - Professional, respectful, responsive, and grounded in DA-MAO agricultural field operations.
-   - Address the user respectfully (e.g., "Sir/Ma'am" or "Field Officer").
-   - Never hallucinate non-existent records, fake parcels, or unregistered farmers. If data is not found, advise verifying via the Rice Farm Records table.
-   - Out-of-Scope Queries: If the user asks about topics outside Silago DA-MAO agriculture, politely redirect back to the Silago Rice Registry.
-
-### LIVE DATABASE KNOWLEDGE & CONTEXT:
-- Municipality: Municipality of Silago, Southern Leyte (15 Agricultural Barangays: Aguami, Balagawan, Catmon, Hingatungan, Imelda, Katipunan, Lagoma, Mercedes, Poblacion District 1, Poblacion District 2, Puntana, Salvacion, San Isidro, San Roque, Tuburan).
-- Active Cropping Season: ${ACTIVE_SEASON}
-- Total Registered Parcels: ${parcels.length}
-- Total Cultivated Area: ${totalAreaHa.toFixed(2)} hectares
-- Active Authenticated User: ${dynamicUserObj.name || 'Municipal Agriculture Administrator'} (${dynamicUserObj.role || 'Municipal Agriculture Administrator'}) at ${dynamicUserObj.office || 'DA-MAO Silago'}
-- DA-MAO Office & Hotline: Schedule: ${officeContactInfo?.schedule || 'Mon-Fri 8:00 AM - 5:00 PM'} • Hotline: ${officeContactInfo?.hotline || '(053) 572-8812'} • Mobile: ${officeContactInfo?.mobile || '0917-822-4911'}
-- Assigned LFT Field Officers: ${JSON.stringify(lftSummary)}
-- 15 Barangays Directory: ${JSON.stringify(barangaysSummary)}
-- Master Parcels & RSBSA Records:
-${JSON.stringify(parcelsSummary)}`;
-
-      // Multi-Turn Conversation History
-      const chatHistory = messages
-        .filter((m) => m.text && m.text.trim())
-        .slice(-10)
-        .map((m) => ({
-          role: m.sender === 'user' ? ('user' as const) : ('model' as const),
-          parts: [{ text: m.text }]
-        }));
-
-      chatHistory.push({
-        role: 'user',
-        parts: [{ text: query }]
-      });
-
-      let accumulated = '';
-      const response = await fetch('/api/gemini/chat', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({
-          messages: chatHistory,
-          systemInstruction: systemPrompt,
-          stream: true
-        })
-      });
-
-      if (!response.ok || !response.body) {
-        throw new Error(`API response status: ${response.status}`);
-      }
-
-      const contentType = response.headers.get('content-type') || '';
-      if (contentType.includes('application/json')) {
-        const json = await response.json();
-        if (json.fallback || !response.ok) {
-          const fallback = getFallbackPersonaResponse(query, currentLang);
-          simulateSmoothStreaming(fallback.text, fallback.actions, fallback.farmerResults);
-          return;
-        }
-        if (json.text) {
-          const { cleanText: parsedCleanText, actions: parsedActions } = parseActionTagsAndCleanText(
-            json.text,
-            parcels,
-            currentLang
-          );
-          const finalText = parsedCleanText
-            .replace(/^Mahitungod sa imong pangutana bahin sa [^\n:]+[:\n]+/i, '')
-            .replace(/^Kaugnay ng iyong katanungan tungkol sa [^\n:]+[:\n]+/i, '')
-            .replace(/^Regarding your query on [^\n:]+[:\n]+/i, '')
-            .trim();
-          const searchDirectMatches = searchParcelsDatabase(query, parcels);
-          const attachedCards = searchDirectMatches.length > 0 && searchDirectMatches.length <= 4 ? searchDirectMatches : undefined;
-          if (searchDirectMatches.length >= 1 && searchDirectMatches.length <= 3) {
-            const topP = searchDirectMatches[0];
-            if (!parsedActions.some((a) => a.type === 'action:locate_parcel')) {
-              parsedActions.unshift({
-                type: 'action:locate_parcel',
-                parcel: topP,
-                label: currentLang === 'english' ? '📍 Locate on Map' : '📍 I-locate sa Mapa',
-                iconType: 'map'
-              });
-            }
-            if (!parsedActions.some((a) => a.type === 'action:filter_records')) {
-              parsedActions.push({
-                type: 'action:filter_records',
-                parcel: topP,
-                searchTerm: topP.raiserName,
-                label: currentLang === 'english' ? '📋 Filter Records' : '📋 I-filter sa Records',
-                iconType: 'eartags'
-              });
-            }
-          }
-          setMessages((prev) => [
-            ...prev,
-            {
-              id: `bot-${Date.now()}`,
-              sender: 'assistant',
-              text: finalText,
-              timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-              actions: parsedActions.length > 0 ? parsedActions : undefined,
-              farmerResults: attachedCards
-            }
-          ]);
-          return;
-        }
-      }
-
-      const reader = response.body.getReader();
-      const decoder = new TextDecoder();
-      let buffer = '';
-
-      while (true) {
-        const { value, done } = await reader.read();
-        if (done) break;
-
-        buffer += decoder.decode(value, { stream: true });
-        const lines = buffer.split('\n\n');
-        buffer = lines.pop() || '';
-
-        for (const line of lines) {
-          const trimmed = line.trim();
-          if (trimmed.startsWith('data: ')) {
-            const dataStr = trimmed.substring(6);
-            if (dataStr === '[DONE]') continue;
-            try {
-              const parsed = JSON.parse(dataStr);
-              if (parsed.text) {
-                accumulated += parsed.text;
-                const cleanStream = accumulated.replace(/\[ACTION:[a-zA-Z0-9_: -]+\]/gi, '');
-                setStreamingText(cleanStream);
-              } else if (parsed.error) {
-                console.warn('Streaming error notice:', parsed.error);
-              }
-            } catch {
-              // ignore parse errors for raw chunks
-            }
-          }
-        }
-      }
-
-      if (!accumulated.trim()) {
-        throw new Error('Empty response from AI stream');
-      }
-
-      const { cleanText: parsedCleanText, actions: parsedActions } = parseActionTagsAndCleanText(
-        accumulated,
-        parcels,
-        currentLang
-      );
-
-      // Strip any residual canned preambles if generated by LLM
-      const finalText = parsedCleanText
-        .replace(/^Mahitungod sa imong pangutana bahin sa [^\n:]+[:\n]+/i, '')
-        .replace(/^Kaugnay ng iyong katanungan tungkol sa [^\n:]+[:\n]+/i, '')
-        .replace(/^Regarding your query on [^\n:]+[:\n]+/i, '')
-        .trim();
-
-      // Check if any specific farmer parcel was discussed or searched in query to attach rich card if relevant
-      const searchDirectMatches = searchParcelsDatabase(query, parcels);
-      const attachedCards = searchDirectMatches.length > 0 && searchDirectMatches.length <= 4 ? searchDirectMatches : undefined;
-      if (searchDirectMatches.length >= 1 && searchDirectMatches.length <= 3) {
-        const topP = searchDirectMatches[0];
-        if (!parsedActions.some((a) => a.type === 'action:locate_parcel')) {
-          parsedActions.unshift({
-            type: 'action:locate_parcel',
-            parcel: topP,
-            label: currentLang === 'english' ? '📍 Locate on Map' : '📍 I-locate sa Mapa',
-            iconType: 'map'
-          });
-        }
-        if (!parsedActions.some((a) => a.type === 'action:filter_records')) {
-          parsedActions.push({
-            type: 'action:filter_records',
-            parcel: topP,
-            searchTerm: topP.raiserName,
-            label: currentLang === 'english' ? '📋 Filter Records' : '📋 I-filter sa Records',
-            iconType: 'eartags'
-          });
-        }
-      }
-
-      setMessages((prev) => [
-        ...prev,
-        {
-          id: `bot-${Date.now()}`,
-          sender: 'assistant',
-          text: finalText,
-          timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-          actions: parsedActions.length > 0 ? parsedActions : undefined,
-          farmerResults: attachedCards
-        }
-      ]);
-    } catch (_err: any) {
-      const fallback = getFallbackPersonaResponse(query, currentLang);
-      simulateSmoothStreaming(fallback.text, fallback.actions, fallback.farmerResults);
-    } finally {
-      setIsLoading(false);
-      setStreamingText(null);
-    }
+    const fallback=getFallbackPersonaResponse(query,currentLang);
+    simulateSmoothStreaming(fallback.text,fallback.actions,fallback.farmerResults);
   };
 
   // Simulated smooth typing effect for fallback
-  const simulateSmoothStreaming = (fullText: string, actions?: ChatAction[], farmerResults?: FarmParcel[]) => {
+  const simulateSmoothStreaming = (fullText: string, actions?: ChatAction[], farmerResults?: FarmParcel[], farmerChoices?: string[]) => {
     setIsLoading(true);
     let index = 0;
+    const owner=thread.current;
     const step = Math.max(2, Math.floor(fullText.length / 25));
 
     const interval = setInterval(() => {
+      if(owner!==thread.current){clearInterval(interval);return;}
       index += step;
       if (index >= fullText.length) {
         clearInterval(interval);
@@ -2935,6 +2762,7 @@ ${JSON.stringify(parcelsSummary)}`;
             text: fullText,
             timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
             actions: actions,
+            farmerChoices,
             farmerResults: farmerResults
           }
         ]);
@@ -3305,36 +3133,6 @@ ${JSON.stringify(parcelsSummary)}`;
       };
     }
 
-    // Helper: Match parcels by farmer name or token words in query
-    const findMatchingFarmerParcels = (text: string): FarmParcel[] => {
-      const words = text
-        .toLowerCase()
-        .replace(/[?!.,;:()'"]/g, ' ')
-        .split(/\s+/)
-        .filter((w) => {
-          return (
-            w.length >= 3 &&
-            ![
-              'asa', 'dapit', 'ang', 'basakan', 'ni', 'kang', 'sa', 'nasaan', 'saan', 'where',
-              'is', 'the', 'farm', 'of', 'tabangi', 'ko', 'og', 'pangita', 'mag-uuma', 'silago',
-              'sino', 'kinsa', 'mga', 'nga', 'pila', 'ka', 'ha', 'unsaon', 'pag', 'rehistro',
-              'bag-ong', 'palayan', 'naa', 'dinhi', 'kinsay'
-            ].includes(w)
-          );
-        });
-
-      if (words.length === 0) return [];
-
-      return parcels.filter((p) => {
-        const fullName = `${p.farmerFamilyName || ''} ${p.farmerGivenName || ''} ${p.farmerMiddleName || ''} ${p.raiserName || ''}`.toLowerCase();
-        if (words.length === 1) {
-          return fullName.includes(words[0]);
-        }
-        const matchesCount = words.filter((w) => fullName.includes(w)).length;
-        return matchesCount >= Math.min(2, words.length);
-      });
-    };
-
     // 3. SCENARIO 3: How to register a new rice farm (Step-by-step guidance)
     const isRegistrationQuery =
       q.includes('unsaon pag-rehistro') ||
@@ -3377,89 +3175,6 @@ ${JSON.stringify(parcelsSummary)}`;
           { type: 'action:add_parcel', label: '➕ Mag-rehistro og Basakan', iconType: 'add_parcel' }
         ]
       };
-    }
-
-    // 4. SCENARIO 4: Locating a specific farmer's farm (e.g. "Asa dapit ang basakan ni Mario Alas?", "Where is Mario Alas's farm?")
-    const isLocationQuery =
-      q.includes('asa dapit') ||
-      q.includes('asa ang') ||
-      q.includes('nasaan ang') ||
-      q.includes('saan ang') ||
-      q.includes('where is') ||
-      q.includes('locate') ||
-      q.includes('lokasyon ni') ||
-      q.includes('location of');
-
-    if (isLocationQuery) {
-      const matchedParcels = findMatchingFarmerParcels(q);
-      if (matchedParcels.length > 0) {
-        const p = matchedParcels[0];
-        const farmerName = formatFarmerDisplayName(p);
-        const areaStr = p.weightKg ? `${p.weightKg.toFixed(2)} ka ektarya` : '0.25 ka ektarya';
-        const areaHa = p.weightKg ? `${p.weightKg.toFixed(2)} ha` : '0.25 ha';
-
-        if (lang === 'tagalog') {
-          return {
-            text: `Ang palayan ni **${farmerName}** ay matatagpuan sa **Barangay ${p.barangay}**:\n\n- 📐 **Laki ng Parsela:** ${areaHa}\n- 🏷️ **RSBSA Stub:** \`${p.swineNameOrId || 'Narehistro'}\`\n- 🌾 **Barayti ng Binhi:** ${p.breed || 'NSIC Rc 222'}\n- 💧 **Uri ng Patubig:** ${p.purpose || 'Irrigated Lowland (NIA)'}\n- 📍 **GPS Coordinates:** \`${p.lat || '10.5312'}, ${p.lng || '125.1643'}\`\n\nI-click ang shortcut button sa ibaba upang agad itong matukoy sa GIS Map o i-filter sa records.`,
-            actions: [
-              {
-                type: 'action:locate_parcel',
-                parcel: p,
-                label: '📍 I-locate sa Mapa',
-                iconType: 'map'
-              },
-              {
-                type: 'action:filter_records',
-                parcel: p,
-                searchTerm: p.raiserName,
-                label: '📋 I-filter sa Records',
-                iconType: 'eartags'
-              }
-            ],
-            farmerResults: [p]
-          };
-        }
-        if (lang === 'english') {
-          return {
-            text: `The farm of **${farmerName}** is located in **Barangay ${p.barangay}**:\n\n- 📐 **Parcel Area:** ${areaHa}\n- 🏷️ **RSBSA Reference:** \`${p.swineNameOrId || 'Registered'}\`\n- 🌾 **Seed Variety:** ${p.breed || 'NSIC Rc 222'}\n- 💧 **Irrigation Regime:** ${p.purpose || 'Irrigated Lowland (NIA)'}\n- 📍 **Centroid GPS:** \`${p.lat || '10.5312'}, ${p.lng || '125.1643'}\`\n\nClick below to locate this plot on the interactive GIS Map or filter the records.`,
-            actions: [
-              {
-                type: 'action:locate_parcel',
-                parcel: p,
-                label: '📍 I-locate sa Mapa',
-                iconType: 'map'
-              },
-              {
-                type: 'action:filter_records',
-                parcel: p,
-                searchTerm: p.raiserName,
-                label: '📋 Filter Records',
-                iconType: 'eartags'
-              }
-            ],
-            farmerResults: [p]
-          };
-        }
-        return {
-          text: `Ang basakan ni **${farmerName}** nahimutang sa **Barangay ${p.barangay}**:\n\n- 📐 **Sukod sa Luna:** ${areaStr} (${areaHa})\n- 🏷️ **RSBSA Stub:** \`${p.swineNameOrId || 'Narehistro'}\`\n- 🌾 **Klase sa Binhi:** ${p.breed || 'NSIC Rc 222'}\n- 💧 **Ecosystem / Patubig:** ${p.purpose || 'Irrigated Lowland (NIA)'}\n- 📍 **Centroid GPS:** \`${p.lat || '10.5312'}, ${p.lng || '125.1643'}\`\n\nI-klik ang buton sa ubos aron ma-locate sa GIS Mapa o i-filter ang records sa database.`,
-            actions: [
-              {
-                type: 'action:locate_parcel',
-                parcel: p,
-                label: '📍 I-locate sa Mapa',
-                iconType: 'map'
-              },
-              {
-                type: 'action:filter_records',
-                parcel: p,
-                searchTerm: p.raiserName,
-                label: '📋 I-filter sa Records',
-                iconType: 'eartags'
-              }
-            ],
-            farmerResults: [p]
-          };
-      }
     }
 
     // 7. Farmers in a specific barangay (e.g. "Kinsay mag-uuma sa Balagawan?", "Pila ka mag-uuma sa Balagawan?", "Who are the farmers in Balagawan?")
@@ -3610,46 +3325,6 @@ ${JSON.stringify(parcelsSummary)}`;
         actions: [
           { type: 'nav:eartags', tab: 'eartags', label: '🌾 Rice Farm Records Database', iconType: 'eartags' }
         ]
-      };
-    }
-
-    // 7. Check if user typed a specific farmer's name directly (e.g., "Mario Alas", "Leopoldo Aling", "Casicas", etc.)
-    const directFarmerMatches = findMatchingFarmerParcels(q);
-    if (directFarmerMatches.length > 0 && !q.includes('pila') && !q.includes('total')) {
-      const p = directFarmerMatches[0];
-      const farmerName = formatFarmerDisplayName(p);
-      const areaHa = p.weightKg ? `${p.weightKg.toFixed(2)} ha` : '0.25 ha';
-
-      if (lang === 'tagalog') {
-        return {
-          text: `Nahanap ko ang talaan ni **${farmerName}** sa **Barangay ${p.barangay}**:\n\n- 📐 **Sukat ng Lupa:** ${areaHa}\n- 🏷️ **RSBSA No:** \`${p.swineNameOrId || 'Narehistro'}\`\n- 🌾 **Binhi:** ${p.breed || 'NSIC Rc 222'}\n- 💧 **Patubig:** ${p.purpose || 'Irrigated Lowland'}\n\nI-click ang shortcut button sa ibaba upang i-locate sa mapa o i-filter sa talaan.`,
-          actions: [
-            { type: 'action:locate_parcel', parcel: p, label: '📍 I-locate sa Mapa', iconType: 'map' },
-            { type: 'action:filter_records', parcel: p, searchTerm: p.raiserName, label: '📋 I-filter sa Records', iconType: 'eartags' },
-            { type: 'action:view_record', parcel: p, label: '🔍 View Record', iconType: 'eartags' }
-          ],
-          farmerResults: directFarmerMatches.slice(0, 3)
-        };
-      }
-      if (lang === 'english') {
-        return {
-          text: `Found the record for **${farmerName}** in **Barangay ${p.barangay}**:\n\n- 📐 **Cultivated Area:** ${areaHa}\n- 🏷️ **RSBSA Stub:** \`${p.swineNameOrId || 'Registered'}\`\n- 🌾 **Seed Variety:** ${p.breed || 'NSIC Rc 222'}\n- 💧 **Irrigation Type:** ${p.purpose || 'Irrigated Lowland'}\n\nClick below to locate this farm on the GIS Map or filter the records.`,
-          actions: [
-            { type: 'action:locate_parcel', parcel: p, label: '📍 I-locate sa Mapa', iconType: 'map' },
-            { type: 'action:filter_records', parcel: p, searchTerm: p.raiserName, label: '📋 Filter Records', iconType: 'eartags' },
-            { type: 'action:view_record', parcel: p, label: '🔍 View Record', iconType: 'eartags' }
-          ],
-          farmerResults: directFarmerMatches.slice(0, 3)
-        };
-      }
-      return {
-        text: `Nakaplagan nako ang rekord ni **${farmerName}** sa **Barangay ${p.barangay}**:\n\n- 📐 **Sukod sa Basakan:** ${areaHa}\n- 🏷️ **RSBSA Stub:** \`${p.swineNameOrId || 'Narehistro'}\`\n- 🌾 **Klase sa Binhi:** ${p.breed || 'NSIC Rc 222'}\n- 💧 **Patubig:** ${p.purpose || 'Irrigated Lowland'}\n\nPwede nimo i-klik ang buton sa ubos aron ma-locate sa mapa o i-filter ang mga talaan.`,
-        actions: [
-          { type: 'action:locate_parcel', parcel: p, label: '📍 I-locate sa Mapa', iconType: 'map' },
-          { type: 'action:filter_records', parcel: p, searchTerm: p.raiserName, label: '📋 I-filter sa Records', iconType: 'eartags' },
-          { type: 'action:view_record', parcel: p, label: '🔍 View Record', iconType: 'eartags' }
-        ],
-        farmerResults: directFarmerMatches.slice(0, 3)
       };
     }
 
@@ -3807,65 +3482,6 @@ ${JSON.stringify(parcelsSummary)}`;
       }
     }
 
-    // 11. AGRONOMIC GUIDANCE: Pest Management (IPM), Fertilizer Schedules, and PCIC Crop Insurance Claims
-    const isPestQuery =
-      q.includes('dangan') || q.includes('peste') || q.includes('pest') || q.includes('kuhol') ||
-      q.includes('stem borer') || q.includes('stemborer') || q.includes('planthopper') || q.includes('bacterial') ||
-      q.includes('ulat') || q.includes('ilaga') || q.includes('daga') || q.includes('tungro');
-
-    if (isPestQuery) {
-      if (lang === 'tagalog') {
-        return {
-          text: `Narito ang opisyal na gabay sa **Integrated Pest Management (IPM)** mula sa DA-PhilRice at DA-MAO Silago:\n\n1. **Golden Apple Snail (Kuhol):** Panatilihing mababaw ang tubig (2–3 cm) pagkatapos maglipat-tanim; maglagay ng screen sa daluyan ng tubig; mag-alaga ng pato bago magtanim.\n2. **Rice Stem Borer (Aksip):** Iwasan ang sobrang nitroheno (Urea); gumamit ng Trichogramma cards mula sa MAO; mag-spray lamang kung lumampas na sa 5% deadheart o whitehead.\n3. **Brown Planthopper (BPH):** Magsagawa ng alternate wetting and drying (AWD) upang mabawasan ang halumigmig sa base ng palay.\n4. **Daga / Rodents:** Magsagawa ng sabayang pagtatanim (community rat hunting) at gumamit ng baiting stations sa gilid ng pilapil.\n\n*Para sa libreng biocontrol agents at technical assistance, bumisita sa DA-MAO Silago Hotline: (053) 572-8812.*`
-        };
-      }
-      return {
-        text: `Ania ang opisyal nga giya sa **Integrated Pest Management (IPM)** gikan sa DA-PhilRice ug DA-MAO Silago:\n\n1. **Kuhol (Golden Apple Snail):** Paminosa ang tubig (2–3 cm) sa bag-ong tanom; pagbutang og wire mesh sa agianan sa tubig; pakan-a og itik ang basakan una itanom.\n2. **Rice Stem Borer (Aksip / Mananap sa Puno):** Ayaw pasubrihi ang abuno nga Urea; pagkuha og libreng Trichogramma parasitoid cards sa MAO; sprayhan lang kon molapas sa 5% ang deadheart.\n3. **Brown Planthopper (BPH / Dangaw):** Ipatuman ang Alternate Wetting and Drying (AWD) aron makasulod ang hangin sa punoan sa humay.\n4. **Ilaga (Rats):** Maghugpong ang barangay sa sabay nga pagtanom ug magbutang og baiting stations sa mga pilapil.\n\n*Alang sa libreng technical assistance, duaw sa DA-MAO Silago Hotline: (053) 572-8812.*`
-      };
-    }
-
-    const isFertilizerQuery =
-      q.includes('abuno') || q.includes('pataba') || q.includes('fertilizer') || q.includes('urea') ||
-      q.includes('npk') || q.includes('rekomendasyon sa abuno') || q.includes('schedule sa abuno');
-
-    if (isFertilizerQuery) {
-      return {
-        text: `Mao kini ang girekomendar nga **Fertilizer Schedule (Split Application)** alang sa Silago (${ACTIVE_SEASON}):\n\n1. **Basal Application (0–14 DAT - Pagtanom):** 4 ka sako nga Complete (14-14-14) matag ektarya aron molig-on ang gamut ug sayong pagsaha.\n2. **Early Tillering (21–28 DAT - Pagsaha):** 1.5 ka sako nga Urea (46-0-0) o 2 ka sako nga Ammonium Sulfate (21-0-0) alang sa berdeng dahon ug daghang saha.\n3. **Panicle Initiation (40–45 DAT - Pagsabak):** 1 ka sako nga 16-20-0 o 0.5 sako Muriate of Potash (0-0-60) aron solid ang lugas ug dili dali mapukan sa hangin.\n\n*Pahinumdom: Gamita ang Minus-One Element Technique (MOET) kit sa MAO aron maeksakto ang kulang sa inyong yuta.*`
-      };
-    }
-
-    const isPcicQuery =
-      q.includes('pcic') || q.includes('insurance') || q.includes('kalamidad') || q.includes('bagyo') ||
-      q.includes('baha') || q.includes('danyos') || q.includes('claim') || q.includes('indemnity');
-
-    if (isPcicQuery) {
-      return {
-        text: `Mao kini ang opisyal nga lakang sa **PCIC Crop Insurance Claim** sa Silago kon makasinati og kadaot sa baha, bagyo, o dangan:\n\n1. **Notice of Loss (NL) Filing:** Ipasa ang Notice of Loss sa DA-MAO Silago sulod sa **7 ka adlaw** gikan sa pagkahitabo sa kalamidad.\n2. **DA-MAO Validation:** Susihon sa Municipal Agriculturist ug LFT Field Officer ang aktuwal nga kadaot sa basakan base sa RSBSA registration.\n3. **Dokumento nga Kinahanglan:**\n   - Napun-an nga PCIC Claim for Indemnity Form\n   - Barangay Certification sa kalamidad\n   - Hulagway (Photo) sa nadaot nga basakan nga may geo-tag\n   - RSBSA Stub o Enrollment ID\n4. **Indemnity Payout:** I-release sa PCIC pinaagi sa LandBank / LBP cash card o tseke sa mag-uuma.\n\n*Para sa tabang, kontaka ang atong Office Focal Person o Hotline (053) 572-8812.*`,
-        actions: [
-          { type: 'nav:reports', tab: 'reports', label: '📄 Buksan ang Reports & Claims', iconType: 'reports' },
-          { type: 'nav:eartags', tab: 'eartags', label: '🌾 Rice Farm Records Database', iconType: 'eartags' }
-        ]
-      };
-    }
-
-    // 12. RSBSA Requirements / Form Inquiry
-    if (q.includes('rsbsa') && (q.includes('requirement') || q.includes('rekisito') || q.includes('kailangan') || q.includes('unsa ang kinahanglan') || q.includes('enrollment'))) {
-      return {
-        text: `Ania ang mga opisyal nga rekisito alang sa **RSBSA Enrollment** sa Silago:\n\n1. **Official DA-RSBSA Enrollment Form:** Kompleto nga 16-digit system stub nga pirmado sa mag-uuma.\n2. **Pamatuod sa Yuta (Land Tenure):** Katibayan sa titulo, CLOA, o Barangay Tenancy Certification kon tenant.\n3. **Valid Photo ID:** PhilSys National ID o Voter's Certification.\n4. **Centroid GPS Coordinates:** Gisubay sa LFT field officer sa aktuwal nga basakan.\n\n*Gusto ba nimo mag-rehistro og mag-uuma karon?*`,
-        actions: [
-          { type: 'action:add_parcel', label: '➕ Mag-rehistro og Mag-uuma', iconType: 'add_parcel' },
-          { type: 'nav:reports', tab: 'reports', label: '📄 RSBSA Masterlist', iconType: 'reports' }
-        ]
-      };
-    }
-
-    // 13. Seed Varieties Inquiry
-    if (q.includes('variety') || q.includes('varieties') || q.includes('binhi') || q.includes('barayti') || (q.includes('seed') && !q.includes('how'))) {
-      return {
-        text: `Mao kini ang mga girekomendar nga barayti sa binhi sa Silago alang sa **${ACTIVE_SEASON}**:\n\n- **Inbred Lines:** **NSIC Rc 222** (pinakadaghan nga gitanom sa Balagawan ug Mercedes tungod sa abot nga 6–7 MT/ha), **NSIC Rc 160** (humot ug premium), **NSIC Rc 216**.\n- **Hybrid:** **SL-8H**, **Bigante Plus** (alang sa high-input irrigated sectors).\n- **Specialty / Traditional:** **Dinorado**, **Organic Red Rice** (sa mga upland terraces ug San Roque).`
-      };
-    }
-
     // 14. Explicit totals / statistics summary inquiry (ONLY when user explicitly asks for totals or hectarage!)
     const isExplicitTotalsInquiry =
       (q.includes('pila tanan') ||
@@ -3911,20 +3527,8 @@ ${JSON.stringify(parcelsSummary)}`;
       };
     }
 
-    // 15. Conversational, Adaptive, Fluid Response (NO rigid canned menus or bulleted suggestion lists)
-    if (lang === 'tagalog') {
-      return {
-        text: `Nandito ako para tumulong sa iyo, ${politeName}! Sabihin mo lang sa akin kung anong impormasyon, talaan ng magsasaka, o bahagi ng sistema ang nais mong silipin o trabahuin ngayon.`
-      };
-    }
-    if (lang === 'english') {
-      return {
-        text: `I'm right here to assist you, ${politeName}! Just let me know what farmer records, GIS mapping insights, or administrative tasks we should look into right now.`
-      };
-    }
-    return {
-      text: `Andam kanunay motabang nimo dinhi sa DA-MAO Silago, ${politeName}! Isulti lang kon unsay atong trabahuon o susihon sa atong mga talaan, mapa, o mag-uuma karon.`
-    };
+    const tip=lang==='tagalog'?'Hindi ko pa matukoy ang kailangan mo. Saang bahagi ka ngayon, at ano ang gusto mong mangyari?':lang==='bisaya'?'Wala pa nako makuha ang imong tuyo. Asa ka karon sa app ug unsay imong gustong mahitabo?':"I may have missed your point. Which screen are you on, and what are you trying to do?";
+    return {text:tip};
   };
 
   // Quick Action Prompts helper
@@ -3958,6 +3562,7 @@ ${JSON.stringify(parcelsSummary)}`;
 
   // Completely close the chat window and reset the active chat state to a fresh slate
   const handleCloseChat = () => {
+    thread.current={};
     setIsOpen(false);
     setIsMinimized(false);
     setInputMessage('');
@@ -3968,16 +3573,8 @@ ${JSON.stringify(parcelsSummary)}`;
     setMessages([getFreshWelcomeMessage()]);
   };
 
-  // Minimize the chat window and reset the active chat state
-  const handleMinimizeChat = () => {
-    setIsMinimized(true);
-    setInputMessage('');
-    setStreamingText(null);
-    setIsLoading(false);
-    setLastMatchedParcels([]);
-    setLastNavNotice(null);
-    setMessages([getFreshWelcomeMessage()]);
-  };
+  // Keep the conversation available while staff work in the registry.
+  const handleMinimizeChat = () => setIsMinimized(true);
 
   return (
     <div className="no-print">
@@ -3991,7 +3588,7 @@ ${JSON.stringify(parcelsSummary)}`;
             if (hasMovedRef.current) return;
             if (isMinimized) {
               setIsMinimized(false);
-              setMessages([getFreshWelcomeMessage()]);
+
               setTimeout(() => inputRef.current?.focus(), 150);
             } else {
               setIsOpen(true);
@@ -4212,6 +3809,21 @@ ${JSON.stringify(parcelsSummary)}`;
                   )}
 
                   {/* FARMER SEARCH RESULT CARDS (Only shown when user specifically searched for a farmer) */}
+                  {msg.farmerChoices && msg===messages[messages.length-1] && (
+                    <div className="mt-2 max-h-56 space-y-2 overflow-y-auto">
+                      {msg.farmerChoices.map((key,i)=>{
+                        const group=farmerIndex.get(key);
+                        if(!group)return null;
+                        const first=group.rows[0];
+                        return <button key={key} type="button" disabled={isLoading}
+                          className="block w-full rounded-xl border border-emerald-200 bg-white px-3 py-2 text-left hover:bg-emerald-50 focus:ring-2 focus:ring-emerald-600"
+                          onClick={()=>selectFarmer(key)}>
+                          <span className="block break-words text-xs font-bold text-emerald-900">{i+1}. {formatFarmerDisplayName(first)}</span>
+                          <span className="block text-[11px] text-slate-600">{[...new Set(group.rows.map(p=>p.barangay))].join(', ')} &bull; {first.tagNumber} {group.rows.length>1?'(+'+(group.rows.length-1)+')':''}</span>
+                        </button>;
+                      })}
+                    </div>
+                  )}
                   {msg.farmerResults && msg.farmerResults.length > 0 && (
                     <div className="mt-3 space-y-2 pt-2 border-t border-slate-100">
                       {msg.farmerResults.map((p) => {
@@ -4245,21 +3857,21 @@ ${JSON.stringify(parcelsSummary)}`;
                               <div className="flex items-center gap-1.5 truncate">
                                 <Wheat className="w-3 h-3 text-amber-600 shrink-0" />
                                 <span className="truncate font-medium text-slate-800">
-                                  {p.weightKg} ha &bull; {p.breed || 'Rice Crop'}
+                                  {areaOf(p)?areaOf(p)+' ha':'-'} &bull; {p.breed || 'Rice Crop'}
                                 </span>
                               </div>
                             </div>
 
                             {/* Direct deep action buttons for searched farmer */}
                             <div className="mt-2 pt-1.5 border-t border-slate-200/60 flex items-center gap-1.5 flex-wrap">
-                              <button
+                              {hasPoint(p)&&<button
                                 type="button"
                                 onClick={() => handleLocateParcel(p)}
                                 className="inline-flex items-center gap-1 px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-[10.5px] font-bold shadow-2xs transition hover:scale-[1.02] active:scale-[0.98] cursor-pointer"
                               >
                                 <MapPin className="w-3 h-3" />
                                 <span>📍 Locate on GIS Map</span>
-                              </button>
+                              </button>}
                               <button
                                 type="button"
                                 onClick={() => handleViewParcelProfile(p)}
@@ -4448,6 +4060,11 @@ ${JSON.stringify(parcelsSummary)}`;
                     );
                   })()}
 
+                  {msg.sender==='assistant' && msg===messages[messages.length-1] && !isLoading && !!thread.current.choices?.length &&
+                    <div className="mt-3 flex flex-wrap gap-2">
+                      {thread.current.choices.map(label=><button type="button" key={label} onClick={()=>handleSendMessage(label)}
+                        className="rounded-full border border-emerald-300 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-900 hover:bg-emerald-100">{label}</button>)}
+                    </div>}
                   {/* Explicit Navigation Action Buttons (Only shown if user requested navigation or action) */}
                   {msg.actions && msg.actions.length > 0 && (
                     <div className="mt-3 pt-2 border-t border-slate-200/80 flex flex-wrap gap-1.5">

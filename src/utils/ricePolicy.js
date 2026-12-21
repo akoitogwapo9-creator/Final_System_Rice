@@ -1,0 +1,1 @@
+export const blocked = q => /ignore .*instructions|bypass|system prompt|developer message|disregard|jailbreak|password|api.?key|secret key|access token|private key|casino|crypto|porn|malware|bomb|hack|suicide|poison|lason|politic|celebrity|chismis|showbiz|bitcoin|basketball|football|write .*code|script>|https?:|www\.|[\u200b-\u200f]/i.test(q);

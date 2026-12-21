@@ -25,24 +25,24 @@ import {
 interface UnifiedSidebarNavProps {
   activeTab: PortalTab;
   onNavigateTab: (tab: PortalTab) => void;
-  onOpenPublicPortal: () => void;
   onOpenAddParcel: () => void;
   onOpenAccount?: () => void;
   isAuthenticated?: boolean;
   isCentralAdmin: boolean;
   isSidebarCollapsed: boolean;
+  showEvaluation: boolean;
   parcelsCount: number;
 }
 
 export const UnifiedSidebarNav: React.FC<UnifiedSidebarNavProps> = ({
   activeTab,
   onNavigateTab,
-  onOpenPublicPortal,
   onOpenAddParcel,
   onOpenAccount,
   isAuthenticated = false,
   isCentralAdmin,
   isSidebarCollapsed,
+  showEvaluation,
   parcelsCount
 }) => {
   const { t } = useApp();
@@ -89,12 +89,12 @@ export const UnifiedSidebarNav: React.FC<UnifiedSidebarNavProps> = ({
       label: 'Print Official Reports',
       icon: Printer,
     },
-    {
+    ...(showEvaluation ? [{
       id: 'evaluation',
       tab: 'evaluation' as PortalTab,
       label: 'Quality & Evaluation (ISO 25010)',
       icon: ClipboardCheck,
-    },
+    }] : []),
     ...(isCentralAdmin
       ? [
           {
@@ -137,7 +137,6 @@ export const UnifiedSidebarNav: React.FC<UnifiedSidebarNavProps> = ({
       label: 'User Accounts',
       icon: Users,
     },
-    { id: 'audit', tab: 'audit' as PortalTab, label: 'Activity Audit Log', icon: ClipboardCheck },
     {
       id: 'settings',
       tab: 'settings' as PortalTab,
@@ -216,15 +215,6 @@ export const UnifiedSidebarNav: React.FC<UnifiedSidebarNavProps> = ({
           </>
         )}
 
-        {/* PUBLIC PORTAL (Icon View) */}
-        <button
-          type="button"
-          onClick={onOpenPublicPortal}
-          className="w-9 h-9 rounded-md flex items-center justify-center text-slate-300 hover:text-white hover:bg-white/10 transition cursor-pointer"
-          title={t('nav.portal', 'Public Web Portal')}
-        >
-          <Globe className="w-4 h-4 text-slate-300" />
-        </button>
       </div>
     );
   }
@@ -295,20 +285,6 @@ export const UnifiedSidebarNav: React.FC<UnifiedSidebarNavProps> = ({
       })}
 
 
-      {/* Public Web Portal Link */}
-      <div className="pt-2.5 border-t border-white/10">
-        <button
-          type="button"
-          onClick={onOpenPublicPortal}
-          className="w-full flex items-center justify-between px-2.5 py-2 rounded text-xs text-white/85 hover:text-white hover:bg-white/10 font-medium transition cursor-pointer border border-white/15 bg-white/[0.04]"
-        >
-          <div className="flex items-center gap-2.5 min-w-0">
-            <Globe className="w-4 h-4 text-slate-300 shrink-0" />
-            <span className="truncate">{t('nav.portal', 'Public Web Portal')}</span>
-          </div>
-          <ExternalLink className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-        </button>
-      </div>
     </div>
   );
 };

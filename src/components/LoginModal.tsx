@@ -26,14 +26,14 @@ export const LoginModal: React.FC<LoginModalProps> = ({ isOpen, onClose, onSucce
   const usernameId = useId();
   const passwordId = useId();
   const [username, setUsername] = useState('');
-  const [password, setPassword] = useState('');
+
   const [showPassword, setShowPassword] = useState(false);
   const [isSubmittingLogin, setIsSubmittingLogin] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!isOpen) {
-      setPassword('');
+
       setShowPassword(false);
       setError(null);
     }
@@ -56,6 +56,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({ isOpen, onClose, onSucce
       setError('Enter your username or email address.');
       return;
     }
+    const password = (document.getElementById(passwordId) as HTMLInputElement)?.value || '';
     if (!password) {
       setError('Please enter your password.');
       return;
@@ -63,37 +64,6 @@ export const LoginModal: React.FC<LoginModalProps> = ({ isOpen, onClose, onSucce
 
     const normalizedUsername = cleanUser.toLowerCase();
     const matchedLft = lftAccounts.find((account) => account.username.toLowerCase() === normalizedUsername);
-    const testAccountIdentifiers = ['silago.test', 'silago.test@local.invalid'];
-    const isTestAccount = testAccountIdentifiers.includes(cleanUser.toLowerCase());
-
-    if (isTestAccount && !import.meta.env.DEV) {
-      setError('The Silago test account works only in local development. Start the app with `npm run dev` and try again.');
-      return;
-    }
-
-    // Development-only account for local UI and workflow review. Vite removes this branch from production builds.
-    if (import.meta.env.DEV && isTestAccount && password === 'TestSilago2026!') {
-      resetLoginRateLimit();
-      const testUser: User = {
-        username: 'silago.test',
-        role: 'Central Admin',
-        name: 'Silago Test Administrator',
-        title: 'Testing Account',
-        email: 'silago.test@local.invalid',
-        contactNumber: '',
-        office: 'Silago Municipal Agriculture Office (Test)'
-      };
-      setCurrentUser(testUser);
-      onClose();
-      onSuccess?.(testUser);
-      return;
-    }
-
-    if (isTestAccount) {
-      const wait = recordLoginFailure();
-      setError(wait > 0 ? `Too many failed attempts. Locked for ${wait}s.` : 'Invalid username or password. Please try again.');
-      return;
-    }
 
     setIsSubmittingLogin(true);
     setError('');
@@ -105,10 +75,8 @@ export const LoginModal: React.FC<LoginModalProps> = ({ isOpen, onClose, onSucce
 
       const email = normalizedUsername.includes('@')
         ? normalizedUsername
-        : ADMIN_USERNAMES.has(normalizedUsername) ? DEFAULT_ADMIN_EMAIL : matchedLft?.email;
-      const { data: auth, error: signInError } = email?.trim()
-        ? await supabase.auth.signInWithPassword({ email: email.trim().toLowerCase(), password })
-        : await signInLftByUsername(normalizedUsername, password);
+        : ADMIN_USERNAMES.has(normalizedUsername) ? DEFAULT_ADMIN_EMAIL : undefined;
+      const { data: auth, error: signInError } = await signInLftByUsername(email || normalizedUsername, password);
       if (signInError) {
         if (signInError.code === 'email_not_confirmed') {
           setError('Confirm the account email in Supabase before signing in.');
@@ -143,7 +111,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({ isOpen, onClose, onSucce
         const wait = recordLoginFailure();
         setError(wait > 0 ? `Too many failed attempts. Locked for ${wait}s.` : error.message);
       } else {
-        setError('Unable to sign in. Check your connection and try again.');
+        setError(error instanceof Error && error.message.startsWith('Too many attempts') ? error.message : 'Unable to sign in. Check your connection and try again.');
       }
     } finally {
       setIsSubmittingLogin(false);
@@ -155,7 +123,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({ isOpen, onClose, onSucce
       role="dialog"
       aria-modal="true"
       aria-labelledby={titleId}
-      className="fixed inset-0 z-100 flex items-center justify-center p-3 sm:p-4 bg-slate-950/60 backdrop-blur-md animate-in fade-in duration-200 overflow-y-auto"
+      className="fixed inset-0 z-100 flex items-center justify-center p-3 sm:p-4 bg-emerald-950 backdrop-blur-md animate-in fade-in duration-200 overflow-y-auto"
       onClick={onClose}
     >
       <div
@@ -176,14 +144,8 @@ export const LoginModal: React.FC<LoginModalProps> = ({ isOpen, onClose, onSucce
                 </h3>
               </div>
             </div>
-            <button
-              onClick={onClose}
-              type="button"
-              className="p-1 rounded text-white/60 hover:text-white hover:bg-white/10 transition cursor-pointer"
-              aria-label="Close modal"
-            >
-              <X className="w-5 h-5" />
-            </button>
+
+            <button type="button" aria-label="Close sign in" onClick={onClose} className="shrink-0 rounded-md px-2 text-2xl text-white hover:bg-white/15 focus-visible:ring-2">×</button>
           </div>
 
         </div>
@@ -230,11 +192,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({ isOpen, onClose, onSucce
                   type={showPassword ? 'text' : 'password'}
                   autoComplete="current-password"
                   required
-                  value={password}
-                  onChange={(e) => {
-                    setPassword(e.target.value);
-                    setError(null);
-                  }}
+                  onChange={() => setError(null)}
                   placeholder="••••••••"
                   className="gov-input pl-9 pr-9 py-2"
                 />

@@ -1,0 +1,53 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>Silago · System monitor</title>
+<link rel="stylesheet" href="/dashboard.css">
+<body>
+<form id="login" hidden><div class="brand"><img src="/seal.png" alt="">Silago <span>Rice Farm Registry</span></div>
+<p class="eyebrow">PRIVATE PORTAL</p><h1>Super Admin sign in</h1>
+<p>Use your verified municipal registry account.</p>
+<label>Username (email)<input type="email" id="email" autocomplete="username" required></label>
+<label>Password<input id="password" type="password" autocomplete="current-password" required></label>
+<button class="primary">Sign in →</button><p id="error" role="alert"></p></form>
+<div id="workspace" hidden>
+<aside><div class="brand"><img src="/seal.png" alt="">Silago <span>Rice Farm Registry</span></div>
+<small>▣ SUPER ADMIN</small>
+<nav id="menu"></nav>
+<div class="profile"><b>SA</b><div>Super Admin<br><span>Private workspace</span></div></div>
+<button id="logout">Sign out ↗</button></aside>
+<main>
+<header><div><small>SILAGO &nbsp; // &nbsp; SYSTEM MONITOR</small><h1 id="title">Overview</h1></div>
+<div class="row"><span id="sync"></span><button id="reload">↻ Refresh</button></div></header>
+<div id="feedback" role="status"></div>
+<div hidden id="online"><section><div class="row"><h2>Online now</h2><strong id="presenceCount"></strong></div><p>Visible tabs report their page every 15 seconds. Entries expire after 45 seconds. Guests have temporary labels. Device details are browser estimates.</p><div id="presenceTable"></div></section></div>
+<div id="overview"><section class="row"><strong id="presenceSummary">Checking active tabs…</strong><button id="goOnline">Online now →</button></section>
+<div id="metrics"></div>
+<div class="split">
+<section><div class="row"><h2>Registry activity</h2><small>Last 7 days</small></div><p id="week"></p><div id="trend"></div></section>
+<section><h2>Parcel verification</h2><div id="review"></div></section>
+</div>
+<section><div class="row"><h2>Latest activity</h2><button data-open="audit">View audit log →</button></div><div id="latest"></div></section>
+</div>
+<div id="production" hidden><section><h2>Rice production by season</h2><p>Reported harvest volumes in metric tons. Targets and archived farms are excluded.</p><div id="seasons"></div></section>
+<section><h2>Farm coverage</h2><p>Active parcels grouped by farm barangay</p><div id="coverage"></div></section></div>
+<div id="inventory" hidden><section><h2>Stock on hand</h2><p id="distribution"></p><div id="stock"></div></section></div>
+<div id="accounts" hidden><section><h2>Account access</h2><p>Manage linked municipal admins and field technicians. The last active administrator is protected.</p><div id="staff"></div></section></div>
+<div id="audit" hidden><section><div class="row"><h2>Activity Audit Log</h2><button id="export">Export page ↓</button></div>
+<p>Manila time · Location estimates reflect the sign-in network. VPNs and mobile networks can affect accuracy. Expand a field count to see all changes.</p>
+<form id="filters"><input name="search_text" aria-label="Search activity" placeholder="Account, location, device or ID" maxlength="100"><select aria-label="Module" name="module_name"></select><select aria-label="Action" name="event_type"></select>
+<label>From<input type="date" name="since_day"></label><label>Through<input type="date" name="until_day"></label>
+<button class="primary">Apply</button><button id="clear" type="button">Reset</button></form>
+<div id="events"></div><div class="row"><button id="prev">← Newer</button><span id="page"></span><button id="next">Older →</button></div></section></div>
+<div hidden id="publicView"><section>
+<div class="row"><h2>Published landing page</h2><a href="https://final-system-rice.vercel.app/welcome" target="_blank" rel="noopener noreferrer">Open public page ↗</a></div>
+<p>Share this public link with visitors. Staff sign-in is available on the full site.</p>
+<div class="tools"><input id="publicUrl" aria-label="Public link" readonly value="https://final-system-rice.vercel.app/welcome"><button id="copyLink">Copy link</button><button id="shareLink">Share</button></div>
+<div class="tools" id="device"><button data-width="390">Phone</button><button data-width="820">Tablet</button><button data-width="1440">Desktop</button><button id="reloadPreview">Reload preview</button><button class="primary" id="editLanding">Edit landing page</button></div>
+<div id="screen"><iframe title="Public registry preview" id="preview" sandbox="allow-scripts allow-same-origin" referrerpolicy="no-referrer"></iframe></div></section></div>
+<div hidden id="settings"><section><div class="row"><h2>Registry settings</h2><a href="https://final-system-rice.vercel.app/?tab=settings" target="_blank" rel="noopener noreferrer">Staff workspace ↗</a></div><p>Shared across the registry. Staff permissions still apply. Changes affect future entries and report defaults.</p><div id="config"></div></section></div><div hidden id="sessions"><section><div class="row"><h2>Devices &amp; sessions</h2><button id="sessionAll">Search sessions →</button></div><p>Browser-reported device details for the 30 latest session events. These are estimates, not proof of identity or current online status. Earlier sessions may have no device info.</p><div id="connections"></div></section></div>
+<div hidden id="farms"><section><h2>Individual farm records</h2><p>Search by farmer, barangay, parcel ID or verification status.</p><div id="farmList"></div></section></div>
+<div hidden id="dispatch"><section><h2>Distribution history</h2><p>Search by item, season, category or barangay.</p><div id="dispatchList"></div></section></div>
+<div hidden id="zones"><section><h2>Barangay directory</h2><p>Edit the display name and zone for each barangay. Original record identifiers are preserved.</p><div id="placeList"></div></section></div>
+<div hidden id="landing"><section><div class="row"><h2>Public landing page</h2><button id="seeSite">Preview published page</button><a target="_blank" rel="noopener noreferrer" href="https://final-system-rice.vercel.app/welcome">View public site ↗</a></div><p>Changes are published to the municipal website after confirmation.</p><div id="studio"></div></section></div>
+<div hidden id="branding"><section><h2>Municipal identity</h2><p>These names also appear in staff workspaces and official documents.</p><div id="identity"></div></section></div>
+<div hidden id="alerts"><section><h2>Items requiring review</h2><p>Based on current farm verification, account status and stock balances.</p><div id="queue"></div></section></div>
+<dialog id="drawer"><div class="row"><h2 id="subject"></h2><button id="close">Close ×</button></div><div id="detail"></div></dialog><footer>Silago Municipal Agriculture Office · Private registry oversight</footer>
+</main></div><script src="/ui.js"></script></body></html>

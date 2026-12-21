@@ -1,3 +1,4 @@
+import { supabase } from '../supabase';
 import React, { useState } from 'react';
 import { Image as ImageIcon, User as UserIcon, Wheat } from 'lucide-react';
 
@@ -19,7 +20,23 @@ export const SafeImage: React.FC<SafeImageProps> = ({
   const [hasError, setHasError] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
 
-  if (!src || hasError) {
+  const privatePath = typeof src === 'string' ? src.split('/storage/v1/object/public/farm-photos/')[1]?.split('?')[0] : undefined;
+  const [photo, setPhoto] = useState<{source:string; url:string}>();
+  React.useEffect(() => {
+    setHasError(false);
+    setIsLoading(true);
+    if (!privatePath || !src) return;
+    let active=true, objectUrl='';
+    void supabase.storage.from('farm-photos').download(privatePath).then(({data,error})=>{
+      if(!active) return;
+      if(error || !data){setHasError(true);return;}
+      objectUrl=URL.createObjectURL(data);
+      setPhoto({source:src,url:objectUrl});
+    });
+    return ()=>{active=false;if(objectUrl) URL.revokeObjectURL(objectUrl)};
+  },[src,privatePath]);
+  const resolved = privatePath ? (photo?.source===src ? photo?.url : undefined) : src;
+  if (!resolved || hasError) {
     if (fallbackSrc) {
       return (
         <img
@@ -56,7 +73,7 @@ export const SafeImage: React.FC<SafeImageProps> = ({
         </div>
       )}
       <img
-        src={src}
+        src={resolved}
         alt={alt}
         className={`${className} ${isLoading ? 'opacity-0' : 'opacity-100 transition-opacity duration-200'}`}
         onLoad={() => setIsLoading(false)}

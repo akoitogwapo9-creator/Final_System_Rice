@@ -212,7 +212,7 @@ export const MpcsrsPalayReportDocument: React.FC<MpcsrsPalayReportDocumentProps>
         isEditable={isEditable}
         subtitle={
           totalPages && totalPages > 1
-            ? `MONTHLY PALAY AND CORN SITUATION REPORTING SYSTEM (MPCSRS) - PAGE ${pageNumber} OF ${totalPages}`
+            ? `MONTHLY PALAY AND CORN SITUATION REPORTING SYSTEM (MPCSRS) - PART ${pageNumber} OF ${totalPages}`
             : 'MONTHLY PALAY AND CORN SITUATION REPORTING SYSTEM (MPCSRS)'
         }
         onEditLogo={(logo) => setEditingLogo(logo)}
@@ -482,7 +482,7 @@ export const MpcsrsPalayReportDocument: React.FC<MpcsrsPalayReportDocumentProps>
       {/* Multi-Page Split: If Page 1 of multi-page, show continuation notice. If Page 2 or single page, show Signatories Block & Footnote */}
       {totalPages === 2 && pageNumber === 1 ? (
         <div className="mt-auto pt-4 border-t border-slate-300 text-center font-mono text-[9pt] text-slate-600 italic">
-          *** Document continues on Page 2 for Remaining Agricultural Technicians and Official Signatures ***
+          *** Continued on the following sheet for Remaining Agricultural Technicians and Official Signatures ***
         </div>
       ) : (
         <>

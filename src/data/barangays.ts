@@ -79,7 +79,7 @@ export function getBarangayPublicSector(name: string, profiles: BarangayProfiles
 export type BarangayProfiles = Record<string, {
   displayName: string;
   classification: BarangayClassification;
-  details?: Partial<Pick<Barangay, 'totalAreaHa' | 'irrigatedAreaHa' | 'rainfedAreaHa' | 'lat' | 'lng' | 'focalPerson' | 'contactNumber' | 'terrain' | 'puroks'>>;
+  details?: Partial<Pick<Barangay, 'totalAreaHa' | 'irrigatedAreaHa' | 'rainfedAreaHa' | 'lat' | 'lng' | 'focalPerson' | 'contactNumber' | 'terrain' | 'puroks' | 'purokNames'>>;
   publicSector?: PublicBarangaySector;
   boundary?: [number, number][] | null;
 }>;

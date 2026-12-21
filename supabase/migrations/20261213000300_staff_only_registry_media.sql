@@ -1,0 +1,11 @@
+revoke all on public.system_settings,public.app_settings from public,anon;
+create policy settings_staff_only on public.system_settings as restrictive for select to authenticated using ((select public.registry_staff_account()) is not null);
+create policy settings_staff_only on public.app_settings as restrictive for select to authenticated using ((select public.registry_staff_account()) is not null);
+drop policy if exists "Public storage delete farm-photos" on storage.objects;
+drop policy if exists "Public storage update farm-photos" on storage.objects;
+drop policy if exists "Public storage insert farm-photos" on storage.objects;
+drop policy if exists "Public storage read farm-photos" on storage.objects;
+create policy registry_photo_read on storage.objects for select to authenticated using (bucket_id='farm-photos' and (select public.registry_staff_account()) is not null);
+create policy registry_photo_insert on storage.objects for insert to authenticated with check (bucket_id='farm-photos' and (select public.registry_staff_account()) is not null);
+create policy registry_photo_admin on storage.objects for all to authenticated using (bucket_id='farm-photos' and (select public.registry_is_admin())) with check (bucket_id='farm-photos' and (select public.registry_is_admin()));
+update storage.buckets set public=false where id='farm-photos';

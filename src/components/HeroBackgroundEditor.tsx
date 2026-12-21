@@ -1,3 +1,4 @@
+import { OfficialSealsTrio as SharedMarks } from '../components/Seals';
 import React, { useRef, useState } from 'react';
 import { LandingPageConfig } from '../types';
 import { useApp } from '../context/AppContext';
@@ -570,15 +571,14 @@ export const HeroBackgroundEditor: React.FC<HeroBackgroundEditorProps> = ({
                 />
               )}
               <div
-                className={`relative z-10 flex h-16 w-16 items-center justify-center rounded-full p-1.5 transition-colors duration-300 ${
+                className={`relative z-10 flex w-fit max-w-full items-center justify-center rounded-full p-1.5 transition-colors duration-300 ${
                   activeLogoBacking === 'transparent' ? 'bg-transparent' : 'shadow-md ring-4 ring-white/15'
                 }`}
                 style={activeLogoBacking !== 'transparent' ? { backgroundColor: activeLogoBacking } : undefined}
               >
-                <SilagoSeal size={48} customUrl={municipalBranding?.silagoSealUrl || undefined} />
+                <SharedMarks/>
               </div>
               <div className="relative z-10 mt-2.5 flex items-center justify-center gap-2">
-                <BagOngSilagoLogo size={24} customUrl={municipalBranding?.bagOngSilagoLogoUrl || undefined} />
                 <div className="text-left min-w-0">
                   <span
                     className={`block text-[8px] font-bold uppercase tracking-wider truncate ${

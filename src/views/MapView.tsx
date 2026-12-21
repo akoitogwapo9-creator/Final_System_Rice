@@ -1,3 +1,4 @@
+import { FacilityEditor } from '../components/FacilityEditor';
 import { farmLabel } from '../data/officeRegistry';
 import { formatRegistryName } from '../data/registryPreferences';
 import React, { useEffect, useRef, useState, useMemo, useCallback } from 'react';
@@ -360,7 +361,7 @@ export const MapView: React.FC<MapViewProps> = ({
   focusParcel,
   onOpenLogin
 }) => {
-  const { parcels, currentUser, lftAccounts, barangayProfiles, registryPreferences, t } = useApp();
+  const { parcels, currentUser, lftAccounts, barangayProfiles, registryPreferences, saveRegistryPreferences, t } = useApp();
   const isAuthorized = Boolean(currentUser && onOpenAddParcelWithCoords);
   const isBarangayScoped = Boolean(currentUser && currentUser.role !== 'Central Admin');
   const assignedBarangays = useMemo(() => {
@@ -426,6 +427,14 @@ export const MapView: React.FC<MapViewProps> = ({
   const [showParcelsLayer, setShowParcelsLayer] = useState(true);
   const [showBoundariesLayer, setShowBoundariesLayer] = useState(true);
   const [showFacilitiesLayer, setShowFacilitiesLayer] = useState(true);
+  const facilities = registryPreferences.facilities ?? MUNICIPAL_FACILITIES;
+  const canEditFacilities = currentUser?.role === 'Central Admin';
+  const [editor, setEditor] = useState<{index:number; items:typeof facilities; center:L.LatLng} | null>(null);
+  function openFacilities(index=-1) {
+    if (!canEditFacilities || !mapInstanceRef.current) return;
+    setIsLayerControlOpen(false);
+    setEditor({index,items:facilities,center:mapInstanceRef.current.getCenter()});
+  }
   const [showBarangayLabels, setShowBarangayLabels] = useState(true);
   const [showFarmerLocations, setShowFarmerLocations] = useState(true);
   const [showMapLegend, setShowMapLegend] = useState(true);
@@ -1256,12 +1265,13 @@ export const MapView: React.FC<MapViewProps> = ({
 
     if (!showFacilitiesLayer) return;
 
-    MUNICIPAL_FACILITIES.forEach((fac) => {
+    facilities.forEach((fac,index) => {
       const facIcon = L.divIcon({
         className: 'custom-facility-badge-wrapper',
         html: `
           <div style="
             background: #ffffff;
+            width: max-content; max-width: 240px; overflow: hidden;
             color: #1e3a8a;
             font-size: 10px;
             font-weight: 800;
@@ -1276,7 +1286,7 @@ export const MapView: React.FC<MapViewProps> = ({
             cursor: pointer;
           ">
             <span>🏛️</span>
-            <span style="font-weight: 900;">${fac.name}</span>
+            <span style="font-weight: 900;">${escapeHtml(fac.name)}</span>
           </div>
         `,
         iconSize: [120, 24],
@@ -1284,9 +1294,10 @@ export const MapView: React.FC<MapViewProps> = ({
       });
 
       const marker = L.marker([fac.lat, fac.lng], { icon: facIcon }).addTo(group);
-      marker.bindTooltip(`<strong>${fac.name}</strong><br/>${fac.desc}`, { sticky: true });
+      marker.bindTooltip(`<strong>${escapeHtml(fac.name)}</strong><br/>${escapeHtml(fac.desc)}`, { sticky: true });
+      if (canEditFacilities) marker.on('click', () => openFacilities(index));
     });
-  }, [showFacilitiesLayer]);
+  }, [showFacilitiesLayer, facilities, canEditFacilities]);
 
   // Function to smoothly select and pan to parcel from card click
   const handleSelectParcelFromList = useCallback((parcel: FarmParcel) => {
@@ -1841,10 +1852,24 @@ export const MapView: React.FC<MapViewProps> = ({
       }`}
     >
       {/* MAIN STACKED GIS LAYOUT CONTAINER */}
+        {editor && canEditFacilities && <FacilityEditor items={editor.items} selected={editor.index}
+          center={editor.center} tiles={TILE_PROVIDERS.satellite.url}
+          close={()=>setEditor(null)} save={async (items,focus)=>{
+            if (JSON.stringify(editor.items)!==JSON.stringify(facilities)) {
+              setEditor(null);
+              setMapNotice('Landmarks changed. Reopen the editor to see the latest list.');
+              return;
+            }
+            const synced=await saveRegistryPreferences({facilities:items});
+            setEditor(null);
+            setShowFacilitiesLayer(true);
+            if(focus) mapInstanceRef.current?.setView([focus.lat,focus.lng],Math.max(16,currentZoom));
+            setMapNotice(synced ? (focus?'Landmark saved.':'Landmark deleted.') : 'Saved on this device. Cloud sync pending.');
+          }}/>} 
       <div className={`relative flex flex-col gap-2 w-full ${isFullscreen ? 'flex-1 min-h-0' : ''}`}>
         {/* 1. TOP SECTION: ACTION BAR (Matching Picture 2 "+ Register Swine with GPS") */}
         {!isFullscreen && (
-          <div className="flex items-center justify-between gap-3 px-1 py-1">
+          <div className="flex flex-wrap items-center justify-between gap-3 px-1 py-1">
             {isAuthorized && <button
               type="button"
               onClick={() => {
@@ -1865,6 +1890,8 @@ export const MapView: React.FC<MapViewProps> = ({
               <span>Register Farm with GPS</span>
             </button>}
 
+            {canEditFacilities && <button type="button" onClick={()=>openFacilities()}
+              className="rounded-xl border border-emerald-700 bg-white px-3 py-2 text-xs font-bold text-emerald-800 hover:bg-emerald-50">Manage landmarks</button>}
             {/* Quick Registry Metrics Chips */}
             <div className="hidden sm:flex items-center gap-2 text-xs text-slate-600 font-medium">
               <span className="flex items-center gap-1.5 bg-white border border-slate-200/90 px-3 py-1.5 rounded-xl shadow-2xs">
@@ -2287,6 +2314,7 @@ export const MapView: React.FC<MapViewProps> = ({
                           className="rounded text-emerald-600 focus:ring-emerald-500 h-4 w-4 border-slate-600 bg-slate-800 cursor-pointer"
                         />
                       </label>
+                      {canEditFacilities && <button type="button" className="text-xs font-semibold text-emerald-300" onClick={()=>openFacilities()}>Manage MAO facilities &amp; landmarks</button>}
                     </div>
 
                     {/* Heatmap settings if active */}

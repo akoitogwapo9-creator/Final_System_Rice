@@ -1,3 +1,4 @@
+import { OfficialSealsTrio as SharedMarks } from '../components/Seals';
 import { useImperativeHandle } from 'react';
 import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { useApp } from '../context/AppContext';
@@ -288,9 +289,6 @@ export const PhotosView: React.FC<{ initialTab?: 'all' | 'background' | 'slsu' |
   const handleSaveAndApply = () => {
     applyPortalWallpaper(draftBgUrl, draftBgOpacity, draftBgBlur, draftBgActive);
 
-    setDaLogoUrl(draftDaLogoUrl);
-    setSilagoLogoUrl(draftSilagoLogoUrl);
-    setBagOngSilagoLogoUrl(draftBagOngLogoUrl);
 
     setSlsuPhotoUrl(draftSlsuUrl);
     setSlsuCenterTitle(draftSlsuTitle);
@@ -876,137 +874,7 @@ export const PhotosView: React.FC<{ initialTab?: 'all' | 'background' | 'slsu' |
             </div>
           )}
 
-          {/* Official Government Logos (3 Seals) */}
-          {(activeMediaTab === 'all' || activeMediaTab === 'seals') && (
-            <div className="bg-white/95 backdrop-blur-md border border-slate-200/90 rounded-3xl p-5 sm:p-6 shadow-xs space-y-4">
-              <div className="flex items-center justify-between gap-2 border-b border-slate-100 pb-3">
-                <div className="flex items-center gap-2">
-                  <Shield className="w-4 h-4 text-emerald-700" />
-                  <h3 className="font-serif font-bold text-base text-slate-900">
-                    Official Government Seals & Logos
-                  </h3>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    setDraftSilagoLogoUrl('');
-                    setDraftDaLogoUrl('');
-                    setDraftBagOngLogoUrl('');
-                    showToast('Reset seals to official vector seals');
-                  }}
-                  className="px-2.5 py-1 bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-[11px] rounded-lg transition flex items-center gap-1 cursor-pointer border border-slate-300"
-                >
-                  <RotateCcw className="w-3 h-3" />
-                  <span>Reset All Seals</span>
-                </button>
-              </div>
-
-              <div className="space-y-3">
-                {/* 2. Municipality of Silago Seal */}
-                <div className="p-3.5 rounded-2xl border border-slate-200 bg-slate-50/70 flex items-center justify-between gap-3">
-                  <div className="flex items-center gap-3">
-                    <div className="w-12 h-12 rounded-xl bg-white border border-slate-200 flex items-center justify-center p-1 shadow-2xs">
-                      <SilagoSeal size={36} customUrl={draftSilagoLogoUrl} />
-                    </div>
-                    <div>
-                      <h4 className="font-bold text-xs text-slate-900">
-                        Municipality of Silago Official Seal
-                      </h4>
-                      <p className="text-[11px] text-slate-500">
-                        Official municipal LGU insignia
-                      </p>
-                    </div>
-                  </div>
-
-                  <input
-                    type="file"
-                    ref={silagoSealFileRef}
-                    accept="image/*"
-                    className="hidden"
-                    onChange={(e) =>
-                      handleGenericFileUpload(e, (dataUrl) => setDraftSilagoLogoUrl(dataUrl))
-                    }
-                  />
-                  <button
-                    type="button"
-                    onClick={() => silagoSealFileRef.current?.click()}
-                    className="px-2.5 py-1 bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 font-bold text-[11px] rounded-lg shadow-2xs transition cursor-pointer"
-                  >
-                    Change
-                  </button>
-                </div>
-
-                {/* 3. DA Logo */}
-                <div className="p-3.5 rounded-2xl border border-slate-200 bg-slate-50/70 flex items-center justify-between gap-3">
-                  <div className="flex items-center gap-3">
-                    <div className="w-12 h-12 rounded-xl bg-white border border-slate-200 flex items-center justify-center p-1 shadow-2xs">
-                      <DaLogo size={36} customUrl={draftDaLogoUrl} />
-                    </div>
-                    <div>
-                      <h4 className="font-bold text-xs text-slate-900">
-                        Department of Agriculture (DA)
-                      </h4>
-                      <p className="text-[11px] text-slate-500">
-                        National government agricultural header seal
-                      </p>
-                    </div>
-                  </div>
-
-                  <input
-                    type="file"
-                    ref={daSealFileRef}
-                    accept="image/*"
-                    className="hidden"
-                    onChange={(e) =>
-                      handleGenericFileUpload(e, (dataUrl) => setDraftDaLogoUrl(dataUrl))
-                    }
-                  />
-                  <button
-                    type="button"
-                    onClick={() => daSealFileRef.current?.click()}
-                    className="px-2.5 py-1 bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 font-bold text-[11px] rounded-lg shadow-2xs transition cursor-pointer"
-                  >
-                    Change
-                  </button>
-                </div>
-
-                {/* 5. Bag-Ong Silago Logo */}
-                <div className="p-3.5 rounded-2xl border border-slate-200 bg-slate-50/70 flex items-center justify-between gap-3">
-                  <div className="flex items-center gap-3">
-                    <div className="w-12 h-12 rounded-xl bg-white border border-slate-200 flex items-center justify-center p-1 shadow-2xs">
-                      <BagOngSilagoLogo size={36} customUrl={draftBagOngLogoUrl} />
-                    </div>
-                    <div>
-                      <h4 className="font-bold text-xs text-slate-900">
-                        Bag-Ong Silago MAO Agriculture Brand
-                      </h4>
-                      <p className="text-[11px] text-slate-500">
-                        Rice production program emblem
-                      </p>
-                    </div>
-                  </div>
-
-                  <input
-                    type="file"
-                    ref={bagOngFileRef}
-                    accept="image/*"
-                    className="hidden"
-                    onChange={(e) =>
-                      handleGenericFileUpload(e, (dataUrl) => setDraftBagOngLogoUrl(dataUrl))
-                    }
-                  />
-                  <button
-                    type="button"
-                    onClick={() => bagOngFileRef.current?.click()}
-                    className="px-2.5 py-1 bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 font-bold text-[11px] rounded-lg shadow-2xs transition cursor-pointer"
-                  >
-                    Change
-                  </button>
-                </div>
-              </div>
-            </div>
-          )}
+          <div className="space-y-3"><SharedMarks/>Manage these logos in Settings &gt; Logos &amp; Interface.</div>
         </div>
       )}
     </div>

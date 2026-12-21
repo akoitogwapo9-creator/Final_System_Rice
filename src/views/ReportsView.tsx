@@ -1,3 +1,6 @@
+import { ReportPreview, type ReportPrinter } from '../components/ReportPreview';
+import { reportLayout } from '../utils/reportPrint';
+import '../registryPrint.css';
 import { OfficeSummaryReport } from '../components/OfficeSummaryReport';
 import { formatRegistryDate, readRegistryPreferences } from '../data/registryPreferences';
 import React, { useState, useMemo, useEffect } from 'react';
@@ -76,7 +79,7 @@ import { OfficialLetterDocument } from '../components/OfficialLetterDocument';
 import { OfficialRegistryTable } from '../components/OfficialRegistryTable';
 import { OfficialIrrigatorsDirectoryDocument } from '../components/OfficialIrrigatorsDirectoryDocument';
 import { MpcsrsPalayReportDocument } from '../components/MpcsrsPalayReportDocument';
-import { ReportLogoEditorModal, ReportLogoType } from '../components/ReportLogoEditorModal';
+import { PrintLogoProvider, PrintLogoControls } from '../components/PrintLogos';
 import { FloatingReportActionDock } from '../components/FloatingReportActionDock';
 import { DocumentParametersModal } from '../components/DocumentParametersModal';
 import { SmartColumnDrawer, OFFICIAL_REGISTRY_COLUMNS } from '../components/SmartColumnDrawer';
@@ -206,7 +209,8 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ initialBarangay }) => 
   const [isLetterModalOpen, setIsLetterModalOpen] = useState(false);
   const [editingLetter, setEditingLetter] = useState<OfficialReportLetter | null>(null);
   const [isDirectEditingLetter, setIsDirectEditingLetter] = useState(false);
-  const [editingSeasonalLogo, setEditingSeasonalLogo] = useState<ReportLogoType | null>(null);
+  const [exporting,setExporting]=useState('');
+  const [exportError,setExportError]=useState('');
 
   const currentLetter = useMemo(() => {
     return letters.find((l) => l.id === activeLetterId) || letters[0] || DEFAULT_REPORT_LETTERS[0];
@@ -301,6 +305,9 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ initialBarangay }) => 
   const [isEditingHeaders, setIsEditingHeaders] = useState(false);
 
   // Word-Style Manuscript Print Preview & Pagination State
+  const reportSource = React.useRef<HTMLDivElement>(null);
+  const reportPrinter = React.useRef<ReportPrinter | null>(null);
+  const [physicalPages,setPhysicalPages] = useState(1);
   const [zoomPercent, setZoomPercent] = useState<number>(100);
   const [currentPageIndex, setCurrentPageIndex] = useState<number>(1);
   const [wordViewMode, setWordViewMode] = useState<'all_pages' | 'single_page'>('all_pages');
@@ -536,11 +543,12 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ initialBarangay }) => 
     return 1;
   }, [reportType, documentView, letterTotalPages, irrigatorsTotalPages, mpcsrsTotalPages, registryPageChunks.length]);
 
+  const previewCount = isDirectEditingLetter ? totalDocumentPages : physicalPages;
   useEffect(() => {
-    if (currentPageIndex > totalDocumentPages) {
+    if (currentPageIndex > previewCount) {
       setCurrentPageIndex(1);
     }
-  }, [totalDocumentPages, currentPageIndex]);
+  }, [previewCount, currentPageIndex]);
 
   // Dynamic Sheet Dimensions base sa ORIENTATION ug PAPER SIZE
   // Folio: 8.5" x 13" (Portrait) / 13" x 8.5" (Landscape)
@@ -677,11 +685,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ initialBarangay }) => 
     setIsTableModalOpen(true);
   };
 
-  const handlePrint = () => {
-    if (!currentUser) return;
-    const printContent = document.getElementById('printable-report-canvas') || document.getElementById('official-print-document') || document.getElementById('printable-area');
-    const isLandscape = orientation === 'landscape';
-    const originalTitle = document.title;
+  const reportFileName = () => {
     const brgyName = selectedBarangay === 'ALL' ? 'All_Barangays' : selectedBarangay.replace(/\s+/g, '_');
     const localDate = new Date();
     const dateStr = `${localDate.getFullYear()}-${String(localDate.getMonth() + 1).padStart(2, '0')}-${String(localDate.getDate()).padStart(2, '0')}`;
@@ -697,164 +701,32 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ initialBarangay }) => 
       docTitle = `Complete_Package_Silago_${dateStr}`;
     }
 
-    if (!printContent) {
-      document.title = docTitle;
-      window.print();
-      setTimeout(() => {
-        document.title = originalTitle;
-      }, 1000);
-      return;
-    }
-
-    // Create a hidden iframe for clean printing inside iframe/sandboxes
-    const printIframe = document.createElement('iframe');
-    printIframe.style.position = 'fixed';
-    printIframe.style.right = '0';
-    printIframe.style.bottom = '0';
-    printIframe.style.width = '0';
-    printIframe.style.height = '0';
-    printIframe.style.border = '0';
-    printIframe.style.opacity = '0';
-    printIframe.style.pointerEvents = 'none';
-    document.body.appendChild(printIframe);
-
-    const iframeDoc = printIframe.contentWindow || (printIframe.contentDocument as any)?.document || printIframe.contentDocument;
-    if (!iframeDoc) {
-      document.title = docTitle;
-      window.print();
-      setTimeout(() => {
-        document.title = originalTitle;
-      }, 1000);
-      return;
-    }
-
-    // Clone and sanitize content so direct editing outlines or buttons are removed
-    const cloned = printContent.cloneNode(true) as HTMLElement;
-    cloned.style.transform = 'none';
-    cloned.style.transformOrigin = 'top left';
-    cloned.querySelectorAll('.no-print, button, select, input[type="file"], #rice-ssistant-widget, .sidebar, nav, aside').forEach((el) => el.remove());
-
-    const isPortrait = orientation === 'portrait';
-    let printPageSize = isPortrait ? '8.5in 11in' : '11in 8.5in';
-    if (paperSize === 'folio') {
-      printPageSize = isPortrait ? '8.5in 13in' : '13in 8.5in';
-    } else if (paperSize === 'a4') {
-      printPageSize = isPortrait ? '210mm 297mm' : '297mm 210mm';
-    }
-    const printMargin = margins === 'narrow' ? '0.25in' : margins === 'wide' ? '0.75in' : '0.5in';
-
-    const doc = (iframeDoc as any).document || iframeDoc;
-    doc.open();
-    doc.write(`
-      <!DOCTYPE html>
-      <html>
-        <head>
-          <title>${docTitle}</title>
-          ${Array.from(document.querySelectorAll('link[rel="stylesheet"], style')).map((styleNode) => (styleNode as HTMLElement).outerHTML).join('\n')}
-          <style>
-            #printable-report-canvas {
-              transform: none !important;
-              transform-origin: top left !important;
-              gap: 0 !important;
-            }
-            @page {
-              size: ${printPageSize};
-              margin: ${printMargin};
-            }
-            .word-paper-sheet {
-              box-shadow: none !important;
-              border: none !important;
-              margin: 0 !important;
-              padding: 0 !important;
-              width: 100% !important;
-              page-break-after: always !important;
-              break-after: page !important;
-            }
-            .print-page-number::after {
-              content: "Page " counter(page) " of " counter(pages);
-            }
-            html, body {
-              width: 100% !important;
-              margin: 0 !important;
-              padding: 0 !important;
-              background: #ffffff !important;
-              color: #000000 !important;
-              -webkit-print-color-adjust: exact !important;
-              print-color-adjust: exact !important;
-              font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-            }
-            aside, nav, header, .floating-fab-dock, .no-print, button, select, input[type="file"] {
-              display: none !important;
-            }
-            table {
-              width: 100% !important;
-              max-width: 100% !important;
-              border-collapse: collapse !important;
-              font-size: 8pt !important;
-              line-height: 1.15 !important;
-            }
-            th, td {
-              border: 1px solid #000000 !important;
-              color: #000000 !important;
-              padding: 2px 3px !important;
-              box-sizing: border-box !important;
-              vertical-align: middle !important;
-            }
-            thead {
-              display: table-header-group !important;
-            }
-            tbody {
-              display: table-row-group !important;
-            }
-            tfoot {
-              display: table-footer-group !important;
-              page-break-inside: avoid !important;
-              break-inside: avoid !important;
-            }
-            tr {
-              page-break-inside: avoid !important;
-              break-inside: avoid !important;
-            }
-            .break-inside-avoid, .print-avoid-break, .signatories-block {
-              page-break-inside: avoid !important;
-              break-inside: avoid !important;
-            }
-            .print\\:hidden, .no-print {
-              display: none !important;
-            }
-            .print-page-break {
-              page-break-before: always !important;
-              break-before: page !important;
-            }
-          </style>
-        </head>
-        <body class="p-0 bg-white">
-          ${cloned.outerHTML}
-        </body>
-      </html>
-    `);
-    doc.close();
-
-    // Wait for assets/images to load then print
-    setTimeout(() => {
-      try {
-        if (printIframe.contentWindow) {
-          printIframe.contentWindow.focus();
-          printIframe.contentWindow.print();
-        } else {
-          window.print();
-        }
-      } catch (err) {
-        console.warn('Iframe print failed, falling back to window.print():', err);
-        window.print();
-      }
-      setTimeout(() => {
-        if (document.body.contains(printIframe)) {
-          document.body.removeChild(printIframe);
-        }
-      }, 1500);
-    }, 600);
+    return reportType==='official_registry'?docTitle:reportType+'_'+brgyName+'_'+dateStr;
   };
+  const handlePrint=()=>{
+    if(currentUser) reportPrinter.current?.print(reportFileName());
+  };
+  const exportPreview=async(format:'docx'|'xlsx')=>{
+    if(!currentUser || exporting || !reportPrinter.current) return;
+    setExportError('');
+    setExporting(format);
+    try {
+      await reportPrinter.current.exportFile(reportFileName(),format);
+    } catch(error) {
+      setExportError(error instanceof Error ? error.message : 'Export failed. Check the preview and try again.');
+    } finally {setExporting('');}
+  };
+
+  useEffect(() => {
+    const shortcut = (event: KeyboardEvent) => {
+      if (!event.defaultPrevented && (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'p' && currentUser) {
+        event.preventDefault();
+        handlePrint();
+      }
+    };
+    window.addEventListener('keydown', shortcut);
+    return () => window.removeEventListener('keydown', shortcut);
+  }, [currentUser, selectedBarangay, documentView]);
 
   const handleExportCSV = () => {
     if (!currentUser) return;
@@ -1214,11 +1086,11 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ initialBarangay }) => 
         }`}
         style={{
           width: sheetDim.width,
-          height: sheetDim.height,
-          maxHeight: sheetDim.height,
+          minHeight: sheetDim.height,
+          height: 'auto',
           padding: sheetDim.padding,
           boxSizing: 'border-box',
-          overflow: 'hidden',
+          overflow: 'visible',
           pageBreakAfter: 'always',
           breakAfter: 'page'
         }}
@@ -1234,7 +1106,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ initialBarangay }) => 
         </div>
 
         {/* Document Content */}
-        <div className="flex-1 flex flex-col justify-between overflow-hidden">
+        <div className="report-body flex-1 flex flex-col justify-between overflow-hidden">
           {content}
         </div>
 
@@ -1258,10 +1130,20 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ initialBarangay }) => 
   };
 
   return (
+    <PrintLogoProvider key={currentUser?.id}>
     <div className="space-y-5">
-      <OfficeSummaryReport />
+      <div className="no-print flex items-center flex-wrap gap-3 text-xs bg-white p-3 rounded-lg border border-slate-200">
+        <span>Word and Excel preserve the preview as page images. Excel also includes editable records.</span>
+        {reportType==='official_registry' && <details className="ml-auto">
+          <summary className="cursor-pointer font-semibold text-emerald-900">Editable templates</summary>
+          <p className="mt-2">Template layout may vary from the preview.</p>
+          <button type="button" onClick={handleExportWord} className="p-2 underline">Editable Word</button>
+          <button type="button" onClick={handleExportExcel} className="p-2 underline">Editable Excel</button>
+        </details>}
+      </div>
+      <OfficeSummaryReport paper={getWordSheetStyle()} />
       {/* Strict CSS Dynamic @page Orientation and Word Manuscript Print Rules */}
-      <style dangerouslySetInnerHTML={{ __html: `
+      <style data-report-fallback="" dangerouslySetInnerHTML={{ __html: `
         @media print {
           @page {
             size: ${
@@ -1272,7 +1154,9 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ initialBarangay }) => 
                 : (orientation === 'landscape' ? '11in 8.5in' : '8.5in 11in')
             };
             margin: ${margins === 'narrow' ? '0.25in' : margins === 'wide' ? '0.75in' : '0.5in'};
+            @bottom-right { content: "Page " counter(page) " of " counter(pages); font: 8pt Arial; }
           }
+          ${reportLayout}
           body {
             -webkit-print-color-adjust: exact !important;
             print-color-adjust: exact !important;
@@ -1303,18 +1187,6 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ initialBarangay }) => 
             transform: none !important;
             box-shadow: none !important;
             border: none !important;
-          }
-          .word-paper-sheet {
-            box-shadow: none !important;
-            border: none !important;
-            margin: 0 !important;
-            padding: 0.5in !important;
-            width: 100% !important;
-            height: 100% !important;
-            max-height: 100% !important;
-            overflow: hidden !important;
-            page-break-after: always !important;
-            break-after: page !important;
           }
           tr, p, div.section-block, .break-inside-avoid, .print-avoid-break, .signatories-block {
             page-break-inside: avoid !important;
@@ -1600,13 +1472,16 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ initialBarangay }) => 
         </div>
       )}
 
+      <PrintLogoControls/>
       {/* 2. Word-Style Sheet Canvas Stage on Screen Preview */}
-      <div className="w-full bg-[#eef2ec] p-3 sm:p-6 min-h-[60vh] overflow-x-auto flex flex-col items-center gap-6 rounded-2xl border border-slate-200 print:bg-transparent print:p-0 print:m-0 print:border-none print:shadow-none print:min-h-0 print:overflow-visible">
+      <div className="w-full bg-[#eef2ec] p-3 sm:p-6 min-h-[60vh] overflow-x-auto flex flex-col items-start gap-6 rounded-2xl border border-slate-200 print:bg-transparent print:p-0 print:m-0 print:border-none print:shadow-none print:min-h-0 print:overflow-visible">
         <div
+          ref={reportSource}
           id="printable-report-canvas"
           data-printable-area="true"
           className="transition-transform duration-200 origin-top flex flex-col items-center gap-6 print:transform-none print:gap-0 print:w-full"
           style={{
+            display: isDirectEditingLetter ? 'flex' : 'none',
             transform: zoomPercent !== 100 ? `scale(${zoomPercent / 100})` : undefined,
             transformOrigin: 'top center'
           }}
@@ -1621,7 +1496,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ initialBarangay }) => 
                 {Array.from({ length: letterTotalPages }, (_, pIdx) => {
                   const globalPageNum = pIdx + 1;
                   const docPageNum = pIdx + 1;
-                  if (wordViewMode === 'single_page' && currentPageIndex !== globalPageNum) {
+                  if (isDirectEditingLetter && wordViewMode === 'single_page' && currentPageIndex !== globalPageNum) {
                     return null;
                   }
                   return renderWordSheet(
@@ -1650,7 +1525,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ initialBarangay }) => 
                 {Array.from({ length: irrigatorsTotalPages }, (_, pIdx) => {
                   const globalPageNum = letterTotalPages + pIdx + 1;
                   const docPageNum = pIdx + 1;
-                  if (wordViewMode === 'single_page' && currentPageIndex !== globalPageNum) {
+                  if (isDirectEditingLetter && wordViewMode === 'single_page' && currentPageIndex !== globalPageNum) {
                     return null;
                   }
                   return renderWordSheet(
@@ -1673,7 +1548,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ initialBarangay }) => 
                 {Array.from({ length: mpcsrsTotalPages }, (_, pIdx) => {
                   const globalPageNum = letterTotalPages + irrigatorsTotalPages + pIdx + 1;
                   const docPageNum = pIdx + 1;
-                  if (wordViewMode === 'single_page' && currentPageIndex !== globalPageNum) {
+                  if (isDirectEditingLetter && wordViewMode === 'single_page' && currentPageIndex !== globalPageNum) {
                     return null;
                   }
                   return renderWordSheet(
@@ -1695,12 +1570,13 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ initialBarangay }) => 
                 {/* [Dossier 4] Masterlist Registry Chunks */}
                 {registryPageChunks.map((chunk, idx) => {
                   const globalPageNum = letterTotalPages + irrigatorsTotalPages + mpcsrsTotalPages + idx + 1;
-                  if (wordViewMode === 'single_page' && currentPageIndex !== globalPageNum) {
+                  if (isDirectEditingLetter && wordViewMode === 'single_page' && currentPageIndex !== globalPageNum) {
                     return null;
                   }
                   const isLastChunk = idx === registryPageChunks.length - 1;
                   return renderWordSheet(
                     <OfficialRegistryTable
+                      totalRecordCount={customTableData?.rows?.length ?? reportParcels.length}
                       reportParcels={chunk}
                       visibleColumns={visibleColumns}
                       columnOrder={columnOrder}
@@ -1736,7 +1612,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ initialBarangay }) => 
               <>
                 {Array.from({ length: letterTotalPages }, (_, pIdx) => {
                   const pageNum = pIdx + 1;
-                  if (wordViewMode === 'single_page' && currentPageIndex !== pageNum) {
+                  if (isDirectEditingLetter && wordViewMode === 'single_page' && currentPageIndex !== pageNum) {
                     return null;
                   }
                   return renderWordSheet(
@@ -1765,7 +1641,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ initialBarangay }) => 
               <>
                 {Array.from({ length: irrigatorsTotalPages }, (_, pIdx) => {
                   const pageNum = pIdx + 1;
-                  if (wordViewMode === 'single_page' && currentPageIndex !== pageNum) {
+                  if (isDirectEditingLetter && wordViewMode === 'single_page' && currentPageIndex !== pageNum) {
                     return null;
                   }
                   return renderWordSheet(
@@ -1788,7 +1664,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ initialBarangay }) => 
               <>
                 {Array.from({ length: mpcsrsTotalPages }, (_, pIdx) => {
                   const pageNum = pIdx + 1;
-                  if (wordViewMode === 'single_page' && currentPageIndex !== pageNum) {
+                  if (isDirectEditingLetter && wordViewMode === 'single_page' && currentPageIndex !== pageNum) {
                     return null;
                   }
                   return renderWordSheet(
@@ -1812,12 +1688,13 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ initialBarangay }) => 
               <>
                 {registryPageChunks.map((chunk, idx) => {
                   const pageNum = idx + 1;
-                  if (wordViewMode === 'single_page' && currentPageIndex !== pageNum) {
+                  if (isDirectEditingLetter && wordViewMode === 'single_page' && currentPageIndex !== pageNum) {
                     return null;
                   }
                   const isLastChunk = idx === registryPageChunks.length - 1;
                   return renderWordSheet(
                     <OfficialRegistryTable
+                      totalRecordCount={customTableData?.rows?.length ?? reportParcels.length}
                       reportParcels={chunk}
                       visibleColumns={visibleColumns}
                       columnOrder={columnOrder}
@@ -2164,7 +2041,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ initialBarangay }) => 
           {/* Bottom Security Footer */}
           <div className="pt-6 mt-6 border-t border-slate-200 flex items-center justify-between text-[9.5px] text-slate-400 font-mono">
             <span>Security Hash: SHA256-SLG-MAO-RICE-{reportDate.replace(/\s+/g, '')}</span>
-            <span>Page 1 of 1 • System Generated by Silago MAO Digital Agriculture Portal</span>
+            <span>System Generated by Silago MAO Digital Agriculture Portal</span>
           </div>
 
           {/* Word-Style Official Print Document Footer */}
@@ -2180,6 +2057,9 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ initialBarangay }) => 
       )
     )}
         </div>
+        <ReportPreview source={reportSource} printer={reportPrinter} paper={getWordSheetStyle()}
+          single={wordViewMode === 'single_page'} index={currentPageIndex} zoom={zoomPercent/100}
+          editing={isDirectEditingLetter} onCount={setPhysicalPages}/>
       </div>
 
       {/* Word-Style Bottom Navigation & Zoom Toolbar */}
@@ -2197,12 +2077,12 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ initialBarangay }) => 
             <ChevronLeft className="w-4 h-4" />
           </button>
           <span className="font-mono text-xs font-bold px-1.5 whitespace-nowrap">
-            {currentPageIndex} of {totalDocumentPages}
+            {currentPageIndex} of {previewCount}
           </span>
           <button
             type="button"
-            onClick={() => setCurrentPageIndex((prev) => Math.min(totalDocumentPages, prev + 1))}
-            disabled={currentPageIndex >= totalDocumentPages}
+            onClick={() => setCurrentPageIndex((prev) => Math.min(previewCount, prev + 1))}
+            disabled={currentPageIndex >= previewCount}
             className="p-1 hover:bg-slate-100 rounded-lg disabled:opacity-30 disabled:cursor-not-allowed transition cursor-pointer"
             title="Next Page"
             aria-label="Next Page"
@@ -2212,7 +2092,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ initialBarangay }) => 
         </div>
 
         {/* View Mode Switcher: All Pages vs Single Page */}
-        {totalDocumentPages > 1 && (
+        {previewCount > 1 && (
           <div className="flex items-center bg-slate-100 rounded-xl p-0.5 border border-slate-200 text-[11px] font-semibold">
             <button
               type="button"
@@ -2302,12 +2182,12 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ initialBarangay }) => 
       {/* Floating Quick Action Dock (Right-Hand Fixed Action Center) */}
       {currentUser && <FloatingReportActionDock
         onPrint={handlePrint}
-        onExportWord={handleExportWord}
-        onExportExcel={handleExportExcel}
+        onExportWord={()=>void exportPreview('docx')}
+        onExportExcel={()=>void exportPreview('xlsx')}
         isDirectEditing={isDirectEditingLetter}
         onToggleDirectEdit={() => setIsDirectEditingLetter(!isDirectEditingLetter)}
         documentView={documentView}
-        isExportingWord={isExportingWord}
+        isExportingWord={isExportingWord || exporting==='docx'}
       />}
 
       {/* Document Parameters Modal for Signatories, Dates, Control Numbers & Layout */}
@@ -2427,12 +2307,11 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ initialBarangay }) => 
         parcels={reportParcels}
       />
 
-      {/* Seasonal Report Logo Editor Modal */}
-      <ReportLogoEditorModal
-        isOpen={Boolean(currentUser) && editingSeasonalLogo !== null}
-        onClose={() => setEditingSeasonalLogo(null)}
-        logoType={editingSeasonalLogo}
-      />
+      {(exporting||exportError) && <div role="status" className="fixed bottom-20 left-1/2 -translate-x-1/2 z-[100] bg-slate-900 text-white rounded-lg p-3 text-sm">
+        {exporting?'Preparing '+exporting.toUpperCase()+'...':exportError}
+        {exportError && <button type="button" className="ml-3 underline" onClick={()=>setExportError('')}>Dismiss</button>}
+      </div>}
     </div>
+    </PrintLogoProvider>
   );
 };

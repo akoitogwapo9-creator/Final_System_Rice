@@ -13,6 +13,7 @@ interface OfficialRegistryTableProps {
   reportParcels: FarmParcel[];
   visibleColumns: Record<string, boolean>;
   totalAreaHa: number;
+  totalRecordCount?: number;
   memoRef: string;
   reportDate: string;
   selectedBarangay: string;
@@ -78,6 +79,7 @@ export const OfficialRegistryTable: React.FC<OfficialRegistryTableProps> = ({
   visibleColumns,
   customTableData,
   totalAreaHa,
+  totalRecordCount,
   memoRef,
   reportDate,
   selectedBarangay,
@@ -382,7 +384,7 @@ export const OfficialRegistryTable: React.FC<OfficialRegistryTableProps> = ({
   ].filter((c) => visibleColumns[c]).length;
 
   return (
-    <div className="flex flex-col flex-1 justify-between min-h-full space-y-4 text-black font-sans">
+    <div data-orientation={orientation} className="registry-masterlist flex flex-col flex-1 justify-between min-h-full space-y-4 text-black font-sans">
       {/* 1. Official Government Letterhead (DA • Silago Seal • Southern Leyte Seal) */}
       {!hideHeader && (
         <StandardReportHeader
@@ -410,7 +412,7 @@ export const OfficialRegistryTable: React.FC<OfficialRegistryTableProps> = ({
       {/* 3. Customizable Multi-Column Registry Table with Standard Horizontal / Simple Stacked Headers */}
       <div className="w-full">
         {customTableData && Array.isArray(customTableData.columns) && customTableData.columns.length > 0 ? (
-          <table className="w-full border-collapse border border-black text-black font-sans text-xs print:text-[9.5px]">
+          <table className="custom-registry w-full border-collapse border border-black text-black font-sans text-xs print:text-[9.5px]">
             <thead>
               <tr className="bg-white text-center font-bold">
                 {customTableData.columns.map((col) => (
@@ -460,7 +462,7 @@ export const OfficialRegistryTable: React.FC<OfficialRegistryTableProps> = ({
                   colSpan={customTableData.columns.length}
                   className="border border-black px-3 py-1.5 text-right font-serif uppercase tracking-wider text-[10px] print:text-[8.5px]"
                 >
-                  TOTAL RECORDS: {customTableData.rows?.length || 0} &bull; TOTAL REGISTERED AREA: {totalAreaHa.toFixed(2)} HA
+                  TOTAL RECORDS: {totalRecordCount ?? customTableData.rows?.length ?? 0} &bull; TOTAL REGISTERED AREA: {totalAreaHa.toFixed(2)} HA
                 </td>
               </tr>
             </tfoot>
@@ -754,7 +756,7 @@ export const OfficialRegistryTable: React.FC<OfficialRegistryTableProps> = ({
                           </td>
                           {afterCount > 0 && (
                             <td colSpan={afterCount} className="border border-black px-1.5 py-1 text-center text-[9px] font-mono text-slate-700 print:text-black">
-                              {reportParcels.length} Records
+                              {totalRecordCount ?? reportParcels.length} Records
                             </td>
                           )}
                         </>
@@ -763,7 +765,7 @@ export const OfficialRegistryTable: React.FC<OfficialRegistryTableProps> = ({
                   </>
                 ) : (
                   <td colSpan={Math.max(1, activeOrderedColumns.length)} className="border border-black px-2 py-1 text-center font-mono text-xs">
-                    Total Records: {reportParcels.length}
+                    Total Records: {totalRecordCount ?? reportParcels.length}
                   </td>
                 )
               ) : (
@@ -779,13 +781,13 @@ export const OfficialRegistryTable: React.FC<OfficialRegistryTableProps> = ({
                     </td>
                     {visibleColumns.commodity && (
                       <td className="border border-black px-1.5 py-1 text-center text-[9px] font-mono text-slate-700 print:text-black">
-                        {reportParcels.length} Records
+                        {totalRecordCount ?? reportParcels.length} Records
                       </td>
                     )}
                   </>
                 ) : (
                   <td colSpan={Math.max(1, totalVisibleCols)} className="border border-black px-2 py-1 text-center font-mono text-xs">
-                    Total Records: {reportParcels.length}
+                    Total Records: {totalRecordCount ?? reportParcels.length}
                   </td>
                 )
               )}
@@ -796,9 +798,9 @@ export const OfficialRegistryTable: React.FC<OfficialRegistryTableProps> = ({
       </div>
 
       {/* 4. Document Sub-footer */}
-      <div className="pt-2 flex items-center justify-between text-[9.5px] font-mono text-slate-700 print:text-black">
+      <div className="registry-meta pt-2 flex items-center justify-between text-[9.5px] font-mono text-slate-700 print:text-black">
         <span>
-          Barangay Jurisdiction: <strong>{selectedBarangay === 'ALL' ? 'ALL SILAGO BARANGAYS' : selectedBarangay.toUpperCase()}</strong> &bull; Total RSBSA Records: <strong>{reportParcels.length}</strong> &bull; Total Area: <strong>{totalAreaHa.toFixed(2)} ha</strong>
+          Barangay Jurisdiction: <strong>{selectedBarangay === 'ALL' ? 'ALL SILAGO BARANGAYS' : selectedBarangay.toUpperCase()}</strong> &bull; Total RSBSA Records: <strong>{totalRecordCount ?? reportParcels.length}</strong> &bull; Total Area: <strong>{totalAreaHa.toFixed(2)} ha</strong>
         </span>
         <span>
           Ref No: <strong>{memoRef}</strong> &bull; Date: <strong>{reportDate}</strong>
@@ -947,13 +949,6 @@ export const OfficialRegistryTable: React.FC<OfficialRegistryTableProps> = ({
           </div>
         </div>
       )}
-
-      {/* Word-Style Official Print Document Footer */}
-      <div className="hidden print:flex items-center justify-between text-[8pt] font-mono text-slate-700 border-t border-black pt-1.5 mt-4">
-        <span>REF NO: {memoRef || 'SLG-MAO-RICE-REGISTRY'}</span>
-        <span>DATE PRINTED: {reportDate || new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })}</span>
-        <span>{pageNumber && totalPages ? `Page ${pageNumber} of ${totalPages}` : ''}</span>
-      </div>
 
       {/* Unified Global Logo Editor Modal */}
       <ReportLogoEditorModal
