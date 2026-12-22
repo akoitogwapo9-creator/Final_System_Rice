@@ -1,3 +1,4 @@
+import { supabase } from '../supabase';
 import React, { useState, useMemo } from 'react';
 import { useApp } from '../context/AppContext';
 import { OfficialSealsTrio } from '../components/Seals';
@@ -591,29 +592,47 @@ export const EvaluationView: React.FC = () => {
   const [evaluatorNotes, setEvaluatorNotes] = useState('');
 
   // Ratings State (Key = item id, Value = 1 to 5)
-  const [ratings, setRatings] = useState<Record<string, number>>(() => {
-    const initial: Record<string, number> = {};
-    ISO_EVALUATION_ITEMS.forEach((item) => {
-      initial[item.id] = 5;
-    });
-    return initial;
-  });
-
+  const [ratings,setRatings] = useState<Record<string,number>>({});
+  const [summary,setSummary] = useState<{users:number;mean:number|null;entries:Array<{name:string|null;date:string|null;feedback:string|null;mean:number;latest:boolean;scores:number[]}>}|null>(null);
+  const [busy,setBusy] = useState(true);
+  const [message,setMessage] = useState('');
+  const [failed,setFailed] = useState(false);
+  const [refresh,reload] = useState(0);
+  const admin = currentUser?.role === 'Central Admin';
+  React.useEffect(()=>{
+    let active=true;
+    setBusy(true); setFailed(false);
+    async function load(){
+      try {
+        const {data,error}=await supabase.rpc('registry_iso_feedback');
+        if(error || !data) throw error;
+        if(!active) return;
+        if(admin) setSummary(data);
+        else { setEvaluatorNotes(data.feedback ?? ""); setRatings(data.scores ? Object.fromEntries(ISO_EVALUATION_ITEMS.map((item,i)=>[item.id,data.scores[i]])) : {}); }
+      } catch { if(active) setFailed(true); }
+      finally { if(active) setBusy(false); }
+    }
+    load();
+    return ()=>{active=false};
+  },[admin,currentUser?.username,refresh]);
+  const answered=Object.keys(ratings).length;
+  const complete=answered===ISO_EVALUATION_ITEMS.length;
+  async function submit(){
+    if(!complete || busy) return;
+    setBusy(true); setMessage('');
+    try {
+      const {error}=await supabase.rpc('registry_iso_feedback',{remarks:evaluatorNotes.trim(),answers:ISO_EVALUATION_ITEMS.map(item=>ratings[item.id])});
+      if(error) throw error;
+      setMessage('Rating and feedback saved. Your latest submission counts once.');
+    } catch {setMessage('Unable to save. Please try again.');}
+    finally {setBusy(false);}
+  }
   const handleRatingChange = (id: string, score: number) => {
     if (!currentUser) return;
-    setRatings((prev) => ({
+    setMessage(''); setRatings((prev) => ({
       ...prev,
       [id]: score
     }));
-  };
-
-  const handleSetAllRatings = (score: number) => {
-    if (!currentUser) return;
-    const updated: Record<string, number> = {};
-    ISO_EVALUATION_ITEMS.forEach((item) => {
-      updated[item.id] = score;
-    });
-    setRatings(updated);
   };
 
   // Group items by categoryCode
@@ -635,7 +654,7 @@ export const EvaluationView: React.FC = () => {
       const items = groupedItems[code];
       const sum = items.reduce((acc, curr) => acc + (ratings[curr.id] || 0), 0);
       means[code] = {
-        mean: items.length > 0 ? sum / items.length : 0,
+        mean: sum / items.filter(item=>ratings[item.id]).length,
         total: sum,
         count: items.length
       };
@@ -646,7 +665,7 @@ export const EvaluationView: React.FC = () => {
   // Compute overall mean score
   const overallMean = useMemo(() => {
     const totalScore = Object.values(ratings).reduce((acc, curr) => acc + curr, 0);
-    return ISO_EVALUATION_ITEMS.length > 0 ? totalScore / ISO_EVALUATION_ITEMS.length : 0;
+    return answered ? totalScore / answered : 0;
   }, [ratings]);
 
   const qualitative = useMemo(() => {
@@ -678,6 +697,32 @@ export const EvaluationView: React.FC = () => {
     window.print();
   };
 
+  if(failed) return <div role="alert">Ratings unavailable. <button onClick={()=>reload(v=>v+1)}>Retry</button></div>;
+  if(admin) return <section className="rounded-xl border bg-white p-6 space-y-4">
+    <h1 className="text-xl font-bold">Total User Rating</h1>
+    <p className="text-sm text-slate-600">ISO 25010 · Average across 34 questions, counting each staff account’s latest submission once.</p>
+    <div aria-live="polite" className="text-3xl font-bold text-emerald-800">{busy ? 'Loading…' : summary?.users ? summary.mean?.toFixed(2)+' / 5' : 'No ratings yet'}</div>
+    <p>{summary?.users ?? 0} users rated the system</p>
+    <button disabled={busy} className="rounded-lg bg-emerald-800 text-white px-4 py-2" onClick={()=>reload(v=>v+1)}>Refresh ratings</button>
+    <h2 className="border-t pt-5 text-lg font-bold">Ratings &amp; feedback ({summary?.entries.length ?? 0})</h2>
+    {summary?.entries.map((entry,i)=><article key={i} className="rounded-xl border p-4 space-y-3">
+      <header className="flex flex-wrap justify-between gap-2">
+        <div><strong>{entry.name || 'Staff member'}</strong>
+          <p className="text-xs text-slate-600">{entry.latest ? 'Latest' : 'Previous'} · {entry.date ? new Date(entry.date).toLocaleString('en-PH',{timeZone:'Asia/Manila'}) : 'Date unavailable'}</p>
+        </div>
+        <strong className="text-lg text-emerald-800">{entry.mean.toFixed(2)} / 5</strong>
+      </header>
+      <p className="whitespace-pre-wrap break-words bg-slate-50 rounded-lg p-3">{entry.feedback || 'No feedback provided.'}</p>
+      <details><summary className="cursor-pointer font-bold text-emerald-800">View all 34 scores</summary>
+        <ol className="divide-y">{ISO_EVALUATION_ITEMS.map((item,index)=>
+          <li key={item.id} className="flex justify-between gap-4 py-3 text-sm">
+            <div><strong>{item.id} · {isCeb ? item.nameCeb : item.nameEn}</strong>
+            <p>{isCeb ? item.descriptionCeb : item.descriptionEn}</p></div>
+            <strong className="shrink-0">{entry.scores[index]} / 5</strong>
+          </li>)}</ol>
+      </details>
+    </article>)}
+  </section>;
   return (
     <div className="space-y-6 pb-16">
       {/* Official Print Header (Only visible in Print / PDF Export) */}
@@ -743,15 +788,7 @@ export const EvaluationView: React.FC = () => {
               <Printer className="w-4 h-4" />
               <span>{isCeb ? 'I-export ang Report sa PDF / I-print' : 'Export Evaluation Report to PDF / Print'}</span>
             </button>}
-            {currentUser && <button
-              type="button"
-              onClick={() => handleSetAllRatings(5)}
-              className="px-3.5 py-2 bg-white/10 hover:bg-white/20 text-white font-semibold rounded-xl text-xs flex items-center justify-center gap-1.5 transition cursor-pointer border border-white/15 active:scale-95"
-              title={isCeb ? 'I-set ang tanan sa 5 (Labaw nga Uyon)' : 'Set All Ratings to 5 (Strongly Agree)'}
-            >
-              <Sparkles className="w-3.5 h-3.5 text-amber-300" />
-              <span>{isCeb ? 'I-set Tanan (5)' : 'Set All (5)'}</span>
-            </button>}
+            
           </div>
         </div>
       </div>
@@ -767,7 +804,7 @@ export const EvaluationView: React.FC = () => {
               </span>
               <div className="flex items-baseline gap-2.5 mt-1">
                 <span className="text-4xl sm:text-5xl font-black font-mono text-slate-900 tracking-tight">
-                  {overallMean.toFixed(2)}
+                  {answered ? overallMean.toFixed(2) : '—'}
                 </span>
                 <span className="text-slate-400 font-bold text-sm">/ 5.00</span>
               </div>
@@ -780,10 +817,10 @@ export const EvaluationView: React.FC = () => {
 
           <div className="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between flex-wrap gap-2">
             <span className={`px-2.5 py-1 rounded-full text-xs font-extrabold border ${qualitative.badgeColor}`}>
-              {qualitative.text}
+              {answered ? qualitative.text : 'Unrated'}
             </span>
             <span className="text-xs text-slate-500">
-              {qualitative.description}
+              {answered ? qualitative.description : 'Select a score for each item.'}
             </span>
           </div>
         </div>
@@ -843,7 +880,7 @@ export const EvaluationView: React.FC = () => {
                   [{code}]
                 </span>
                 <span className="text-base font-black font-mono my-1 text-slate-900">
-                  {meanData.mean.toFixed(2)}
+                  {Number.isFinite(meanData.mean) ? meanData.mean.toFixed(2) : '—'}
                 </span>
                 <span className="text-[9px] font-semibold text-slate-600 line-clamp-1 truncate" title={labelText}>
                   {labelText.split(' ')[0]}
@@ -951,7 +988,7 @@ export const EvaluationView: React.FC = () => {
                         {isCeb ? `Kategorya ${code}` : `Category ${code}`}
                       </span>
                       <span className="text-xs px-2 py-0.5 rounded-full font-bold bg-white text-slate-700 border border-slate-200/80 shadow-2xs">
-                        Mean: {meanData.mean.toFixed(2)}
+                        Mean: {Number.isFinite(meanData.mean) ? meanData.mean.toFixed(2) : '—'}
                       </span>
                     </div>
                     <h3 className="text-sm sm:text-base font-bold font-serif text-slate-900 tracking-tight">
@@ -970,7 +1007,7 @@ export const EvaluationView: React.FC = () => {
               {/* Questionnaire Items Table */}
               <div className="divide-y divide-slate-100">
                 {items.map((item) => {
-                  const currentScore = ratings[item.id] || 5;
+                  const currentScore = ratings[item.id] || 0;
                   const itemTitle = isCeb ? item.nameCeb : item.nameEn;
                   const itemDesc = isCeb ? item.descriptionCeb : item.descriptionEn;
 
@@ -1002,7 +1039,7 @@ export const EvaluationView: React.FC = () => {
                             <button
                               key={score}
                               type="button"
-                              disabled={!currentUser}
+                              disabled={!currentUser || busy}
                               onClick={() => handleRatingChange(item.id, score)}
                               className={`w-9 h-9 sm:w-10 sm:h-10 rounded-xl font-black text-xs sm:text-sm flex items-center justify-center transition-all cursor-pointer select-none ${
                                 isSelected
@@ -1043,7 +1080,7 @@ export const EvaluationView: React.FC = () => {
           rows={3}
           value={evaluatorNotes}
           readOnly={!currentUser}
-              onChange={(e) => currentUser && setEvaluatorNotes(e.target.value)}
+              maxLength={4000} disabled={busy} onChange={(e) => {setMessage(""); setEvaluatorNotes(e.target.value)}}
           placeholder={
             isCeb
               ? 'Ibutang dinhi ang bisan unsang piho nga rekomendasyon, komento, o obserbasyon alang sa dugang kalamboan sa sistema...'
@@ -1053,6 +1090,11 @@ export const EvaluationView: React.FC = () => {
         />
       </div>
 
+      <div className="print:hidden rounded-xl border bg-white p-4 space-y-2">
+        <p>{answered} of {ISO_EVALUATION_ITEMS.length} answered. The Central Admin can see your staff name, scores, optional feedback and previous submissions. Only your latest rating counts toward the average.</p>
+        <button disabled={!complete || busy} onClick={submit} className="bg-emerald-800 disabled:opacity-50 rounded-lg text-white px-4 py-2">Submit rating</button>
+        <p role="status">{message}</p>
+      </div>
       {/* Official Signatory Certification Block for Printing */}
       <div className="bg-white rounded-2xl p-6 border border-slate-200/90 shadow-sm space-y-6 print:border-slate-300 print:break-inside-avoid">
         <div className="flex items-center justify-between pb-3 border-b border-slate-100">

@@ -392,7 +392,7 @@ const AppContent: React.FC = () => {
       case 'photos':
         return t('nav.photos', 'Photo, Media & Municipal Seals Settings');
       case 'evaluation':
-        return t('nav.evaluation', 'ISO/IEC 25010 Software Quality Evaluation');
+        return isCentralAdmin ? 'Total User Rating' : t('nav.evaluation', 'ISO/IEC 25010 Software Quality Evaluation');
       case 'settings':
         return isCentralAdmin ? 'Settings' : t('nav.settings', 'Account Settings');
       case 'legal_decrees': return 'Legal Decrees & Ordinances Management';
@@ -415,7 +415,7 @@ const AppContent: React.FC = () => {
       reports: 'Prepare and print official registry summaries and documents.',
       accounts: 'Create and manage accounts for Agricultural Extension Focal Persons and registry staff.',
       photos: 'Organize registry media and municipal identity assets.',
-      evaluation: 'Review system quality indicators and evaluation results.',
+      evaluation: 'View ISO 25010 ratings.',
       settings: 'Manage your account, municipal registry details, media, and display preferences.'
       , legal_decrees: 'Official law registry · Legislative database of enacted municipal ordinances and references.'
       , barangays: 'Configure all 15 barangay jurisdictions, GIS boundaries, land area, and extension worker assignments.'
@@ -912,9 +912,9 @@ const AppContent: React.FC = () => {
                     className="rounded-md border border-slate-200 px-2.5 py-1 font-medium text-emerald-800 hover:bg-emerald-50">{title}</button>)}
                 </div>
               )}
-              {ready && evaluationAvailable && !progress.dismissed && activeTab!=='evaluation' && (
+              {!isCentralAdmin && ready && evaluationAvailable && !progress.dismissed && activeTab!=='evaluation' && (
                 <aside role="status" className="fixed bottom-5 left-4 z-40 max-w-[min(22rem,85vw)] rounded-xl border border-emerald-200 bg-white p-4 text-sm shadow-lg sm:left-1/2 sm:-translate-x-1/2">
-                  <strong>Quality &amp; Evaluation (ISO 25010)</strong>
+                  <strong>Rate the System</strong>
                   <p className="mt-1 text-slate-600">You’ve explored all four sections. How was your experience?</p>
                   <div className="mt-3 flex gap-3">
                     <button type="button" className="rounded bg-emerald-800 px-3 py-2 text-white" onClick={()=>setActiveTab('evaluation')}>Start evaluation</button>

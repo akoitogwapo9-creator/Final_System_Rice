@@ -92,7 +92,7 @@ export const UnifiedSidebarNav: React.FC<UnifiedSidebarNavProps> = ({
     ...(showEvaluation ? [{
       id: 'evaluation',
       tab: 'evaluation' as PortalTab,
-      label: 'Quality & Evaluation (ISO 25010)',
+      label: isCentralAdmin ? 'Total User Rating' : 'Rate the System',
       icon: ClipboardCheck,
     }] : []),
     ...(isCentralAdmin

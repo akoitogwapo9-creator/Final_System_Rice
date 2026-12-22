@@ -104,8 +104,9 @@ export const SeasonalProductionModal: React.FC<SeasonalProductionModalProps> = (
 
   // Computed 50-kg cavan / bags
   const computedBags = useMemo(() => {
-    return Math.round(actualVolumeMt * 20);
+    return Math.max(0, Math.round(actualVolumeMt * 20));
   }, [actualVolumeMt]);
+  const estimatedGross = computedBags * 1150;
 
   useEffect(() => {
     if (!isOpen) draftEdited.current = false;
@@ -141,7 +142,7 @@ export const SeasonalProductionModal: React.FC<SeasonalProductionModalProps> = (
       estimatedHarvestDate: estimatedHarvestDate || (seedVariety ? computeEstimatedHarvestDate(plantingDate, seedVariety) : ''),
       actualHarvestDate: actualHarvestDate || undefined,
       harvestDate: actualHarvestDate || estimatedHarvestDate,
-      grossIncome: computedBags * 1150,
+      grossIncome: estimatedGross,
       recordedAt: new Date().toISOString(),
       harvestedAreaHa,
       actualProductionVolumeMt: Number(actualVolumeMt) || 0,
@@ -399,6 +400,12 @@ export const SeasonalProductionModal: React.FC<SeasonalProductionModalProps> = (
                   <div className="w-full px-3 py-2 bg-emerald-100/70 border border-emerald-300 rounded-xl text-xs text-emerald-950 font-black font-mono">
                     {computedYield} MT / ha
                   </div>
+                </div>
+                <div className="col-span-full flex flex-wrap items-center justify-between gap-2 border-t border-amber-200 pt-3">
+                  <div><strong className="text-sm text-slate-900">Estimated Gross Income</strong>
+                    <p className="text-xs text-slate-600">{computedBags.toLocaleString()} × ₱1,150 per 50-kg bag · Before expenses</p>
+                  </div>
+                  <output className="text-xl font-bold text-emerald-800">{estimatedGross.toLocaleString('en-PH',{style:'currency',currency:'PHP'})}</output>
                 </div>
               </div>
             </div>
