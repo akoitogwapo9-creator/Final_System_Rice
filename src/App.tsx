@@ -105,7 +105,30 @@ const AppContent: React.FC = () => {
   const [progress, setProgress] = useState<{key:string; visited:string[]; dismissed:boolean}>({key:'',visited:[],dismissed:false});
   const ready = progress.key === explorationKey && explorationKey !== '';
   const remaining = fieldSections.filter(([id]) => !ready || !progress.visited.includes(id));
-  const evaluationAvailable = !explorationKey || (ready && remaining.length===0);
+  const [ratingStatus,setRatingStatus]=useState<{key:string;done:boolean;submitted?:boolean}|null>(null);
+  const status=ratingStatus?.key===explorationKey ? ratingStatus : null;
+  const evaluationAvailable=isCentralAdmin || (ready && remaining.length===0 && status?.done===false);
+  useEffect(()=>{
+    setRatingStatus(null);
+    if(!explorationKey || viewMode!=='portal') return;
+    let active=true;
+    async function checkRating(){
+      try {
+        const {data,error}=await supabase.rpc('registry_iso_feedback');
+        if(error || !data || !active) return;
+        setRatingStatus(prev=>prev?.key===explorationKey && prev.done ? prev :
+          {key:explorationKey,done:Array.isArray(data.scores) && data.scores.length>0});
+      } catch { /* Retry on reconnect or focus. */ }
+    }
+    checkRating();
+    window.addEventListener('online',checkRating);
+    window.addEventListener('focus',checkRating);
+    return ()=>{
+      active=false;
+      window.removeEventListener('online',checkRating);
+      window.removeEventListener('focus',checkRating);
+    };
+  },[explorationKey,viewMode]);
   useEffect(() => {
     if (!explorationKey || viewMode!=='portal') return;
     let saved: string[] = [];
@@ -125,8 +148,8 @@ const AppContent: React.FC = () => {
   useEffect(()=>{
     if(!ready) return;
     try { localStorage.setItem(explorationKey,JSON.stringify({visited:progress.visited,dismissed:progress.dismissed})); } catch {}
-    if(activeTab==='evaluation' && !evaluationAvailable) setActiveTab('lft_dashboard');
-  },[ready,progress,explorationKey,activeTab,evaluationAvailable,setActiveTab]);
+    if(activeTab==='evaluation' && !evaluationAvailable && (status || remaining.length>0)) setActiveTab('lft_dashboard');
+  },[ready,progress,explorationKey,activeTab,evaluationAvailable,setActiveTab,status,remaining.length]);
 
 
   useEffect(() => {
@@ -905,7 +928,8 @@ const AppContent: React.FC = () => {
                 />
               )}
 
-              {ready && activeTab==='lft_dashboard' && remaining.length>0 && (
+              {status?.submitted && activeTab==='lft_dashboard' && <div role="status" className="mb-3 rounded-xl bg-emerald-50 text-emerald-900 p-3">Thank you! Your rating has been saved. <button className="ml-3 underline" onClick={()=>setRatingStatus({...status,submitted:false})}>Dismiss</button></div>}
+              {ready && status?.done===false && activeTab==='lft_dashboard' && remaining.length>0 && (
                 <div className="mx-auto mb-3 flex max-w-7xl flex-wrap items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-3 text-xs">
                   <strong>Explore the system · {fieldSections.length-remaining.length}/{fieldSections.length}</strong>
                   {remaining.map(([id,title])=><button type="button" key={id} onClick={()=>setActiveTab(id)}
@@ -1045,7 +1069,10 @@ const AppContent: React.FC = () => {
 
               {activeTab === 'accounts' && isCentralAdmin && <AccountsView />}
 
-              {activeTab === 'evaluation' && evaluationAvailable && <EvaluationView />}
+              {activeTab === 'evaluation' && evaluationAvailable && <EvaluationView key={explorationKey} onCompleted={submitted=>{
+                setRatingStatus({key:explorationKey,done:true,submitted});
+                setActiveTab('lft_dashboard');
+              }} />}
 
               {activeTab === 'settings' && isCentralAdmin && (
                 <SettingsView

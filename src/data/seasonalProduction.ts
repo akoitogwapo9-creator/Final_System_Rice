@@ -1,3 +1,4 @@
+import { grossForBags } from './harvestPrice';
 import { FarmParcel, SeasonalProductionRecord } from '../types';
 import { RICE_VARIETIES } from './riceVarieties';
 
@@ -147,7 +148,8 @@ export function normalizeSeasonalRecord(
     yieldBags: bags,
     yieldMtPerHa: yieldMt,
     yieldMetricTons: yieldMt,
-    grossIncome: Number(rec.grossIncome ?? (bags * 1150)),
+    pricePerBag: rec.pricePerBag ?? undefined,
+    grossIncome: Number(rec.grossIncome ?? grossForBags(bags, rec.pricePerBag ?? undefined)),
     productionStatus: prodStatus,
     status,
     growthStage: rec.growthStage,

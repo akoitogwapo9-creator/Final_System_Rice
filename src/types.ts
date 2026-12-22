@@ -38,7 +38,8 @@ export interface SeasonalProductionRecord {
   yieldBags?: number; // alias for actualProductionBags (ihap sa sako/kaban)
   yieldMtPerHa: number; // MT per hectare = actualProductionVolumeMt / weightKg
   yieldMetricTons?: number; // alias for yieldMtPerHa
-  grossIncome?: number; // Gross income in PHP (e.g. yieldBags * ₱1,150)
+  pricePerBag?: number; // PHP per 50-kg bag for this season
+  grossIncome?: number;
   productionStatus: 'Standing Crop' | 'Harvest Completed' | 'Crop Failure / Damaged' | 'Not recorded';
   status?: 'Harvested' | 'Damaged' | 'Ongoing' | 'Not recorded'; // status alias
   growthStage?: string; // e.g. "Tillering (Vegetative)", "Panicle Initiation"

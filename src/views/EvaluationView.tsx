@@ -572,7 +572,7 @@ export const getQualitativeInterpretation = (
   };
 };
 
-export const EvaluationView: React.FC = () => {
+export const EvaluationView: React.FC<{onCompleted:(submitted:boolean)=>void}> = ({onCompleted}) => {
   const { currentUser, adminProfile, language, setLanguage } = useApp();
   const isCeb = language === 'CEB' || (language as string) === 'Cebuano';
 
@@ -608,7 +608,7 @@ export const EvaluationView: React.FC = () => {
         if(error || !data) throw error;
         if(!active) return;
         if(admin) setSummary(data);
-        else { setEvaluatorNotes(data.feedback ?? ""); setRatings(data.scores ? Object.fromEntries(ISO_EVALUATION_ITEMS.map((item,i)=>[item.id,data.scores[i]])) : {}); }
+        else if(data.scores?.length) onCompleted(false);
       } catch { if(active) setFailed(true); }
       finally { if(active) setBusy(false); }
     }
@@ -623,7 +623,7 @@ export const EvaluationView: React.FC = () => {
     try {
       const {error}=await supabase.rpc('registry_iso_feedback',{remarks:evaluatorNotes.trim(),answers:ISO_EVALUATION_ITEMS.map(item=>ratings[item.id])});
       if(error) throw error;
-      setMessage('Rating and feedback saved. Your latest submission counts once.');
+      onCompleted(true);
     } catch {setMessage('Unable to save. Please try again.');}
     finally {setBusy(false);}
   }
@@ -697,6 +697,7 @@ export const EvaluationView: React.FC = () => {
     window.print();
   };
 
+  if(!admin && busy && !answered) return <p role="status">Checking submission…</p>;
   if(failed) return <div role="alert">Ratings unavailable. <button onClick={()=>reload(v=>v+1)}>Retry</button></div>;
   if(admin) return <section className="rounded-xl border bg-white p-6 space-y-4">
     <h1 className="text-xl font-bold">Total User Rating</h1>
@@ -1091,7 +1092,7 @@ export const EvaluationView: React.FC = () => {
       </div>
 
       <div className="print:hidden rounded-xl border bg-white p-4 space-y-2">
-        <p>{answered} of {ISO_EVALUATION_ITEMS.length} answered. The Central Admin can see your staff name, scores, optional feedback and previous submissions. Only your latest rating counts toward the average.</p>
+        <p>{answered} of {ISO_EVALUATION_ITEMS.length} answered. The Central Admin can see your staff name, scores, optional feedback and previous submissions. After submission, this form will close and cannot be edited.</p>
         <button disabled={!complete || busy} onClick={submit} className="bg-emerald-800 disabled:opacity-50 rounded-lg text-white px-4 py-2">Submit rating</button>
         <p role="status">{message}</p>
       </div>

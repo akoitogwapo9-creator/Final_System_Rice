@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { FarmParcel, SeasonalProductionRecord } from '../types';
 import { useApp } from '../context/AppContext';
+import { DEFAULT_BAG_PRICE, grossForBags } from '../data/harvestPrice';
 import { computeEstimatedHarvestDate, computeYieldMtPerHa, getParcelSeasonOptions, getRecordedCropValue, getSeasonRecord, matchesSeasonFilter } from '../data/seasonalProduction';
 import { calculateCropGrowthStage, SEED_TYPE_LABELS } from '../data/riceVarieties';
 import {
@@ -106,7 +107,10 @@ export const SeasonalProductionModal: React.FC<SeasonalProductionModalProps> = (
   const computedBags = useMemo(() => {
     return Math.max(0, Math.round(actualVolumeMt * 20));
   }, [actualVolumeMt]);
-  const estimatedGross = computedBags * 1150;
+  const [priceInput, setPriceInput] = useState(String(existingRecord?.pricePerBag ?? DEFAULT_BAG_PRICE));
+  const pricePerBag = Number(priceInput);
+  const validPrice = /^\d+(?:\.\d{1,2})?$/.test(priceInput) && pricePerBag > 0 && Number.isSafeInteger(Math.round(pricePerBag * 100));
+  const estimatedGross = grossForBags(computedBags, pricePerBag);
 
   useEffect(() => {
     if (!isOpen) draftEdited.current = false;
@@ -125,6 +129,7 @@ export const SeasonalProductionModal: React.FC<SeasonalProductionModalProps> = (
     setPlantingDate(date);
     setEstimatedHarvestDate(record?.estimatedHarvestDate || (name ? computeEstimatedHarvestDate(date, name) : ''));
     setActualHarvestDate(record?.actualHarvestDate || '');
+    setPriceInput(String(record?.pricePerBag ?? DEFAULT_BAG_PRICE));
     setActualVolumeMt(record?.actualProductionVolumeMt ?? 0);
     setHarvestedAreaHa(record?.harvestedAreaHa ?? farmer.areaHa ?? farmer.weightKg);
     setProductionStatus(record?.productionStatus || 'Standing Crop');
@@ -134,7 +139,9 @@ export const SeasonalProductionModal: React.FC<SeasonalProductionModalProps> = (
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
 
+    if (!validPrice) return;
     const recordPayload = {
+      pricePerBag,
       season: selectedSeason,
       seedVariety,
       seedType,
@@ -402,10 +409,17 @@ export const SeasonalProductionModal: React.FC<SeasonalProductionModalProps> = (
                   </div>
                 </div>
                 <div className="col-span-full flex flex-wrap items-center justify-between gap-2 border-t border-amber-200 pt-3">
+                  <label className="text-xs font-bold text-slate-800">
+                    Price per 50-kg bag (₱)
+                    <input type="text" inputMode="decimal" required value={priceInput}
+                      onChange={e=>setPriceInput(e.target.value)} aria-invalid={!validPrice}
+                      className="mt-1 block w-44 rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm focus:ring-2 focus:ring-emerald-600" />
+                    {!validPrice && <span role="alert" className="block mt-1 text-red-700">Enter a positive price with up to 2 decimal places.</span>}
+                  </label>
                   <div><strong className="text-sm text-slate-900">Estimated Gross Income</strong>
-                    <p className="text-xs text-slate-600">{computedBags.toLocaleString()} × ₱1,150 per 50-kg bag · Before expenses</p>
+                    <p className="text-xs text-slate-600">{validPrice && <>{computedBags.toLocaleString()} bags × ₱{pricePerBag.toLocaleString('en-PH',{minimumFractionDigits:2})} · </>}Before expenses</p>
                   </div>
-                  <output className="text-xl font-bold text-emerald-800">{estimatedGross.toLocaleString('en-PH',{style:'currency',currency:'PHP'})}</output>
+                  <output className="text-xl font-bold text-emerald-800">{!validPrice ? '—' : estimatedGross.toLocaleString('en-PH',{style:'currency',currency:'PHP'})}</output>
                 </div>
               </div>
             </div>

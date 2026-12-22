@@ -3,6 +3,7 @@ import { readRegistryPreferences } from '../data/registryPreferences';
 import { SupabaseClient, RealtimeChannel } from '@supabase/supabase-js';
 import { supabase as sharedSupabaseClient, memoryAuthStorage } from '../supabase';
 import { FarmParcel, LftAccount, User } from '../types';
+import { grossForBags } from '../data/harvestPrice';
 import { getRecordedCropValue, hasActualProduction, isLegacyProductionEstimate, normalizeSeasonalRecord, seasonOrder } from '../data/seasonalProduction';
 
 export { memoryAuthStorage };
@@ -966,7 +967,8 @@ export function sanitizeFarmerPayload(parcel: FarmParcel) {
       yieldBags: hasActualProduction(r) ? (r.yieldBags || r.actualProductionBags) : null,
       yieldMtPerHa: hasActualProduction(r) ? (r.yieldMtPerHa || r.yieldMetricTons) : null,
       yieldMetricTons: hasActualProduction(r) ? (r.yieldMetricTons || r.yieldMtPerHa) : null,
-      grossIncome: hasActualProduction(r) ? (r.grossIncome || ((r.yieldBags || r.actualProductionBags || 0) * 1150)) : null,
+      pricePerBag: r.pricePerBag,
+      grossIncome: hasActualProduction(r) ? (r.grossIncome ?? grossForBags(r.yieldBags ?? r.actualProductionBags ?? 0, r.pricePerBag)) : null,
       productionStatus: r.productionStatus,
       status: r.status,
       growthStage: r.growthStage,
