@@ -1,5 +1,5 @@
 import { OfficeRegistryVerification } from './OfficeRegistryVerification';
-import { farmLabel } from '../data/officeRegistry';
+import { displayFarmerReference, farmLabel } from '../data/officeRegistry';
 import { formatRegistryDate, formatRegistryName } from '../data/registryPreferences';
 import React, { useState } from 'react';
 import { useApp } from '../context/AppContext';
@@ -83,7 +83,7 @@ export const ParcelDetailModal: React.FC<ParcelDetailModalProps> = ({
   const profileDetails = [
     ['Farm parcel number', farmLabel(parcel)],
     ['Registration Parcel ID', parcel.tagNumber],
-    ['RSBSA Reference', parcel.swineNameOrId],
+    ['RSBSA No. / Reference', displayFarmerReference(parcel)],
     ['Date of Birth', formatRegistryDate(parcel.birthday, registryPreferences.dateFormat)],
     ['Contact Number', parcel.contactNumber],
     ['Farm Barangay', parcel.barangay],

@@ -38,3 +38,21 @@ export function groupRegistryRows(parcels: FarmParcel[]) {
   }
   return Array.from(groups.values());
 }
+
+export function newLocalReference() {
+  const bytes = crypto.getRandomValues(new Uint8Array(6));
+  return 'SLG-REF-' + Array.from(bytes, b=>b.toString(16).padStart(2,'0')).join('').toUpperCase();
+}
+
+export function displayFarmerReference(parcel: FarmParcel) {
+  const official = rsbsaReference(parcel.swineNameOrId || parcel.rsbsa_no);
+  if (official && official !== 'NO RSBSA') return official;
+  const key=farmerKey(parcel);
+  return key.startsWith('SLG-REF-') ? key : 'Local · ' + key;
+}
+
+export function formatRsbsaInput(value:string) {
+  const digits=value.replace(/[\s-]/g,'');
+  if (!/^\d{1,15}$/.test(digits)) return value;
+  return [digits.slice(0,2),digits.slice(2,4),digits.slice(4,6),digits.slice(6,9),digits.slice(9)].filter(Boolean).join('-');
+}

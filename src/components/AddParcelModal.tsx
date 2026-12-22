@@ -1,5 +1,5 @@
 import { OfficeRegistryVerification } from './OfficeRegistryVerification';
-import { boundaryKey, farmerKey, farmLabel, groupFarmerParcels, isRsbsaReference, rsbsaReference } from '../data/officeRegistry';
+import { newLocalReference, displayFarmerReference, formatRsbsaInput, boundaryKey, farmerKey, farmLabel, groupFarmerParcels, isRsbsaReference, rsbsaReference } from '../data/officeRegistry';
 import React, { useState, useEffect, useId, useMemo, useRef } from 'react';
 import { FarmParcel } from '../types';
 import {
@@ -112,7 +112,7 @@ export const AddParcelModal: React.FC<AddParcelModalProps> = ({
   const linkedFarms = linkedFarmer ? accessible.filter(p => farmerKey(p) === farmerKey(linkedFarmer)) : [];
   const query = farmerSearch.trim().toLowerCase();
   const matches = useMemo(() => {
-    const keys = new Set(accessible.filter(p => [p.raiserName, p.swineNameOrId, p.rsbsa_no, p.tagNumber, p.barangay]
+    const keys = new Set(accessible.filter(p => [p.raiserName, displayFarmerReference(p), p.swineNameOrId, p.rsbsa_no, p.tagNumber, p.barangay]
       .some(value => value?.toLowerCase().includes(query))).map(farmerKey));
     return farmers.filter(p => keys.has(farmerKey(p)));
   },[accessible,farmers,query]);
@@ -195,6 +195,8 @@ export const AddParcelModal: React.FC<AddParcelModalProps> = ({
 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [parcelIdOverridden, setParcelIdOverridden] = useState(false);
+  const [localReference,setLocalReference]=useState(newLocalReference);
+  const [enterOfficial,setEnterOfficial]=useState(false);
   const [fallbackParcelId, setFallbackParcelId] = useState('');
   const reviewScrollRef = useRef<HTMLDivElement>(null);
   const suffixId = useId();
@@ -302,6 +304,8 @@ export const AddParcelModal: React.FC<AddParcelModalProps> = ({
     setShowNameDuplicateToast(false);
     setUniqueViolationAlert(null);
     setIsSubmitting(false);
+    setLocalReference(newLocalReference());
+    setEnterOfficial(!!editingParcel && rsbsaReference(editingParcel.swineNameOrId || editingParcel.rsbsa_no) !== 'NO RSBSA' && !!(editingParcel.swineNameOrId || editingParcel.rsbsa_no));
     setSkipped({});
     setActiveStep(1);
   }, [editingParcel, defaultBarangay, effectiveDefaultBarangay, initialCoords, isOpen]);
@@ -313,6 +317,7 @@ export const AddParcelModal: React.FC<AddParcelModalProps> = ({
   function selectFarmer(tag:string) {
     setNameDuplicateResolution('unresolved');
     setShowNameDuplicateToast(false);
+    setEnterOfficial(false);
     setLinkedTag(tag); setError(null);
     setDuplicateNameMatch(null);
     setDuplicateRsbsaMatch(null);
@@ -938,7 +943,7 @@ export const AddParcelModal: React.FC<AddParcelModalProps> = ({
       } else {
         const reference = rsbsaReference(finalParcel.swineNameOrId);
         finalParcel.swineNameOrId = finalParcel.rsbsa_no = reference || 'NO RSBSA';
-        finalParcel.farmerGroupId = farmerKey(finalParcel);
+        finalParcel.farmerGroupId = reference && reference !== 'NO RSBSA' ? reference : localReference;
         const dup = await checkDuplicateRsbsa(reference, finalParcel.tagNumber);
         if (dup.isDuplicate) throw new Error('This RSBSA reference already exists. Choose the existing farmer in step 1.');
         if (nameDuplicateResolution !== 'distinct_person') {
@@ -1036,6 +1041,8 @@ export const AddParcelModal: React.FC<AddParcelModalProps> = ({
 
   useEffect(()=>{if(isOpen && !error) reviewScrollRef.current?.scrollTo(0,0)},[activeStep,isOpen]);
   if (!isOpen) return null;
+  const showOfficial=enterOfficial || formSchema.isRequired('reg-rsbsa');
+  const autoReference=linkedFarmer ? displayFarmerReference(linkedFarmer) : editingParcel ? displayFarmerReference(editingParcel) : localReference;
   const isSkipped=(id:string,value?:string)=>!formSchema.isRequired(id)&&!value?.trim()&&!!skipped[id];
   const purokList=(id:string,brgy:string)=><datalist id={id}>
     {(barangayProfiles[getDisplayBarangay(brgy)]?.details?.purokNames||[]).map(n=><option key={n} value={n}/>)}
@@ -1179,7 +1186,7 @@ export const AddParcelModal: React.FC<AddParcelModalProps> = ({
                     <div className="max-h-60 overflow-y-auto divide-y divide-slate-100 rounded border border-slate-200">
                       {matches.map(p=><button type="button" key={p.tagNumber} onClick={()=>selectFarmer(p.tagNumber)}
                         className="flex w-full items-center justify-between gap-3 p-3 text-left text-sm hover:bg-emerald-50">
-                        <span><strong>{p.raiserName}</strong><span className="block text-xs text-slate-600">{p.swineNameOrId || 'No RSBSA'} · {p.barangay} · {p.tagNumber}</span></span>
+                        <span><strong>{p.raiserName}</strong><span className="block text-xs text-slate-600">{displayFarmerReference(p)} · {p.barangay} · {p.tagNumber}</span></span>
                         <span className="font-semibold text-emerald-800">Select</span>
                       </button>)}
                       {!matches.length && <p className="p-3 text-sm">No matching farmers in your assigned barangays.</p>}
@@ -1187,7 +1194,7 @@ export const AddParcelModal: React.FC<AddParcelModalProps> = ({
                   </>}
                   {linkedFarmer && <>
                     <div className="flex flex-wrap justify-between gap-2">
-                      <div><strong>{linkedFarmer.raiserName}</strong><p className="text-xs">{linkedFarmer.swineNameOrId || 'No RSBSA'} · {linkedFarmer.residential_address || linkedFarmer.address}</p></div>
+                      <div><strong>{linkedFarmer.raiserName}</strong><p className="text-xs">{displayFarmerReference(linkedFarmer)} · {linkedFarmer.residential_address || linkedFarmer.address}</p></div>
                       <button type="button" className="text-xs font-semibold text-emerald-800 underline" onClick={()=>selectFarmer('')}>Change farmer</button>
                     </div>
                     <ul className="rounded-md bg-slate-50 px-3 py-2 text-xs">
@@ -1244,23 +1251,23 @@ export const AddParcelModal: React.FC<AddParcelModalProps> = ({
                             </span>
                           )}
                         </div>
-                        <input
-                          type="text"
-                          disabled={isSkipped('reg-rsbsa',formData.swineNameOrId)}
-                          required={formSchema.isRequired('reg-rsbsa')}
-                          value={formData.swineNameOrId || ''}
-                          onChange={(e) => setFormData({ ...formData, swineNameOrId: e.target.value })}
-                          placeholder={formSchema.getPlaceholder(
-                            'reg-rsbsa',
-                            'e.g. 08-64-16-002-000061 or NO RSBSA'
-                          )}
-                          className={`${OFFICE_INPUT_CLASS} font-mono font-semibold ${
-                            duplicateRsbsaMatch
-                              ? 'border-red-500 text-red-900 bg-red-50/50 focus:border-red-600 focus:ring-red-600'
-                              : ''
-                          }`}
-                        />
-                        {optionalControl('reg-rsbsa',formData.swineNameOrId)}
+                        {showOfficial ? (
+                          <input type="text" aria-label="Official RSBSA number" inputMode="numeric"
+                            required={formSchema.isRequired('reg-rsbsa')}
+                            value={formData.swineNameOrId === 'NO RSBSA' ? '' : formData.swineNameOrId || ''}
+                            onChange={e=>setFormData({...formData,swineNameOrId:formatRsbsaInput(e.target.value)})}
+                            placeholder="00-00-00-000-000000"
+                            className={OFFICE_INPUT_CLASS+' font-mono font-semibold'}/>
+                        ) : <>
+                          <input aria-label="Automatic local farmer reference" readOnly value={autoReference}
+                            className={OFFICE_INPUT_CLASS+' font-mono font-semibold bg-slate-50'}/>
+                          <p className="text-xs text-slate-600">Automatic local reference · No official RSBSA on file</p>
+                        </>}
+                        {!formSchema.isRequired('reg-rsbsa') && (!editingParcel || !isRsbsaReference(rsbsaReference(editingParcel.swineNameOrId || editingParcel.rsbsa_no))) &&
+                          <button type="button" className="text-xs font-semibold text-emerald-800 underline"
+                            onClick={()=>{setEnterOfficial(!showOfficial);setFormData({...formData,swineNameOrId:''});setError(null);}}>
+                            {showOfficial ? 'Use automatic local reference' : 'Enter official RSBSA number'}
+                          </button>}
                         {duplicateRsbsaMatch && (
                           <div className="mt-1 p-2 bg-red-50 border border-red-300 rounded-md flex items-start gap-1.5 text-[11px] text-red-800">
                             <AlertTriangle className="w-3.5 h-3.5 text-red-600 shrink-0 mt-0.5" />
@@ -1897,7 +1904,7 @@ export const AddParcelModal: React.FC<AddParcelModalProps> = ({
                     {
                       title: sec1Label,
                       fields: [
-                        ['reg-rsbsa', 'RSBSA No. / Reference', formData.swineNameOrId || 'NO RSBSA'],
+                        ['reg-rsbsa', 'RSBSA No. / Reference', linkedFarmer || !formData.swineNameOrId || formData.swineNameOrId==='NO RSBSA' ? autoReference : formData.swineNameOrId],
                         ['reg-parcel-id', 'Registration Parcel ID', registrationParcelId],
                         ['reg-family-name', 'Family Name', formData.farmerFamilyName],
                         ['reg-given-name', 'Given Name', formData.farmerGivenName],
