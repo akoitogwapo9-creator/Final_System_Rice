@@ -49,9 +49,7 @@ git push -u origin main
 4. Apply the [LFT account scope migration](supabase/migrations/20261128052143_lft_account_scope.sql).
    It keeps existing officer records and restricts signed-in LFT parcel access
    to each officer’s assigned barangays.
-5. Set `SUPABASE_SECRET_KEY` (or `SUPABASE_SERVICE_ROLE_KEY`) as a **server-only**
-   environment variable for the deployment. Use the same project for the server
-   and client Supabase URL and publishable key.
+5. Deploy the [staff-accounts Edge Function](supabase/functions/staff-accounts/index.ts) to the same Supabase project. The function handles username sign-in and checks the admin session and active admin roster before account creation. Deploy with `supabase functions deploy staff-accounts --no-verify-jwt` after linking the project. Keep the service role key inside Supabase. Configure `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` on Vercel, then redeploy.
 6. In **User Accounts**, enter the officer’s username, email, initial password,
    and barangays. The app creates the Auth user and roster link together. The
    officer can then sign in with the username or email.
@@ -65,14 +63,17 @@ Staff tables store profiles and assignments. Supabase Auth manages passwords.
 ### Option 2: Local Development
 
 ```bash
-# 1. Install dependencies
-npm install
+# Use Node.js 22.16 or later in the directory containing package.json
+npm ci
+# Copy .env.example to .env and configure a development Supabase project.
 
 # 2. Start the local development server
 npm run dev
 
 # 3. Open browser at http://localhost:3000
 ```
+
+Run `npm test` for staff email validation and `npm run lint` for TypeScript checks. Run `npm run build` before `npm start` to serve the production bundle on port 3000. Use `npm run clean` to remove the generated dist folder.
 
 For local interface testing, use the development-only account:
 
@@ -85,6 +86,7 @@ This account is available only with the Vite development server and is excluded 
 
 ## 🛠️ Project Structure & Configuration
 
+- `docs/diagrams/` contains the diagrams and Python generators. Run a generator with Matplotlib and NumPy installed to regenerate its PNG beside the script.
 - `vercel.json` – Configured for single-page application (SPA) client-side routing rewrites and serverless API endpoints.
 - `/api` – Serverless functions for `/api/health` and `/api/gemini/chat` on Vercel.
 - `server.ts` – Full-stack Node/Express server for self-hosted or containerized environments.
