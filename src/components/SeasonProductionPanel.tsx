@@ -1,3 +1,4 @@
+import { SeedAnalytics } from './SeedAnalytics';
 import React, { useMemo, useState } from 'react';
 import { FarmParcel } from '../types';
 import {
@@ -27,7 +28,7 @@ export function SeasonProductionPanel({ parcels, onSelectParcel }: SeasonProduct
     const farmer = reference && !['NORSBSA', 'NA', 'NONE'].includes(reference)
       ? reference
       : `${parcel.raiserName.trim().toLowerCase()}|${parcel.contactNumber || parcel.tagNumber}`;
-    return [{ parcel, record, farmer }];
+    return [{ parcel, record, farmer: parcel.farmerGroupId || farmer }];
   });
 
   return (
@@ -112,6 +113,7 @@ export function SeasonProductionPanel({ parcels, onSelectParcel }: SeasonProduct
           );
         })}
       </div>
+      <SeedAnalytics rows={rows} season={getShortSeasonName(season)} />
     </OfficePanel>
   );
 }
