@@ -5,6 +5,7 @@ import { farmLabel, farmerKey, groupFarmerParcels } from '../data/officeRegistry
 import { isUserAuthorizedForBarangay } from '../data/barangays';
 import { landConflicts } from '../data/landOverlap';
 import { farmerAid, matchesWords, seasonKey, suggestedAmount } from '../data/aidPriority';
+import { DistributionBoard } from '../components/DistributionBoard';
 import { PageHead } from './OfficeViews';
 import { getParcelSeasonOptions } from '../data/seasonalProduction';
 import { supabaseClient } from '../utils/supabaseClient';
@@ -18,6 +19,8 @@ const card = 'rounded-lg border border-gov-line bg-white p-4 sm:p-5';
 const field = 'mt-1 block w-full rounded border border-gov-line-strong bg-white px-3 py-2.5 text-sm text-gov-ink outline-none focus:border-gov-green focus:ring-1 focus:ring-gov-green disabled:bg-slate-100';
 const label = 'block text-sm font-semibold text-gov-ink';
 const reasons = ['On the approved beneficiary list', 'Lost a crop, with proof', 'Ready to plant now', 'Requested and not yet served', 'Other approved reason'];
+const noHistory: ReturnType<typeof useApp>['subsidyHistory'] = [];
+const noClaims: ReturnType<typeof useApp>['subsidyClaims'] = [];
 const units: StockItem['unit'][] = ['kg', 'bag', 'pack', 'L'];
 const stockKey = (item: StockItem) => JSON.stringify([item.item, item.category, item.unit]);
 const amountText = (quantity: number, unit: string) => `${quantity} ${unit === 'bag' || unit === 'pack' ? (quantity === 1 ? unit : unit + 's') : unit}`;
@@ -43,7 +46,9 @@ export function OfficeDistributionView({ onOpenCrops, target, section = 'release
   const [picked, setPicked] = useState(false);
   const [search, setSearch] = useState('');
   const [parcelId, setParcelId] = useState(target?.parcel || '');
-  const [programId, setProgram] = useState(target?.program || '');
+  const [programId, setProgram] = useState(() => { try { return target?.program || sessionStorage.getItem('silago_program') || ''; } catch { return target?.program || ''; } });
+  // The assistance pages share the chosen program.
+  useEffect(() => { try { if (programId) sessionStorage.setItem('silago_program', programId); } catch {} }, [programId]);
   const [itemKey, setItem] = useState('');
   const [amount, setAmount] = useState<string | null>(null);
   const [basis, setBasis] = useState('');
@@ -56,6 +61,7 @@ export function OfficeDistributionView({ onOpenCrops, target, section = 'release
   const [savedId, setSavedId] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
+  const [loaded, setLoaded] = useState(false);
   const [busy, setBusy] = useState(false);
   const syncing = useRef(false);
   const requestId = useRef<string | null>(null);
@@ -100,6 +106,9 @@ export function OfficeDistributionView({ onOpenCrops, target, section = 'release
   const halfYear = new Date(Date.now() - 183 * 86400000).toISOString().slice(0, 10);
   const received = chosen ? farmerAid(chosen, available, { releases: log, history: isAdmin ? subsidyHistory : [], claims: isAdmin ? subsidyClaims : [] }) : [];
   const recent = received.filter((entry) => !entry.date || entry.date >= halfYear);
+  const openPrograms = subsidyPrograms.filter((entry) => entry.status === 'Active' && entry.category !== 'Cash / Voucher');
+  const boardProgram = openPrograms.find((entry) => entry.id === programId) || openPrograms[0];
+  const showBoard = section === 'release' && release && !chosen && (loading || !loaded || !!boardProgram);
   const servedLately = useMemo(() => {
     const keys = new Map(available.map((entry) => [entry.tagNumber, farmerKey(entry)]));
     const served = new Map<string, Set<string>>();
@@ -134,7 +143,7 @@ export function OfficeDistributionView({ onOpenCrops, target, section = 'release
       const [entries, inventory] = await Promise.all([
         loadDistribution(), supabaseClient.from('registry_stock').select('*').order('item')
       ]);
-      setLog(entries);
+      setLog(entries); setLoaded(true);
       if (inventory.error) throw inventory.error;
       setStock(inventory.data);
       try { localStorage.setItem(queueKey + ':stock', JSON.stringify(inventory.data)); } catch {}
@@ -172,7 +181,6 @@ export function OfficeDistributionView({ onOpenCrops, target, section = 'release
 
   const choose = (key: string) => {
     setFarmer(key); setPicked(true); setParcelId(''); setItem(''); setAmount(null); setBasis(''); setError(''); setStatus(''); setSavedId('');
-    if (!key) setProgram('');
   };
 
   const save = async (event: FormEvent<HTMLFormElement>) => {
@@ -277,7 +285,7 @@ export function OfficeDistributionView({ onOpenCrops, target, section = 'release
 
   return <div className="mx-auto max-w-7xl space-y-6">
     {section === 'stock' ? <PageHead title="Seed & Fertilizer Stock" text={isAdmin ? 'What is left in the office. Add each delivery here before giving it out.' : 'What is left in the office.'} /> :
-      <PageHead title={release ? 'Give Seed & Fertilizer' : 'Record a Request'} text={release ? 'Follow the steps. The system stops a release if the farmer already received the same input.' : 'Note what a farmer is asking for. This does not take anything from the stock.'}>
+      <PageHead title={release ? 'Give Seed & Fertilizer' : 'Record a Request'} text={release ? 'See who has received and who is next, then give and record it.' : 'Note what a farmer is asking for. This does not take anything from the stock.'}>
         <button className="gov-btn gov-btn-secondary" type="button" onClick={() => { setEntryType(release ? 'Request' : 'Release'); setAmount(null); setItem(''); setError(''); setStatus(''); setSavedId(''); }}>{release ? 'Record a request instead' : 'Back to giving'}</button>
         <button className="gov-btn gov-btn-secondary" type="button" onClick={onOpenCrops}>Record crop planting</button></PageHead>}
 
@@ -288,11 +296,15 @@ export function OfficeDistributionView({ onOpenCrops, target, section = 'release
       <p>{queue.length} {queue.length === 1 ? 'record is' : 'records are'} saved on this device and not yet sent.</p>
       <button type="button" className="gov-btn gov-btn-secondary" onClick={() => void sync()}>Send now</button></div>}
 
-    {section === 'release' && <Step number={1} title="Choose the farmer">
+    {showBoard && (loading ? <p role="status" className={card}>Loading the distribution list…</p> : !loaded ? <p className={card}>Past releases could not be loaded, so the list would be wrong. <button type="button" className="font-semibold text-gov-green underline" onClick={() => void sync()}>Try again</button></p> :
+      <DistributionBoard programs={openPrograms} program={boardProgram} onProgram={setProgram} parcels={available} stock={stock} isAdmin={isAdmin}
+        sources={{ releases: log, history: isAdmin ? subsidyHistory : noHistory, claims: isAdmin ? subsidyClaims : noClaims }}
+        onGive={(key, tag) => { choose(key); setProgram(boardProgram.id); setParcelId(tag); }} onReceipt={(id) => { const entry = log.find((other) => other.id === id); if (entry) receipt(entry); }} />)}
+    {section === 'release' && !showBoard && <Step number={1} title={chosen ? 'Farmer' : 'Choose the farmer'}>
       {chosen ? <div className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <p><strong className="text-lg">{chosen.raiserName}</strong><span className="block text-sm text-gov-muted">{chosen.barangay}, {own.length} {own.length === 1 ? 'farm' : 'farms'}</span></p>
-          <button type="button" autoFocus={picked} className="gov-btn gov-btn-secondary" onClick={() => choose('')}>Change farmer</button>
+          <button type="button" autoFocus={picked} className="gov-btn gov-btn-secondary" onClick={() => choose('')}>{release ? 'Back to the list' : 'Change farmer'}</button>
         </div>
         {loading ? <p role="status" className="text-sm">Checking past assistance…</p> : <div role="status" className={`rounded-lg border p-3 text-sm ${recent.length ? 'border-amber-300 bg-amber-50 text-amber-950' : 'border-emerald-200 bg-emerald-50 text-emerald-950'}`}>
           <strong>{recent.length ? 'Received in the last 6 months' : received.length ? 'Nothing received in the last 6 months' : 'No assistance recorded for this farmer'}</strong>
@@ -387,7 +399,7 @@ export function OfficeDistributionView({ onOpenCrops, target, section = 'release
 
     <section className={card}>
       <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
-        <h2 className="text-lg font-bold">{section === 'stock' ? 'Stock in and out' : 'Recent releases and requests'}</h2>
+        <h2 className="text-lg font-bold">{section === 'stock' ? 'Stock in and out' : 'All releases and requests'}</h2>
         <label className={label}>Search<input type="search" className={field} value={query} onChange={(event) => setQuery(event.target.value)} /></label>
       </div>
       {loading ? <p role="status">Loading records…</p> : visibleLog.length === 0 ? <p className="text-sm">No records yet.</p> :

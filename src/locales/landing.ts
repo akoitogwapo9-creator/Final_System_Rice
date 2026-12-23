@@ -71,6 +71,14 @@ export const CEBUANO: Record<string, string> = {
   'Farmers who have not received the same help, who have small farms, or who recently lost a crop are considered first. Those already served wait so others get a turn. The Municipal Agriculture Office makes the final decision.':
     'Unahon ang mga mag-uuma nga wala pa makadawat sa samang ayuda, gamay og uma, o bag-o lang nadaotan og tanom. Ang nakadawat na maghulat aron makadawat usab ang uban. Ang Municipal Agriculture Office ang mohukom sa kataposan.',
 
+  // Distribution progress
+  'How many farmers have received?': 'Pila na ka mag-uuma ang nakadawat?',
+  'Each new release needs a signed receipt. A farmer cannot receive twice from the same program.': 'Ang matag bag-ong paghatag kinahanglan og pinirmahan nga resibo. Dili makadawat og kaduha ang mag-uuma sa samang programa.',
+  'Program': 'Programa',
+  'farmers have received': 'ka mag-uuma ang nakadawat',
+  'This program is finished.': 'Human na kini nga programa.',
+  'Names are not shown here to protect the farmers. If you think your record is wrong, ask your LFT or visit the Municipal Agriculture Office.': 'Dili ipakita dinhi ang mga ngalan aron mapanalipdan ang mga mag-uuma. Kon sayop ang imong rekord, pangutan-a ang LFT o duawa ang Municipal Agriculture Office.',
+
   // Crop advice
   'What does your rice need now?': 'Unsay kinahanglan sa imong humay karon?',
   'In rainy months, choose rice that will not fall over and use less fertilizer.': 'Sa ting-uwan, pilia ang humay nga dili dali matumba ug kunhori ang abono.',

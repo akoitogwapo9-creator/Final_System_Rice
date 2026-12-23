@@ -1,3 +1,4 @@
+import { FairShare } from './FairShare';
 import { FarmerAdvice } from './FarmerAdvice';
 import { FarmerBoard } from './FarmerBoard';
 import { Bulletin } from './Bulletin';
@@ -440,6 +441,8 @@ export const LandingPage: React.FC<LandingPageProps> = ({
       {/* Section: "FULL MUNICIPALITY COVERAGE" - All 15 Barangays */}
       <FarmerAdvice language={language} />
       <FarmerBoard language={language} />
+
+      <FairShare language={language} />
 
       <section id="assistance" className="mx-auto mt-12 w-full max-w-7xl scroll-mt-24 px-4 sm:px-6">
         <div className="grid gap-8 border-y border-gov-line py-10 lg:grid-cols-[1fr_2fr]">

@@ -8,7 +8,6 @@ import { pageNames, useLivePage, VisitorPresence } from './components/LivePage';
 import { LandingPage } from './components/LandingPage';
 import { groupRegistryRows } from './data/officeRegistry';
 import { OfficeDistributionView } from './views/OfficeDistributionView';
-import { AidSteps } from './components/AidSteps';
 import React, { useState, useEffect, useRef } from 'react';
 import { AppProvider, useApp } from './context/AppContext';
 import { isPasswordRecoveryLocation, PasswordRecoveryPage } from './views/PasswordRecoveryPage';
@@ -917,7 +916,6 @@ const AppContent: React.FC = () => {
               {activeTab === 'activity' && currentUser && <ActivityLogView />}
               {activeTab === 'messages' && currentUser && <MessagesView box={messageBox} />}
 
-              {isCentralAdmin && ['aid_programs', 'aid_stock', 'aid_priority', 'subsidies', 'aid_history'].includes(activeTab) && <AidSteps tab={activeTab} onOpen={handleNavigateToPortalTab} />}
               {(activeTab === 'subsidies' || activeTab === 'aid_stock') && currentUser && <OfficeDistributionView section={activeTab === 'aid_stock' ? 'stock' : 'release'} target={activeTab === 'subsidies' ? releaseTarget : undefined}
                 key={[currentUser.id || currentUser.username, activeTab, releaseTarget?.program, releaseTarget?.parcel].join('/')} onOpenCrops={() => {
                   setCropTargetParcel(null);

@@ -39,6 +39,7 @@ const calls = {
   registry_staff_account: { id: 'admin', role: 'Central Admin', name: 'Sample Admin', title: 'Municipal Agriculturist' },
   registry_public_landing: { revision: 'r1', landing: settings.silago_landing_page_config },
   public_inputs_available: [{ item: 'UREA', category: 'Fertilizer' }, { item: 'NSIC RC 222', category: 'Seed' }],
+  public_distribution_progress: [{ title: program.title, category: program.category, season: program.season, status: 'Active', barangays: barangays.map((name, i) => ({ name, farmers: 46, received: i * 9 })) }],
   rice_public_totals: { farmers: 230, parcels: 230, hectares: 427.8, updated: day(-1) }
 };
 const writes = [], photos = [];
@@ -137,6 +138,10 @@ try {
     await advice.getByRole('heading', { name: 'Golden kuhol' }).waitFor();
     await advice.evaluate(node => node.scrollIntoView());
     await shot('advice-pest', true);
+    await page.getByRole('heading', { name: 'How many farmers have received?' }).waitFor();
+    await page.getByText('/ 230 farmers have received').waitFor();
+    await page.locator('#distribution').evaluate(node => node.scrollIntoView());
+    await shot('public-progress');
     await fits('Landing page');
     await shot('landing', true);
 
@@ -186,19 +191,19 @@ try {
     await page.getByRole('checkbox', { name: /I approve giving this input again/ }).waitFor();
     await fits('Distribution');
     await shot('release', true);
-    await page.getByRole('button', { name: 'Change farmer' }).click();
-    await page.getByText('Showing 6 of 230 farmers.', { exact: false }).waitFor();
-    await page.getByLabel('Type a name or barangay').fill('farmer sample002');
-    await page.getByText('Already got seed').waitFor();
-    await shot('farmer-search');
-    await page.getByRole('list', { name: 'Farmers' }).getByRole('button').click();
-    await page.getByText('Stop. Do not give this again.').waitFor();
-    assert.equal(await page.getByRole('button', { name: /^Save:/ }).count(), 0, 'A repeated release can be saved');
-    await shot('blocked');
-    // A new farmer needs only a reason, the receipt number and the confirmation.
-    await page.getByRole('button', { name: 'Change farmer' }).click();
-    await page.getByLabel('Type a name or barangay').fill('sample003');
-    await page.getByRole('list', { name: 'Farmers' }).getByRole('button').click();
+    await page.getByRole('button', { name: 'Back to the list' }).click();
+    // One page shows who received, who is next, and each barangay's share.
+    await page.getByRole('heading', { name: 'Not yet received (229)' }).waitFor();
+    await page.getByRole('heading', { name: 'Already received (1)' }).waitFor();
+    await page.getByText('Enough for the next 100 farmers.').waitFor();
+    await page.getByText('1 of 46 farmers, 2%').waitFor();
+    await fits('Distribution board');
+    await shot('board', true);
+    await page.getByLabel('Find a farmer').fill('farmer sample002');
+    await page.getByText('CERTIFIED SEED, 1 bag,', { exact: false }).first().waitFor();
+    assert.equal(await page.getByRole('button', { name: 'Give', exact: true }).count(), 0, 'A farmer who already received can be given again');
+    await page.getByLabel('Find a farmer').fill('sample003');
+    await page.getByRole('button', { name: 'Give', exact: true }).click();
     await page.getByLabel('Why this farmer?').selectOption({ index: 1 });
     await page.getByLabel('Number on the signed receipt').fill('R-3');
     await page.getByRole('checkbox', { name: /signed the receipt/ }).check();
@@ -208,7 +213,8 @@ try {
     assert.deepEqual([given.parcel_id, given.program_id, given.quantity, given.repeat_approved], ['TEST-3', 'P1', 1, undefined]);
     await shot('saved');
 
-    await page.getByRole('navigation', { name: 'Assistance steps' }).getByRole('button', { name: 'Add the stock' }).click();
+    assert.equal(await page.getByText('Set up the program').count(), 0, 'The step bar is still shown');
+    await open('Seed & Fertilizer Stock');
     await page.getByRole('heading', { name: 'Add a delivery' }).waitFor();
     await page.getByText('100 bags', { exact: true }).waitFor();
     await page.getByRole('button', { name: 'Add more' }).click();
