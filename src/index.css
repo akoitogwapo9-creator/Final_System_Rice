@@ -968,3 +968,79 @@ textarea:focus {
  .public-home > section > div {min-width:0}
  .public-home button {white-space:normal}
 }
+
+/* ---------- Rice Farm Records ----------
+   Same table and controls as the Hinunangan swine records page. */
+.records-card {
+  background: #ffffff;
+  border: 1px solid var(--color-gov-line);
+  border-radius: 1rem;
+  box-shadow: 0 4px 24px rgba(23, 60, 45, 0.03);
+}
+.records-btn {
+  display: inline-flex;
+  min-height: 2.75rem;
+  cursor: pointer;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  border: 1px solid var(--color-gov-line);
+  border-radius: 0.75rem;
+  background: #ffffff;
+  padding: 0 0.875rem;
+  font-size: 13px;
+  font-weight: 600;
+}
+.records-btn:hover:not(:disabled) { background: #fafaf9; }
+.records-btn:disabled { cursor: not-allowed; opacity: 0.45; }
+.records-btn-main { border-color: #286044; background: #286044; color: #ffffff; }
+.records-btn-main:hover:not(:disabled) { background: #173f30; }
+.portal-content .records-page .records-input {
+  display: block;
+  width: 100%;
+  min-height: 2.75rem !important;
+  border: 1px solid var(--color-gov-line);
+  border-radius: 0.75rem;
+  background: #ffffff;
+  padding: 0 1rem;
+  font-size: 13px;
+  font-weight: 500;
+}
+.portal-content:not([data-tab="reports"]) .records-table thead .records-th {
+  background: #f0f4f0;
+  padding: 15px 16px;
+  color: #44403c;
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+.records-th button { font: inherit; letter-spacing: inherit; }
+.records-table td { padding: 15px 16px; vertical-align: middle; }
+.records-fixed { background: #ffffff; }
+.portal-content .records-table tbody tr:not(.records-open):hover,
+.records-table tr:not(.records-open):hover .records-fixed { background: #f3faf6; }
+.records-table .is-picked,
+.records-table .is-picked .records-fixed { background: #ecfdf5; }
+.records-scroll { scrollbar-width: none; }
+.records-scroll::-webkit-scrollbar { display: none; }
+.records-scrollbar {
+  height: 1.5rem;
+  cursor: pointer;
+  appearance: none;
+  background: linear-gradient(#e7e5e4, #e7e5e4) center / 100% 12px no-repeat;
+}
+.records-scrollbar::-webkit-slider-thumb {
+  width: var(--thumb);
+  height: 12px;
+  appearance: none;
+  border-radius: 999px;
+  background: #55836b;
+}
+.records-scrollbar::-moz-range-thumb {
+  width: var(--thumb);
+  height: 12px;
+  border: 0;
+  border-radius: 999px;
+  background: #55836b;
+}

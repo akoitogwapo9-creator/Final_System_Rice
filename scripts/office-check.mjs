@@ -234,15 +234,66 @@ try {
 
     if (width < 1024) await page.getByTitle('Open Navigation Menu').click();
     await page.getByRole('button', { name: /Rice Farm Records/ }).click();
-    await page.getByText(/230 farmers/).first().waitFor();
+    await page.getByText('230 farmers · 230 records').waitFor();
+    await page.getByText('230 Farms', { exact: true }).waitFor();
     await fits('Records');
     await shot('records');
 
     // Import: one new farmer, one second farm, one duplicate and one row with a problem.
-    const more = async name => { await page.getByRole('button', { name: 'More actions' }).click(); await page.getByRole('button', { name }).click(); };
+    const more = async name => { await page.getByRole('button', { name: 'More actions' }).click(); await page.getByRole('menuitem', { name }).click(); };
+    const shown = page.locator(width < 768 ? 'section[aria-label="Farm records"] ul' : '.records-table');
+    const act = async (tag, name) => { await shown.getByRole('button', { name: 'Actions for ' + tag, exact: true }).first().click(); if (name) await page.getByRole('menuitem', { name }).click(); };
+    await act('TEST-1');
+    assert.deepEqual(await page.getByRole('menuitem').allInnerTexts(), ['View Details', ...(width < 768 ? [] : ['View Farmer’s Farms']), 'Add Farm', 'Edit Record', 'View on GIS Map', 'Print Record', 'Download PDF', 'Generate Certificate', 'Record Planting', 'Mark Ready for Harvest', 'Mark as Harvested', 'Archive Record', 'Delete Record']);
+    await page.keyboard.press('ArrowDown');
+    assert.equal(await page.evaluate(() => document.activeElement.textContent), width < 768 ? 'Add Farm' : 'View Farmer’s Farms');
+    await shot('records-actions');
+    await page.keyboard.press('Escape');
+    const download = page.waitForEvent('download');
+    await act('TEST-1', 'Download PDF');
+    const pdf = await download;
+    assert.equal(pdf.suggestedFilename(), 'rice-farm-TEST-1.pdf');
+    if (process.env.SHOT_DIR) await pdf.saveAs(join(process.env.SHOT_DIR, 'record.pdf'));
+    await page.getByRole('button', { name: 'More actions' }).click();
+    await shot('records-more');
+    await page.keyboard.press('Escape');
+    // Archive and restore keep the record. Search, filters and sorting narrow the same list.
+    await act('TEST-3', 'Archive Record');
+    await page.getByText('1 farm moved to Record Archives.').waitFor();
+    await page.getByRole('button', { name: /Record Archives/ }).click();
+    await act('TEST-3', 'Restore Record');
+    await page.getByText('1 farm restored to the active records.').waitFor();
+    await page.getByRole('button', { name: 'Back to active records' }).click();
+    await page.getByRole('button', { name: /Advanced filters/ }).click();
+    await page.getByLabel('Farm Scale').fill('commercial');
+    await page.getByText('No farm matches your search and filters.').waitFor();
+    await page.getByLabel('Farm Scale').fill('medium');
+    await page.getByText('92 farmers · 92 records').waitFor();
+    await page.getByLabel('Purok', { exact: true }).fill('1');
+    await page.getByText('No farm matches your search and filters.').waitFor(); // A blank purok is never filled in.
+    await fits('Record filters');
+    await page.getByRole('button', { name: 'Reset', exact: true }).click();
+    await page.getByRole('button', { name: /Advanced filters/ }).click();
+    if (width >= 768) {
+      await page.getByRole('button', { name: 'Farm Area', exact: true }).click();
+      await page.getByRole('button', { name: 'Farm Area', exact: true }).click();
+      assert.equal(await page.getByRole('columnheader', { name: 'Farm Area' }).getAttribute('aria-sort'), 'descending');
+      assert.match(await page.locator('.records-table tbody tr').first().innerText(), /4\.00 ha/);
+      await page.getByRole('button', { name: 'Farmer Name', exact: true }).click();
+      await page.getByRole('button', { name: 'Show farms of SAMPLE001, FARMER' }).click();
+      await page.getByRole('heading', { name: /Farms of SAMPLE001/ }).waitFor();
+      await shot('records-open');
+      await page.getByRole('button', { name: 'Hide farms of SAMPLE001, FARMER' }).click();
+      await page.getByRole('button', { name: 'Scroll table right' }).click();
+      await page.waitForFunction(() => document.querySelector('.records-scroll').scrollLeft > 100);
+      const edge = await page.locator('.records-table tbody tr').first().locator('td').last().evaluate(node => { const box = node.getBoundingClientRect(), frame = document.querySelector('.records-scroll').getBoundingClientRect(); return Math.abs(box.right - frame.right); });
+      assert.ok(edge < 2, 'Actions do not stay in view');
+      await page.waitForTimeout(500);
+      await shot('records-scrolled');
+    }
     const total = farmers.length;
     const csv = ['Masterlist', 'Family Name,Given Name,Birthday,Barangay,Area (ha),Purok,Coop', `IMPORT${width},PEÑA,1980-05-05,Catmon,1.2,Purok 3,ABC`, `IMPORT${width},PEÑA,1980-05-05,Tubod,0.8,,`, `IMPORT${width},PEÑA,1980-05-05,Tubod,0.8,,`, 'NOBODY,X,,Nowhere,1,,'].join('\n');
-    await more('Import farmers and farms');
+    await more('Import CSV');
     const importer = page.getByRole('dialog', { name: 'Import records' });
     await importer.getByLabel('Choose a file to import').setInputFiles({ name: 'list.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) });
     await importer.getByText('4 rows').waitFor();
@@ -269,11 +320,10 @@ try {
     assert.ok(settings.silago_subsidy_history.some(entry => entry.itemGiven === 'Urea ' + width) && settings.silago_subsidy_history.some(entry => entry.id === 'h1'));
     await importer.getByRole('button', { name: 'Done' }).click();
 
-    await page.getByRole('button', { name: 'More actions' }).click();
-    await page.getByText('Choose columns').click();
+    await more('Choose visible columns');
     await page.getByLabel('Tenure', { exact: true }).uncheck();
-    await page.getByRole('button', { name: 'More actions' }).click();
-    assert.equal(await page.getByRole('columnheader', { name: 'TENURE' }).count(), 0);
+    await page.getByRole('button', { name: 'Done' }).click();
+    assert.equal(await page.getByRole('columnheader', { name: 'Tenure' }).count(), 0);
 
     await open(/^Ready for Harvest/);
     await page.getByText(/23 days late/).waitFor();

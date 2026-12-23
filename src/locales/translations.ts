@@ -86,7 +86,7 @@ export const translations = {
       zoomOut: 'Zoom Out'
     },
     database: {
-      title: 'Rice Farm Records Database',
+      title: 'Rice Farm Records Registry',
       subtitle: 'Official live registry of georeferenced rice farm parcels, RSBSA tillers, palay varieties, and PCIC insurance across all 15 Silago barangays.',
       checkbox: 'Select',
       rsbsaNo: 'RSBSA No.',

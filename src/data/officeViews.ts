@@ -5,6 +5,9 @@ import { harvestBoard } from './farmPlan.ts';
 const DAMAGED = 'Crop Failure / Damaged';
 const YEAR = 366 * 86400000;
 
+/** Field note set by "Mark Ready for Harvest" in the records table. */
+export const READY_NOTE = 'Ready for harvest';
+
 export const currentCrop = (parcel: FarmParcel) =>
   parcel.seasonalRecords?.find((record) => record.plantingDate && record.plantingDate === parcel.plantingDate);
 

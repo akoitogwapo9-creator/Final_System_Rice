@@ -41,7 +41,7 @@ async function readFile(file: File): Promise<Sheet[]> {
     .filter((sheet) => sheet.rows.some((row) => row.some((cell) => String(cell).trim())));
 }
 
-export function ImportRecords({ kind: initialKind, file: initialFile, onClose }: { kind: ImportKind; file?: File | null; onClose: () => void }) {
+export function ImportRecords({ kind: initialKind, file: initialFile, accept = '.csv,.xlsx,.xls,.json', onClose }: { kind: ImportKind; file?: File | null; accept?: string; onClose: () => void }) {
   const { parcels, subsidyHistory, addParcel, addSubsidyHistoryEntries, registryPreferences } = useApp();
   const dialog = useRef<HTMLDialogElement>(null);
   const [kind, setKind] = useState(initialKind);
@@ -162,7 +162,7 @@ export function ImportRecords({ kind: initialKind, file: initialFile, onClose }:
           <label onDragOver={(event) => { event.preventDefault(); setDragging(true); }} onDragLeave={() => setDragging(false)} onDrop={(event) => { event.preventDefault(); setDragging(false); const file = event.dataTransfer.files[0]; if (file) void open(file); }}
             className={`flex cursor-pointer flex-col items-center gap-2 rounded-2xl border-2 border-dashed px-6 py-12 text-center focus-within:ring-2 focus-within:ring-emerald-600 ${dragging ? 'border-emerald-700 bg-emerald-100' : 'border-emerald-400 bg-emerald-50'}`}>
             <FileUp className="h-8 w-8 text-emerald-700" /><strong className="text-base">{reading ? 'Reading the file…' : 'Drop a file here or choose one'}</strong><span>.csv, .xlsx, .xls or .json, up to {MAX_ROWS.toLocaleString()} rows</span>
-            <input type="file" aria-label="Choose a file to import" accept=".csv,.xlsx,.xls,.json" className="sr-only" disabled={reading} onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ''; if (file) void open(file); }} /></label>
+            <input type="file" aria-label="Choose a file to import" accept={accept} className="sr-only" disabled={reading} onChange={(event) => { const file = event.target.files?.[0]; event.target.value = ''; if (file) void open(file); }} /></label>
           <div className="flex flex-wrap items-center gap-3"><span>Need a blank file to fill in?</span><button type="button" className="gov-btn gov-btn-secondary" onClick={() => template('xlsx')}>Excel template</button><button type="button" className="gov-btn gov-btn-secondary" onClick={() => template('csv')}>CSV template</button></div>
         </>}
 

@@ -112,6 +112,7 @@ export interface OfficeDocument {
   title: string;
   sections: { title: string; rows: Cells }[];
   signatories: string[];
+  landscape?: boolean;
 }
 
 export function documentRows(document: OfficeDocument): Cells {
@@ -138,7 +139,7 @@ export function printOfficeDocument(report: OfficeDocument) {
   };
   printDocument.title = report.title;
   const style = element('style', `
-    @page { size: A4; margin: 15mm; }
+    @page { size: A4${report.landscape ? ' landscape' : ''}; margin: 15mm; }
     body { font: 11pt Arial, sans-serif; color: #111; }
     header { text-align: center; line-height: 1.4; }
     h1 { font-size: 16pt; margin: 18px 0; }

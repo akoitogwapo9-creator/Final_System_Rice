@@ -185,7 +185,7 @@ export function harvestBoard(parcels: FarmParcel[], now = new Date()) {
     const harvest = harvestInfo(parcel, now);
     if (!harvest?.estimatedDate) return [];
     const left = daysBetween(today, harvest.estimatedDate);
-    const status: keyof typeof order = left < 0 ? 'Overdue' : left <= 14 ? 'Due' : 'Ripening';
+    const status: keyof typeof order = left < 0 ? 'Overdue' : left <= 14 || harvest.ready ? 'Due' : 'Ripening';
     return [{ parcel, status, daysLeft: left, date: harvest.estimatedDate }];
   }).sort((a, b) => order[a.status] - order[b.status] || a.daysLeft - b.daysLeft);
 }

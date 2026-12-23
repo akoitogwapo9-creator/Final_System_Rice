@@ -1,5 +1,5 @@
 import { OfficialSealsTrio as SharedMarks } from '../components/Seals';
-import { farmLabel, groupRegistryRows } from '../data/officeRegistry';
+import { farmLabel, farmerKey, groupRegistryRows } from '../data/officeRegistry';
 import { formatRegistryDate, formatRegistryName } from '../data/registryPreferences';
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { useApp } from '../context/AppContext';
@@ -14,63 +14,30 @@ import {
   getUserAssignedBarangays,
   isUserAuthorizedForBarangay,
 } from '../data/barangays';
-import { getParcelSeasonOptions, getRecordedCropValue, getSeasonRecord, hasActualProduction, matchesSeasonFilter, getShortSeasonName } from '../data/seasonalProduction';
+import { ACTIVE_SEASON, getParcelSeasonOptions, getRecordedCropValue, getSeasonRecord, hasActualProduction, matchesSeasonFilter, getShortSeasonName } from '../data/seasonalProduction';
 import { FarmParcel, SeasonalProductionRecord } from '../types';
-import { getLandPhoto, getFarmerPhoto } from '../data/photos';
-import { calculateCropGrowthStage } from '../data/riceVarieties';
+import { getLandPhoto } from '../data/photos';
 import { SeasonalProductionModal } from '../components/SeasonalProductionModal';
 import { PhotoPreviewModal } from '../components/PhotoPreviewModal';
 import { SafeImage } from '../components/SafeImage';
 import { IMPORT_EVENT, ImportRecords, takeImport } from '../components/ImportRecords';
 import type { ImportKind } from '../data/importRecords';
 import { hasFarmPoint } from '../data/landOverlap';
-import { uploadFarmPhoto, sortParcelsAlphabetically, parseFarmerName } from '../utils/supabaseClient';
-import { DaLogo, SilagoSeal, BagOngSilagoLogo } from '../components/Seals';
+import { harvestBoard } from '../data/farmPlan';
+import { currentCrop, READY_NOTE } from '../data/officeViews';
+import { farmArea, matchesColumns, recordColumns, sortByColumn } from '../data/recordColumns';
+import type { CropFacts, RecordColumn } from '../data/recordColumns';
+import { ActionMenu, ColumnDialog, SideScroller } from '../components/RecordMenus';
+import type { MenuGroup } from '../components/RecordMenus';
+import { canUserRecordSeasonalProduction } from '../utils/rbac';
+import { saveCsv } from '../utils/download';
+import { printOfficeDocument } from '../utils/officeDistribution';
+import { recordPdf } from '../utils/recordPdf';
 import {
-  Search,
-  Plus,
-  Download,
-  Compass,
-  ChevronLeft,
-  ChevronRight,
-  Globe,
-  CheckCircle2,
-  X,
-  History,
-  Edit2,
-  Trash2,
-  AlertTriangle,
-  Sparkles,
-  ShieldCheck,
-  Wheat,
-  Calendar,
-  Layers,
-  Scale,
-  QrCode,
-  Printer,
-  FileText,
-  FileSpreadsheet,
-  ArrowUpDown,
-  Archive,
-  ArchiveRestore,
-  Filter,
-  Check,
-  Save,
-  Upload,
-  Camera,
-  MapPin,
-  CheckSquare,
-  Square,
-  MinusSquare,
-  Loader2,
-  ChevronDown,
-  SlidersHorizontal,
-  Eye,
-  Pencil
+  AlertTriangle, Archive, ArchiveRestore, ArrowDown, ArrowUp, CheckCircle2, CheckSquare, ChevronDown, ChevronRight, CircleCheck, Columns2,
+  EllipsisVertical, Eye, FileDown, FileSpreadsheet, FileText, Loader2, Lock, MapPin, PackageCheck, Pencil, Plus, Printer, QrCode, RefreshCw,
+  Search, Sparkles, Tag, Trash2, Upload, User as UserIcon, Wheat, X
 } from 'lucide-react';
-
-// Table positions of the columns staff can hide. Selection, farm, farmer and actions always stay.
-const TABLE_COLUMNS: Record<number, string> = { 4: 'Barangay', 5: 'Rice variety', 6: 'Tenure', 7: 'Area', 8: 'Production', 9: 'Ecosystem', 10: 'Date', 11: 'Status' };
 
 interface DatabaseViewProps {
   onSelectParcel: (parcel: FarmParcel) => void;
@@ -86,125 +53,63 @@ interface DatabaseViewProps {
   onCertificateRouteHandled?: () => void;
 }
 
+const FARMERS_PER_PAGE = 25;
+const PRINT_DEFAULT = ['rsbsa', 'barangay', 'variety', 'ecosystem', 'area', 'production', 'status'];
+const savedList = (key: string, fallback: string[]) => {
+  try { const saved = JSON.parse(localStorage.getItem(key) || 'null'); return Array.isArray(saved) ? saved.filter((item): item is string => typeof item === 'string') : fallback; } catch { return fallback; }
+};
+const remember = (key: string, value: string[]) => { try { localStorage.setItem(key, JSON.stringify(value)); } catch {} };
+const chip = 'inline-flex items-center gap-1 whitespace-nowrap rounded-full border px-2 py-0.5 text-[10px] font-bold';
+const tones: Record<string, string> = {
+  green: 'border-emerald-200 bg-emerald-50 text-emerald-800', amber: 'border-amber-300 bg-amber-50 text-amber-900', red: 'border-red-200 bg-red-50 text-red-800',
+  purple: 'border-purple-200 bg-purple-100 text-purple-800', gray: 'border-stone-200 bg-stone-100 text-stone-800'
+};
+
 export const DatabaseView: React.FC<DatabaseViewProps> = ({
-  onSelectParcel,
-  onEditParcel,
-  onOpenAddParcel,
-  onAddFarm,
-  onOpenCropPlanting,
-  onOpenPublicInterface,
-  onNavigateToReports,
-  onLocateOnMap,
-  initialSearchQuery,
-  openCertificateOnLoad = false,
-  onCertificateRouteHandled
+  onSelectParcel, onEditParcel, onOpenAddParcel, onAddFarm, onOpenCropPlanting, onNavigateToReports, onLocateOnMap,
+  initialSearchQuery, openCertificateOnLoad = false, onCertificateRouteHandled
 }) => {
-  const { registryPreferences, municipalBranding,
-    parcels,
-    deleteParcel,
-    deleteBulkParcels,
-    updateParcel,
-    currentUser,
-    barangayProfiles,
-    landingPageConfig,
-    activeSeason,
-    permissions,
-    realtimeStatus,
-    isRealtimeSyncing,
-    syncWithSupabase,
-    offlineQueueCount,
-    syncOfflineQueue,
-    isOnline,
-    t
-  } = useApp();
+  const { registryPreferences, municipalBranding, parcels, deleteParcel, deleteBulkParcels, updateParcel, addSeasonalRecord, updateSeasonalRecord,
+    currentUser, barangayProfiles, landingPageConfig, activeSeason, permissions, syncWithSupabase, t } = useApp();
 
   const [searchQuery, setSearchQuery] = useState(initialSearchQuery || '');
-
   // Synchronize external filter triggers from RiceSsistant
-  useEffect(() => {
-    if (initialSearchQuery !== undefined) {
-      setSearchQuery(initialSearchQuery);
-    }
-  }, [initialSearchQuery]);
-  const [selectedBarangay, setSelectedBarangay] = useState<string>('ALL');
-  const [selectedSeason, setSelectedSeason] = useState<string>('ALL_SEASONS');
-  const [selectedEcosystem, setSelectedEcosystem] = useState<string>('ALL');
-  const [selectedVariety, setSelectedVariety] = useState<string>('ALL');
-  const [sortBy, setSortBy] = useState<'date' | 'area' | 'tag' | 'farmer' | 'barangay'>('farmer');
-  const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('asc');
-  const [showArchived, setShowArchived] = useState<boolean>(false);
-  const [showPrintSummaryModal, setShowPrintSummaryModal] = useState<boolean>(false);
-  const [parcelToDelete, setParcelToDelete] = useState<FarmParcel | null>(null);
-  const [actionNotice, setActionNotice] = useState<string | null>(null);
-
-  // Search scope matching Swine Registry (All Fields | Tag ID | Owner Name)
+  useEffect(() => { if (initialSearchQuery !== undefined) setSearchQuery(initialSearchQuery); }, [initialSearchQuery]);
   const [searchScope, setSearchScope] = useState<'all' | 'tag' | 'farmer'>('all');
-  const [statusFilter, setStatusFilter] = useState<string>('all');
-  const [showAdvancedFilters, setShowAdvancedFilters] = useState<boolean>(false);
-  const [showMoreActionsMenu, setShowMoreActionsMenu] = useState<boolean>(false);
-  const [importing, setImporting] = useState<{ kind: ImportKind; file?: File | null } | null>(null);
+  const [selectedBarangay, setSelectedBarangay] = useState('ALL');
+  const [selectedSeason, setSelectedSeason] = useState('ALL_SEASONS');
+  const [statusFilter, setStatusFilter] = useState('all');
+  const [columnFilters, setColumnFilters] = useState<Record<string, string>>({});
+  const [showAdvancedFilters, setShowAdvancedFilters] = useState(false);
+  const [showArchived, setShowArchived] = useState(false);
+  const [readyOnly, setReadyOnly] = useState(false);
+  const [sort, setSort] = useState({ id: 'farmer', descending: false });
+  const [currentPage, setCurrentPage] = useState(1);
+  const [expanded, setExpanded] = useState<string[]>([]);
+  const [selectedTags, setSelectedTags] = useState<string[]>([]);
+  const [hiddenColumns, setHiddenColumns] = useState(() => savedList('silago_records_hidden', []));
+  const [printColumns, setPrintColumns] = useState(() => savedList('silago_records_print', PRINT_DEFAULT));
+  const [choosing, setChoosing] = useState<'view' | 'print' | null>(null);
+  const [actionNotice, setActionNotice] = useState<string | null>(null);
+  const [parcelToDelete, setParcelToDelete] = useState<FarmParcel | null>(null);
+  const [showBulkDeleteModal, setShowBulkDeleteModal] = useState(false);
+  const [isBulkDeleting, setIsBulkDeleting] = useState(false);
+  const [importing, setImporting] = useState<{ kind: ImportKind; file?: File | null; accept?: string } | null>(null);
+  const headerCheckboxRef = useRef<HTMLInputElement | null>(null);
+  const tableRef = useRef<HTMLDivElement | null>(null);
+
   useEffect(() => {
     const receive = () => { const file = permissions.canAddParcels ? takeImport() : null; if (file) setImporting({ kind: 'farms', file }); };
     receive();
     window.addEventListener(IMPORT_EVENT, receive);
     return () => window.removeEventListener(IMPORT_EVENT, receive);
   }, [permissions.canAddParcels]);
-  const [hiddenColumns, setHiddenColumns] = useState<number[]>(() => {
-    try { const saved = JSON.parse(localStorage.getItem('silago_hidden_columns') || '[]'); return Array.isArray(saved) ? saved.filter((n) => n in TABLE_COLUMNS) : []; } catch { return []; }
-  });
-  const toggleColumn = (column: number) => setHiddenColumns((previous) => {
-    const next = previous.includes(column) ? previous.filter((item) => item !== column) : [...previous, column];
-    try { localStorage.setItem('silago_hidden_columns', JSON.stringify(next)); } catch {}
-    return next;
-  });
-  const moreActionsRef = useRef<HTMLDivElement | null>(null);
-
-  // Pagination state
-  const [currentPage, setCurrentPage] = useState<number>(1);
-  const [itemsPerPage, setItemsPerPage] = useState<number>(15);
-
-  // Outside click listener for More Actions dropdown
+  useEffect(() => { setSelectedTags([]); setCurrentPage(1); }, [selectedBarangay, selectedSeason, searchQuery, searchScope, statusFilter, columnFilters, readyOnly, showArchived]);
   useEffect(() => {
-    const handleOutsideClick = (e: MouseEvent) => {
-      if (moreActionsRef.current && !moreActionsRef.current.contains(e.target as Node)) {
-        setShowMoreActionsMenu(false);
-      }
-    };
-    document.addEventListener('mousedown', handleOutsideClick);
-    return () => document.removeEventListener('mousedown', handleOutsideClick);
-  }, []);
-
-  // Multi-Select Checkboxes State
-  const [selectedTags, setSelectedTags] = useState<string[]>([]);
-  const [showBulkDeleteModal, setShowBulkDeleteModal] = useState<boolean>(false);
-  const [isBulkDeleting, setIsBulkDeleting] = useState<boolean>(false);
-  const headerCheckboxRef = useRef<HTMLInputElement | null>(null);
-
-  // Reset selected checkboxes and pagination on filter or search query change
-  useEffect(() => {
-    setSelectedTags([]);
-    setCurrentPage(1);
-  }, [selectedBarangay, selectedSeason, selectedEcosystem, selectedVariety, searchQuery, searchScope, statusFilter, showArchived]);
-
-  // Inline Row Editing State
-  const [editingTag, setEditingTag] = useState<string | null>(null);
-  const [inlineEditData, setInlineEditData] = useState<{
-    swineNameOrId: string;
-    farmerFamilyName: string;
-    farmerGivenName: string;
-    farmerMiddleName: string;
-    farmerSuffix: string;
-    photoUrl: string;
-    fieldPhotoUrl: string;
-    barangay: string;
-    purok: string;
-    residentialAddress: string;
-    birthday: string;
-    farmLocation: string;
-    lat: number;
-    lng: number;
-    weightKg: number;
-  } | null>(null);
+    if (!actionNotice) return;
+    const timer = setTimeout(() => setActionNotice(null), 6000);
+    return () => clearTimeout(timer);
+  }, [actionNotice]);
 
   // Certificate Modal state
   const [certificateParcel, setCertificateParcel] = useState<FarmParcel | null>(null);
@@ -213,294 +118,86 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
   const [certificatePaperSize, setCertificatePaperSize] = useState<'folio' | 'letter' | 'a4'>('folio');
   const [certificateOrientation, setCertificateOrientation] = useState<'portrait' | 'landscape'>('portrait');
   const [certificateZoom, setCertificateZoom] = useState(85);
-
   useEffect(() => {
     if (!openCertificateOnLoad || parcels.length === 0) return;
-    const initialParcel = parcels[0];
-    setCertificateParcel(initialParcel);
+    setCertificateParcel(parcels[0]);
     onCertificateRouteHandled?.();
   }, [openCertificateOnLoad, onCertificateRouteHandled, parcels]);
 
-  // User assigned barangays (LFT jurisdiction)
-  const userAssigned = useMemo(() => {
-    return getUserAssignedBarangays(currentUser);
-  }, [currentUser]);
+  const userAssigned = useMemo(() => getUserAssignedBarangays(currentUser), [currentUser]);
 
-  // Seasonal modal state for LFT input
+  // Harvest log
   const [seasonalModalOpen, setSeasonalModalOpen] = useState(false);
   const [seasonalFarmer, setSeasonalFarmer] = useState<FarmParcel | null>(null);
   const [seasonalRecordToEdit, setSeasonalRecordToEdit] = useState<SeasonalProductionRecord | null>(null);
-
-  // Photo preview lightbox state
-  const [photoPreview, setPhotoPreview] = useState<{
-    isOpen: boolean;
-    photoUrl: string;
-    photoType: 'profile' | 'field';
-    parcel: FarmParcel | null;
-  }>({
-    isOpen: false,
-    photoUrl: '',
-    photoType: 'profile',
-    parcel: null
-  });
-
-  const formatBirthday = (value?: string) => formatRegistryDate(value, registryPreferences.dateFormat);
-
-  const getFarmLocation = (parcel: FarmParcel) => {
-    if (parcel.farmLocation && parcel.farmLocation.trim()) {
-      return parcel.farmLocation.trim().toUpperCase();
-    }
-    const brgy = getDisplayBarangay(parcel.barangay).toUpperCase();
-    if (parcel.purok) {
-      return `${parcel.purok.toUpperCase()}, BRGY. ${brgy}`;
-    }
-    return `BRGY. ${brgy}`;
-  };
-
-  const getEcosystemBadge = (purpose?: string, eco?: string) => {
-    const text = (purpose || eco || '').toLowerCase();
-    if (text.includes('irrigated')) {
-      return {
-        label: 'Irrigated Lowland',
-        badgeClass: 'bg-emerald-50 text-emerald-800 border-emerald-300'
-      };
-    }
-    if (text.includes('rainfed')) {
-      return {
-        label: 'Rainfed Lowland',
-        badgeClass: 'bg-amber-50 text-amber-800 border-amber-300'
-      };
-    }
-    if (text.includes('hybrid')) {
-      return {
-        label: 'Hybrid Lowland',
-        badgeClass: 'bg-purple-50 text-purple-800 border-purple-300'
-      };
-    }
-    if (text.includes('upland')) {
-      return {
-        label: 'Upland Rice',
-        badgeClass: 'bg-blue-50 text-blue-800 border-blue-300'
-      };
-    }
-    return {
-      label: getRecordedCropValue(purpose || eco) || 'N/A',
-      badgeClass: 'bg-slate-50 text-slate-700 border-slate-200'
-    };
-  };
-
-  const getFarmerNameParts = (parcel: FarmParcel) => {
-    if (parcel.farmerFamilyName && parcel.farmerGivenName) {
-      return {
-        family: parcel.farmerFamilyName.trim().toUpperCase(),
-        given: parcel.farmerGivenName.trim().toUpperCase(),
-        middle: (parcel.farmerMiddleName || '').trim().toUpperCase()
-      };
-    }
-    const raw = (parcel.raiserName || '').trim();
-    if (raw.includes(',')) {
-      const [last, rest] = raw.split(',');
-      const restParts = (rest || '').trim().split(/\s+/).filter(Boolean);
-      const given = restParts[0] ? restParts[0].toUpperCase() : '';
-      const middle = restParts.slice(1).join(' ').toUpperCase();
-      return { family: last.trim().toUpperCase(), given, middle };
-    }
-    const parts = raw.split(/\s+/).filter(Boolean);
-    if (parts.length === 1) return { family: parts[0].toUpperCase(), given: '', middle: '' };
-    if (parts.length === 2) return { family: parts[1].toUpperCase(), given: parts[0].toUpperCase(), middle: '' };
-    const family = parts[parts.length - 1].toUpperCase();
-    const given = parts.slice(0, parts.length - 2).join(' ').toUpperCase() || parts[0].toUpperCase();
-    const middle = parts[parts.length - 2].toUpperCase();
-    return { family, given, middle };
-  };
+  const [photoPreview, setPhotoPreview] = useState<{ isOpen: boolean; photoUrl: string; photoType: 'profile' | 'field'; parcel: FarmParcel | null }>({ isOpen: false, photoUrl: '', photoType: 'profile', parcel: null });
 
   const getFarmerDisplayName = (parcel: FarmParcel): string => {
-    if (parcel.farmerFamilyName && parcel.farmerGivenName) {
-      const fam = parcel.farmerFamilyName.trim().toUpperCase();
-      const giv = parcel.farmerGivenName.trim();
-      const mid = parcel.farmerMiddleName ? ` ${parcel.farmerMiddleName.trim()}` : '';
-      const suf = parcel.farmerSuffix?.trim() ? ` ${parcel.farmerSuffix.trim()}` : '';
-      return formatRegistryName(`${fam}, ${giv}${mid}${suf}`.trim(), registryPreferences.uppercaseNames);
-    }
-    if (parcel.raiserName && parcel.raiserName.trim()) {
-      return formatRegistryName(parcel.raiserName.trim(), registryPreferences.uppercaseNames);
-    }
-    return 'UNNAMED FARMER';
+    const name = parcel.farmerFamilyName && parcel.farmerGivenName
+      ? `${parcel.farmerFamilyName.trim().toUpperCase()}, ${[parcel.farmerGivenName, parcel.farmerMiddleName, parcel.farmerSuffix].map((part) => part?.trim()).filter(Boolean).join(' ')}`
+      : parcel.raiserName?.trim();
+    return name ? formatRegistryName(name, registryPreferences.uppercaseNames) : 'UNNAMED FARMER';
   };
+  const barangayName = (parcel: FarmParcel) => getBarangayLabel(getDisplayBarangay(parcel.barangay), barangayProfiles);
+  const farmPlace = (parcel: FarmParcel) => parcel.farmLocation?.trim() || [getRecordedCropValue(parcel.purok), `Brgy. ${barangayName(parcel)}`].filter(Boolean).join(', ');
 
-  // Extract unique rice varieties
-  const uniqueVarieties = useMemo(() => {
-    const set = new Set<string>();
-    parcels.forEach((p) => {
-      if (p.breed) set.add(p.breed);
-      p.seasonalRecords?.forEach((r) => {
-        if (r.seedVariety) set.add(r.seedVariety);
-      });
-    });
-    return Array.from(set).sort();
-  }, [parcels]);
+  const cropFacts = (parcel: FarmParcel): CropFacts => {
+    const record = getSeasonRecord(parcel, selectedSeason);
+    const current = currentCrop(parcel);
+    const shown = matchesSeasonFilter(parcel.croppingSeason || parcel.season, selectedSeason);
+    const volumes = (parcel.seasonalRecords || []).filter((item) => matchesSeasonFilter(item.season, selectedSeason) && hasActualProduction(item));
+    return {
+      variety: getRecordedCropValue(record?.seedVariety ?? (shown ? parcel.breed : '')), seedType: getRecordedCropValue(record?.seedType ?? (shown ? parcel.seedType : '')),
+      tenure: getRecordedCropValue(record?.tenure ?? (shown ? parcel.sex : '')), ecosystem: getRecordedCropValue(record?.ecosystem ?? (shown ? parcel.purpose || parcel.ecosystem : '')),
+      season: getRecordedCropValue(record?.season || (shown ? parcel.croppingSeason || parcel.season : '')) && getShortSeasonName(record?.season || parcel.croppingSeason || parcel.season || ''),
+      production: volumes.length ? volumes.reduce((sum, item) => sum + item.actualProductionVolumeMt, 0) : undefined,
+      status: getRecordedCropValue(current?.productionStatus)
+    };
+  };
+  const columns = useMemo(() => recordColumns({ parcels, crop: cropFacts, date: (value) => formatRegistryDate(value, registryPreferences.dateFormat), precision: registryPreferences.areaPrecision }), [parcels, selectedSeason, registryPreferences]);
+  const visibleColumns = columns.filter((column) => !hiddenColumns.includes(column.id));
+  const readyTags = useMemo(() => new Set(harvestBoard(parcels).filter((row) => row.status !== 'Ripening').map((row) => row.parcel.tagNumber)), [parcels]);
 
-  // Filtered parcels with 10 assigned barangays logic, search scope, status filter, and user LFT jurisdiction
   const filteredParcels = useMemo(() => {
-    const filtered = parcels.filter((p) => {
-      if (showArchived) {
-        if (!p.isArchived && !p.is_archived) return false;
-      } else {
-        if (p.isArchived || p.is_archived) return false;
-      }
-
-      const q = searchQuery.toLowerCase().trim();
-      let matchesSearch = true;
-      if (q) {
-        if (searchScope === 'tag') {
-          matchesSearch =
-            (p.tagNumber || '').toLowerCase().includes(q) ||
-            Boolean(p.swineNameOrId && p.swineNameOrId.toLowerCase().includes(q));
-        } else if (searchScope === 'farmer') {
-          matchesSearch =
-            (p.raiserName || '').toLowerCase().includes(q) ||
-            Boolean(p.farmerFamilyName && p.farmerFamilyName.toLowerCase().includes(q)) ||
-            Boolean(p.farmerGivenName && p.farmerGivenName.toLowerCase().includes(q)) ||
-            Boolean(p.farmerMiddleName && p.farmerMiddleName.toLowerCase().includes(q));
-        } else {
-          matchesSearch =
-            (p.tagNumber || '').toLowerCase().includes(q) ||
-            (p.swineNameOrId || '').toLowerCase().includes(q) ||
-            (p.raiserName || '').toLowerCase().includes(q) ||
-            Boolean(p.farmerFamilyName && p.farmerFamilyName.toLowerCase().includes(q)) ||
-            Boolean(p.farmerGivenName && p.farmerGivenName.toLowerCase().includes(q)) ||
-            Boolean(p.farmerMiddleName && p.farmerMiddleName.toLowerCase().includes(q)) ||
-            (p.breed || '').toLowerCase().includes(q) ||
-            (p.barangay || '').toLowerCase().includes(q) ||
-            (p.purok || '').toLowerCase().includes(q) ||
-            (p.focalPerson || '').toLowerCase().includes(q);
-        }
-      }
-
-      let matchesBrgy = true;
-      if (selectedBarangay === 'ALL') {
-        matchesBrgy = true;
-      } else if (selectedBarangay === 'MY_ASSIGNED') {
-        matchesBrgy = userAssigned
-          ? userAssigned.some((b) => matchBarangay(p.barangay, b))
-          : true;
-      } else if (selectedBarangay.startsWith('SECTOR:')) {
-        matchesBrgy = getBarangayPublicSector(p.barangay, barangayProfiles) === selectedBarangay.slice(7);
-      } else if (selectedBarangay === 'ASSIGNED_10') {
-        matchesBrgy = ASSIGNED_10_BARANGAYS.some((b) => matchBarangay(p.barangay, b));
-      } else {
-        matchesBrgy = matchBarangay(p.barangay, selectedBarangay);
-      }
-
-      let matchesStatus = true;
-      if (statusFilter === 'verified') {
-        matchesStatus = p.parcelVerificationStatus === 'Verified by MAO';
-      } else if (statusFilter === 'pending') {
-        matchesStatus = (p.parcelVerificationStatus || 'Pending Verification') === 'Pending Verification';
-      } else if (statusFilter === 'flagged') {
-        matchesStatus = p.parcelVerificationStatus === 'Flagged / Needs Revision';
-      } else if (statusFilter === 'irrigated') {
-        matchesStatus = (p.purpose || '').toLowerCase().includes('irrigated');
-      } else if (statusFilter === 'rainfed') {
-        matchesStatus = (p.purpose || '').toLowerCase().includes('rainfed');
-      } else if (statusFilter === 'owner') {
-        matchesStatus = (p.sex || '').toLowerCase().includes('owner');
-      } else if (statusFilter === 'tenant') {
-        matchesStatus = (p.sex || '').toLowerCase().includes('tenant');
-      }
-
-      const matchesEco =
-        selectedEcosystem === 'ALL' ||
-        (selectedEcosystem === 'IRRIGATED' && p.purpose.toLowerCase().includes('irrigated')) ||
-        (selectedEcosystem === 'HYBRID' && p.purpose.toLowerCase().includes('hybrid')) ||
-        (selectedEcosystem === 'RAINFED' && p.purpose.toLowerCase().includes('rainfed')) ||
-        (selectedEcosystem === 'UPLAND' && p.purpose.toLowerCase().includes('upland'));
-
-      const currentRecord = selectedSeason === 'ALL_SEASONS'
-        ? p.seasonalRecords?.[0]
-        : p.seasonalRecords?.find((r) => matchesSeasonFilter(r.season, selectedSeason) || matchesSeasonFilter(r.seasonName, selectedSeason));
-      const activeBreed = getRecordedCropValue(currentRecord?.seedVariety ?? (matchesSeasonFilter(p.croppingSeason || p.season, selectedSeason) ? p.breed : ''));
-
-      const matchesVariety =
-        selectedVariety === 'ALL' ||
-        activeBreed.toLowerCase() === selectedVariety.toLowerCase();
-
-      return matchesSearch && matchesBrgy && matchesStatus && matchesEco && matchesVariety;
+    const q = searchQuery.toLowerCase().trim();
+    const has = (...values: (string | undefined)[]) => values.some((value) => value?.toLowerCase().includes(q));
+    const rows = parcels.filter((p) => {
+      if (Boolean(p.isArchived || p.is_archived) !== showArchived || readyOnly && !readyTags.has(p.tagNumber)) return false;
+      if (q && !(searchScope === 'tag' ? has(p.tagNumber, p.swineNameOrId) : has(p.raiserName, getFarmerDisplayName(p)) ||
+        searchScope === 'all' && has(p.tagNumber, p.swineNameOrId, p.breed, p.barangay, p.purok, p.focalPerson))) return false;
+      if (selectedBarangay === 'MY_ASSIGNED' ? userAssigned && !userAssigned.some((b) => matchBarangay(p.barangay, b)) :
+        selectedBarangay.startsWith('SECTOR:') ? getBarangayPublicSector(p.barangay, barangayProfiles) !== selectedBarangay.slice(7) :
+        selectedBarangay === 'ASSIGNED_10' ? !ASSIGNED_10_BARANGAYS.some((b) => matchBarangay(p.barangay, b)) :
+        selectedBarangay !== 'ALL' && !matchBarangay(p.barangay, selectedBarangay)) return false;
+      const status = p.parcelVerificationStatus || 'Pending Verification';
+      if (statusFilter === 'verified' && status !== 'Verified by MAO' || statusFilter === 'pending' && status !== 'Pending Verification' || statusFilter === 'flagged' && status !== 'Flagged / Needs Revision') return false;
+      if (['irrigated', 'rainfed'].includes(statusFilter) && !(p.purpose || '').toLowerCase().includes(statusFilter)) return false;
+      if (['owner', 'tenant'].includes(statusFilter) && !(p.sex || '').toLowerCase().includes(statusFilter)) return false;
+      return matchesColumns(p, columns, columnFilters);
     });
+    const column = sort.id === 'farmer' ? { value: getFarmerDisplayName } : sort.id === 'tag' ? { value: (p: FarmParcel) => p.tagNumber } : columns.find((item) => item.id === sort.id) || { value: getFarmerDisplayName };
+    return sortByColumn(rows, column, sort.descending);
+  }, [parcels, searchQuery, searchScope, statusFilter, selectedBarangay, columnFilters, columns, readyOnly, readyTags, userAssigned, showArchived, sort, barangayProfiles, registryPreferences]);
 
-    filtered.sort((a, b) => {
-      let cmp = 0;
-      if (sortBy === 'date') {
-        const dateA = new Date(a.registrationDate || 0).getTime();
-        const dateB = new Date(b.registrationDate || 0).getTime();
-        cmp = dateA - dateB;
-      } else if (sortBy === 'area') {
-        const areaA = Number(a.weightKg || a.areaHa || 0);
-        const areaB = Number(b.weightKg || b.areaHa || 0);
-        cmp = areaA - areaB;
-      } else if (sortBy === 'tag') {
-        const tagA = (a.swineNameOrId || a.tagNumber || '').toLowerCase();
-        const tagB = (b.swineNameOrId || b.tagNumber || '').toLowerCase();
-        cmp = tagA.localeCompare(tagB);
-      } else if (sortBy === 'barangay') {
-        cmp = (a.barangay || '').localeCompare(b.barangay || '');
-      } else {
-        const nameA = (a.farmerFamilyName ? `${a.farmerFamilyName}, ${a.farmerGivenName || ''}` : a.raiserName || '').toLowerCase();
-        const nameB = (b.farmerFamilyName ? `${b.farmerFamilyName}, ${b.farmerGivenName || ''}` : b.raiserName || '').toLowerCase();
-        cmp = nameA.localeCompare(nameB);
-      }
-      return sortOrder === 'asc' ? cmp : -cmp;
-    });
-
-    return filtered;
-  }, [parcels, searchQuery, searchScope, statusFilter, selectedBarangay, selectedSeason, selectedEcosystem, selectedVariety, userAssigned, showArchived, sortBy, sortOrder, barangayProfiles]);
-
-  const archivedCount = useMemo(() => {
-    return parcels.filter((p) => Boolean(p.isArchived || p.is_archived)).length;
-  }, [parcels]);
-
-  const activeAdvancedFilterCount = useMemo(() => {
-    let count = 0;
-    if (selectedVariety !== 'ALL') count++;
-    if (selectedEcosystem !== 'ALL') count++;
-    if (selectedSeason !== 'ALL_SEASONS' && selectedSeason !== activeSeason) count++;
-    if (sortBy !== 'farmer') count++;
-    return count;
-  }, [selectedVariety, selectedEcosystem, selectedSeason, activeSeason, sortBy]);
-
-  const totalActiveFilterCount = useMemo(() => {
-    let count = activeAdvancedFilterCount;
-    if (searchQuery.trim()) count++;
-    if (searchScope !== 'all') count++;
-    if (selectedBarangay !== 'ALL') count++;
-    if (statusFilter !== 'all') count++;
-    if (showArchived) count++;
-    return count;
-  }, [activeAdvancedFilterCount, searchQuery, searchScope, selectedBarangay, statusFilter, showArchived]);
+  const archivedCount = parcels.filter((p) => Boolean(p.isArchived || p.is_archived)).length;
+  const advancedCount = Object.values(columnFilters).filter((value) => value.trim()).length + (selectedSeason !== 'ALL_SEASONS' ? 1 : 0);
+  const filterCount = advancedCount + [searchQuery.trim(), searchScope !== 'all', selectedBarangay !== 'ALL', statusFilter !== 'all', showArchived, readyOnly].filter(Boolean).length;
+  const resetFilters = () => { setSearchQuery(''); setSearchScope('all'); setSelectedBarangay('ALL'); setStatusFilter('all'); setSelectedSeason('ALL_SEASONS'); setColumnFilters({}); setShowArchived(false); setReadyOnly(false); };
 
   const farmerGroups = useMemo(() => groupRegistryRows(filteredParcels), [filteredParcels]);
-  const totalPages = Math.max(1, Math.ceil(farmerGroups.length / itemsPerPage));
-  useEffect(() => setCurrentPage(page => Math.min(page, totalPages)), [totalPages]);
-  const paginatedParcels = useMemo(() => {
-    const start = (currentPage - 1) * itemsPerPage;
-    return farmerGroups.slice(start, start + itemsPerPage).flatMap((farms,groupIndex) => {
-      const area = farms.reduce((sum,p) => sum + Number(p.areaHa ?? p.weightKg ?? 0),0);
-      const editingGroup = farms.some(p => p.tagNumber === editingTag && inlineEditData !== null);
-      return farms.map((parcel, index) => ({parcel, index, groupIndex, farms, area, editingGroup}));
-    });
-  }, [farmerGroups, currentPage, itemsPerPage, editingTag, inlineEditData]);
+  const totalPages = Math.max(1, Math.ceil(farmerGroups.length / FARMERS_PER_PAGE));
+  useEffect(() => setCurrentPage((page) => Math.min(page, totalPages)), [totalPages]);
+  const pageGroups = farmerGroups.slice((currentPage - 1) * FARMERS_PER_PAGE, currentPage * FARMERS_PER_PAGE);
+  const farmsBefore = farmerGroups.slice(0, (currentPage - 1) * FARMERS_PER_PAGE).reduce((sum, group) => sum + group.length, 0);
+  const farmsHere = pageGroups.reduce((sum, group) => sum + group.length, 0);
+  const totalArea = filteredParcels.reduce((sum, parcel) => sum + farmArea(parcel), 0);
+  const seasonOptions = useMemo(() => getParcelSeasonOptions(parcels), [parcels]);
 
   const certificateCandidates = useMemo(
-    () => filteredParcels.filter((parcel) => {
-      const inBarangay = certificateBarangayScope === 'ALL' || matchBarangay(parcel.barangay, certificateBarangayScope);
-      const inSeason = certificateSeasonScope === 'ALL_SEASONS' || (parcel.seasonalRecords || []).some((record) =>
-        matchesSeasonFilter(record.season, certificateSeasonScope) || matchesSeasonFilter(record.seasonName, certificateSeasonScope)
-      );
-      return inBarangay && inSeason;
-    }),
+    () => filteredParcels.filter((parcel) => (certificateBarangayScope === 'ALL' || matchBarangay(parcel.barangay, certificateBarangayScope)) &&
+      (certificateSeasonScope === 'ALL_SEASONS' || (parcel.seasonalRecords || []).some((record) => matchesSeasonFilter(record.season, certificateSeasonScope) || matchesSeasonFilter(record.seasonName, certificateSeasonScope)))),
     [filteredParcels, certificateBarangayScope, certificateSeasonScope]
   );
-
   const certificatePageSize = certificatePaperSize === 'folio'
     ? (certificateOrientation === 'portrait' ? '8.5in 13in' : '13in 8.5in')
     : certificatePaperSize === 'a4'
@@ -511,1430 +208,260 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
     : certificatePaperSize === 'a4'
       ? (certificateOrientation === 'portrait' ? '794px' : '1123px')
       : (certificateOrientation === 'portrait' ? '816px' : '1056px');
-
   useEffect(() => {
-    if (certificateParcel && !certificateCandidates.some((parcel) => parcel.tagNumber === certificateParcel.tagNumber) && certificateCandidates[0]) {
-      setCertificateParcel(certificateCandidates[0]);
-    }
+    if (certificateParcel && !certificateCandidates.some((parcel) => parcel.tagNumber === certificateParcel.tagNumber) && certificateCandidates[0]) setCertificateParcel(certificateCandidates[0]);
   }, [certificateCandidates, certificateParcel]);
 
-  // Total area and seasonal production statistics
-  const totalAreaMapped = useMemo(() => {
-    return filteredParcels.reduce((acc, p) => acc + (p.weightKg || 0), 0);
-  }, [filteredParcels]);
-
-  const avgFarmSize = useMemo(() => {
-    if (filteredParcels.length === 0) return '0.00';
-    return (totalAreaMapped / filteredParcels.length).toFixed(2);
-  }, [totalAreaMapped, filteredParcels.length]);
-
-  const seasonOptions = useMemo(() => getParcelSeasonOptions(parcels), [parcels]);
-  const getSelectedProduction = (parcel: FarmParcel) => {
-    const records = (parcel.seasonalRecords || []).filter((record) =>
-      matchesSeasonFilter(record.season, selectedSeason) && hasActualProduction(record)
-    );
-    return records.length ? records.reduce((sum, record) => sum + record.actualProductionVolumeMt, 0) : undefined;
-  };
-  const displayProduction = (parcel: FarmParcel) => {
-    const volume = getSelectedProduction(parcel);
-    return volume === undefined ? 'N/A' : `${volume.toFixed(2)} MT`;
-  };
-
-  const handleStartInlineEdit = (e: React.MouseEvent, parcel: FarmParcel) => {
-    e.stopPropagation();
-    if (!isUserAuthorizedForBarangay(currentUser, parcel.barangay)) {
-      setActionNotice(
-        `Restricted Access: As an assigned LFT (${currentUser?.name}), you are restricted to managing parcels in your assigned barangays: ${userAssigned?.join(', ')}. Barangay "${parcel.barangay}" is outside your jurisdiction.`
-      );
-      return;
-    }
-    const nameParts = getFarmerNameParts(parcel);
-    const farmerPhoto = getFarmerPhoto(parcel);
-    const landPhoto = getLandPhoto(parcel);
-
-    setEditingTag(parcel.tagNumber);
-    setInlineEditData({
-      swineNameOrId: parcel.swineNameOrId || '',
-      farmerFamilyName: (parcel.farmerFamilyName || nameParts.family || '').toUpperCase(),
-      farmerGivenName: (parcel.farmerGivenName || nameParts.given || '').toUpperCase(),
-      farmerMiddleName: (parcel.farmerMiddleName || nameParts.middle || '').toUpperCase(),
-      farmerSuffix: (parcel.farmerSuffix || '').toUpperCase(),
-      photoUrl: parcel.photoUrl || parcel.farmerPhotoUrl || farmerPhoto,
-      fieldPhotoUrl: parcel.fieldPhotoUrl || parcel.landPhotoUrl || landPhoto,
-      barangay: parcel.barangay || 'Balagawan',
-      purok: parcel.purok || 'Purok 1',
-      residentialAddress: parcel.residential_address || parcel.address || (parcel.purok ? `Purok ${parcel.purok}, Brgy. ${parcel.barangay}, Silago` : `Brgy. ${parcel.barangay}, Silago`),
-      birthday: parcel.birthday ? formatRegistryDate(parcel.birthday, 'MDY') : '',
-      farmLocation: parcel.farmLocation || getFarmLocation(parcel),
-      lat: parcel.lat || 10.5312,
-      lng: parcel.lng || 125.1643,
-      weightKg: parcel.weightKg || 0,
-    });
+  // Records on paper and in files
+  const recordRows = (parcel: FarmParcel): [string, string][] => [['Farm / Parcel ID', `${farmLabel(parcel)}, ${parcel.tagNumber}`], ['Farmer', getFarmerDisplayName(parcel)], ['Farm Location', farmPlace(parcel)],
+    ...columns.map((column): [string, string] => [column.label, column.value(parcel) || 'Not recorded'])];
+  const attempt = (work: () => void) => { try { work(); } catch (error) { setActionNotice(error instanceof Error ? error.message : 'This could not be opened. Try again.'); } };
+  const printRecord = (parcel: FarmParcel) => attempt(() => printOfficeDocument({ title: 'Rice Farm Record', sections: [{ title: getFarmerDisplayName(parcel), rows: [['Field', 'Details'], ...recordRows(parcel)] }], signatories: ['Farmer', 'LFT Officer', 'Municipal Agriculture Office'] }));
+  const downloadPdf = (parcel: FarmParcel) => attempt(() => {
+    const bytes = recordPdf({ heading: ['Republic of the Philippines', 'Province of Southern Leyte', 'Municipality of Silago', 'Office of the Municipal Agriculturist (DA-MAO)'], title: 'Rice Farm Record', rows: recordRows(parcel),
+      signatories: ['Farmer', 'LFT Officer', 'Municipal Agriculture Office'], footer: `${parcel.tagNumber}, printed ${new Date().toLocaleDateString('en-PH')}.` });
+    const url = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `rice-farm-${parcel.tagNumber.replace(/[^\w-]+/g, '-')}.pdf`;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  });
+  const listColumns = (list: RecordColumn[]): string[][] => [['No.', 'Farm / Parcel ID', 'Farmer', ...list.map((column) => column.label)],
+    ...filteredParcels.map((parcel, index) => [String(index + 1), parcel.tagNumber, getFarmerDisplayName(parcel), ...list.map((column) => column.value(parcel) || '')])];
+  const paperColumns = columns.filter((column) => printColumns.includes(column.id));
+  const scopeTitle = `${showArchived ? 'Archived records' : 'Active records'}, ${filteredParcels.length} ${filteredParcels.length === 1 ? 'farm' : 'farms'}, ${totalArea.toFixed(registryPreferences.areaPrecision)} ha`;
+  const signatories = ['Prepared by', registryPreferences.agriculturistName ? `${registryPreferences.agriculturistName}, Municipal Agriculturist` : 'Municipal Agriculturist'];
+  const printList = () => attempt(() => printOfficeDocument({ title: 'Official Rice Farm Registry', landscape: paperColumns.length > 5, sections: [{ title: scopeTitle, rows: listColumns(paperColumns) }], signatories }));
+  const exportCsv = () => saveCsv('silago-rice-records', listColumns(columns));
+  const exportWord = () => {
+    const safe = (text: string) => text.replace(/[&<>"]/g, (letter) => `&#${letter.charCodeAt(0)};`);
+    const [head, ...body] = listColumns(paperColumns);
+    const html = `<html xmlns:w="urn:schemas-microsoft-com:office:word"><head><meta charset="utf-8"><title>Rice Farm Registry</title><style>@page{size:A4 landscape;margin:1.5cm}body{font:10pt Arial}h1,p{text-align:center;margin:2pt}table{border-collapse:collapse;width:100%;margin-top:12pt}th,td{border:1px solid #888;padding:4pt;text-align:left}th{background:#214e39;color:#fff}</style></head><body>
+      <p>Republic of the Philippines</p><p>Province of Southern Leyte</p><p><b>${safe(municipalBranding.municipalityName)}</b></p><h1>Official Rice Farm Registry</h1><p>${safe(scopeTitle)}</p>
+      <table><tr>${head.map((cell) => `<th>${safe(cell)}</th>`).join('')}</tr>${body.map((row) => `<tr>${row.map((cell) => `<td>${safe(cell)}</td>`).join('')}</tr>`).join('')}</table>
+      <br><br><table style="border:0"><tr>${signatories.map((name) => `<td style="border:0;padding-top:30pt">______________________________<br>${safe(name)}</td>`).join('')}</tr></table></body></html>`;
+    const url = URL.createObjectURL(new Blob(['\ufeff', html], { type: 'application/msword' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `silago-rice-records-${new Date().toISOString().slice(0, 10)}.doc`;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
-  const handlePhotoFileChange = async (e: React.ChangeEvent<HTMLInputElement>, type: 'profile' | 'field') => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-
+  // Record changes
+  const readyMark = (parcel: FarmParcel) => currentCrop(parcel)?.fieldNotes?.[READY_NOTE] || '';
+  const toggleReady = async (parcel: FarmParcel) => {
+    const crop = currentCrop(parcel);
+    if (!parcel.plantingDate || crop && crop.productionStatus !== 'Standing Crop') { setActionNotice('Record the planting of the current crop first, then mark it ready for harvest.'); return; }
+    const marked = readyMark(parcel);
+    const fieldNotes = { ...crop?.fieldNotes, [READY_NOTE]: marked ? '' : new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10) };
     try {
-      const recordTag = editingTag || 'parcel';
-      const cleanTag = recordTag.replace(/[^a-zA-Z0-9_-]/g, '_');
-      const publicUrl = await uploadFarmPhoto(file, `${cleanTag}-${type}`);
-
-      if (type === 'profile') {
-        setInlineEditData((prev) => (prev ? { ...prev, photoUrl: publicUrl } : null));
-      } else {
-        setInlineEditData((prev) => (prev ? { ...prev, fieldPhotoUrl: publicUrl } : null));
-      }
-    } catch {
-      const reader = new FileReader();
-      reader.onload = (event) => {
-        const dataUrl = event.target?.result as string;
-        if (type === 'profile') {
-          setInlineEditData((prev) => (prev ? { ...prev, photoUrl: dataUrl } : null));
-        } else {
-          setInlineEditData((prev) => (prev ? { ...prev, fieldPhotoUrl: dataUrl } : null));
-        }
-      };
-      reader.readAsDataURL(file);
-    }
+      if (crop) await updateSeasonalRecord(parcel.tagNumber, crop.id, { fieldNotes });
+      else await addSeasonalRecord(parcel.tagNumber, {
+        season: parcel.croppingSeason || ACTIVE_SEASON, seedVariety: parcel.breed, seedType: (parcel.seedType || '') as SeasonalProductionRecord['seedType'], plantingDate: parcel.plantingDate,
+        estimatedHarvestDate: '', harvestedAreaHa: farmArea(parcel) || undefined, actualProductionVolumeMt: 0, yieldMtPerHa: 0, productionStatus: 'Standing Crop', lftOfficerName: currentUser?.name || '', fieldNotes
+      });
+      setActionNotice(marked ? `${getFarmerDisplayName(parcel)} is no longer marked ready.` : `${getFarmerDisplayName(parcel)} is ready for harvest. Set the day in Ready for Harvest.`);
+    } catch (error) { setActionNotice(error instanceof Error ? error.message : 'The mark could not be saved. Try again.'); }
   };
-
-  const handleSaveInlineEdit = (tagNumber: string) => {
-    if (!currentUser || !inlineEditData) return;
-    const fam = inlineEditData.farmerFamilyName.trim().toUpperCase();
-    const giv = inlineEditData.farmerGivenName.trim().toUpperCase();
-    const mid = inlineEditData.farmerMiddleName.trim().toUpperCase();
-    const suffix = inlineEditData.farmerSuffix.trim().toUpperCase();
-    const givenNames = [giv, mid, suffix].filter(Boolean).join(' ');
-    const fullRaiserName = fam && givenNames ? `${fam}, ${givenNames}` : (fam || givenNames || 'UNKNOWN');
-
-    updateParcel(tagNumber, {
-      swineNameOrId: inlineEditData.swineNameOrId.trim(),
-      farmerFamilyName: fam,
-      farmerGivenName: giv,
-      farmerMiddleName: mid,
-      farmerSuffix: suffix,
-      raiserName: fullRaiserName,
-      barangay: inlineEditData.barangay,
-      purok: inlineEditData.purok,
-      residential_address: inlineEditData.residentialAddress,
-      address: inlineEditData.residentialAddress,
-      birthday: inlineEditData.birthday,
-      farmLocation: inlineEditData.farmLocation,
-      lat: Number(inlineEditData.lat) || 0,
-      lng: Number(inlineEditData.lng) || 0,
-      weightKg: Number(inlineEditData.weightKg) || 0,
-      photoUrl: inlineEditData.photoUrl,
-      farmerPhotoUrl: inlineEditData.photoUrl,
-      fieldPhotoUrl: inlineEditData.fieldPhotoUrl,
-      landPhotoUrl: inlineEditData.fieldPhotoUrl
-    });
-
-    setEditingTag(null);
-    setInlineEditData(null);
-    setActionNotice(`Updated RSBSA Record "${inlineEditData.swineNameOrId || tagNumber}" successfully.`);
-    setTimeout(() => setActionNotice(null), 4000);
+  const setArchive = async (rows: FarmParcel[], archive: boolean) => {
+    let done = 0;
+    try {
+      for (const parcel of rows) { await updateParcel(parcel.tagNumber, { isArchived: archive, is_archived: archive }); done++; }
+      setSelectedTags([]);
+      setActionNotice(`${done} ${done === 1 ? 'farm' : 'farms'} ${archive ? 'moved to Record Archives' : 'restored to the active records'}.`);
+    } catch (error) { setActionNotice(`${done} of ${rows.length} saved. ${error instanceof Error ? error.message : 'Try the rest again.'}`); }
   };
+  const logHarvest = (parcel: FarmParcel) => { setSeasonalFarmer(parcel); setSeasonalRecordToEdit(currentCrop(parcel) || (selectedSeason === 'ALL_SEASONS' ? null : getSeasonRecord(parcel, selectedSeason)) || null); setSeasonalModalOpen(true); };
 
-  const handleCancelInlineEdit = () => {
-    setEditingTag(null);
-    setInlineEditData(null);
-  };
-
-  const handleOpenSeasonalInput = (parcel: FarmParcel, record?: SeasonalProductionRecord) => {
-    setSeasonalFarmer(parcel);
-    setSeasonalRecordToEdit(record || (selectedSeason === 'ALL_SEASONS' ? null : getSeasonRecord(parcel, selectedSeason)) || null);
-    setSeasonalModalOpen(true);
-  };
-
-  const handleEditAttempt = (parcel: FarmParcel) => {
-    if (!isUserAuthorizedForBarangay(currentUser, parcel.barangay)) {
-      setActionNotice(
-        `Restricted Access: As an assigned LFT (${currentUser?.name}), you are restricted to managing parcels in your assigned barangays: ${userAssigned?.join(', ')}. Barangay "${parcel.barangay}" is outside your jurisdiction.`
-      );
-      return;
-    }
-    onEditParcel(parcel);
-  };
-
-  const handleSeasonalAttempt = (parcel: FarmParcel, record?: SeasonalProductionRecord) => {
-    if (!isUserAuthorizedForBarangay(currentUser, parcel.barangay)) {
-      setActionNotice(
-        `Restricted Access: Cannot record seasonal production for Brgy. ${parcel.barangay}. You (${currentUser?.name}) are only authorized for: ${userAssigned?.join(', ')}.`
-      );
-      return;
-    }
-    handleOpenSeasonalInput(parcel, record);
-  };
-
-  const handleDeleteAttempt = (parcel: FarmParcel) => {
-    if (!permissions.canDeleteParcels) {
-      setActionNotice(
-        `Restricted Permission: Deleting official farm records is strictly restricted to Central Admin. Field officers (${currentUser?.name || 'User'}) cannot delete registered records.`
-      );
-      return;
-    }
-    setParcelToDelete(parcel);
-  };
-
-  const handleToggleArchive = (parcel: FarmParcel) => {
-    const isCurrentlyArchived = Boolean(parcel.isArchived || parcel.is_archived);
-    updateParcel(parcel.tagNumber, {
-      isArchived: !isCurrentlyArchived,
-      is_archived: !isCurrentlyArchived,
-    });
-    setActionNotice(
-      `Farm parcel "${parcel.swineNameOrId || parcel.tagNumber}" (${getFarmerDisplayName(parcel)}) ${
-        !isCurrentlyArchived ? 'moved to archive' : 'restored to active registry'
-      }.`
-    );
-    setTimeout(() => setActionNotice(null), 3500);
-  };
-
-  // Export to Excel (CSV format with UTF-8 BOM that opens directly in MS Excel)
-  const exportToExcel = () => {
-    if (!permissions.canExportDatabase) return;
-    const headers = [
-      'RSBSA NO.',
-      'FAMILY NAME',
-      'GIVEN NAME',
-      'MIDDLE NAME',
-      'SUFFIX',
-      'BARANGAY',
-      'PUROK',
-      'RESIDENTIAL ADDRESS',
-      'BIRTHDAY',
-      'FARM LOCATION',
-      'GPS LATITUDE',
-      'GPS LONGITUDE',
-      'FARM AREA (HA)',
-      'COMMODITY PLANTED',
-      'SEED VARIETY',
-      'CROPPING SEASON',
-      'PLANTING DATE',
-      'HARVEST DATE',
-      'PRODUCTION (MT)',
-      'YIELD (MT/HA)',
-      'STATUS'
-    ];
-
-    const rows = filteredParcels.map((p) => {
-      const rec = getSeasonRecord(p, selectedSeason);
-      const nameParts = getFarmerNameParts(p);
-      const bdayFormatted = formatBirthday(p.birthday);
-      const farmLoc = getFarmLocation(p);
-      const commodityPlanted = `${p.commodity || 'Rice'} / ${rec ? rec.seedVariety : p.breed}`;
-
-      return [
-        `"${p.swineNameOrId || 'NO RSBSA'}"`,
-        `"${nameParts.family}"`,
-        `"${nameParts.given}"`,
-        `"${nameParts.middle}"`,
-        `"${p.farmerSuffix?.toUpperCase() || ''}"`,
-        `"${p.barangay}"`,
-        `"${p.purok || 'Purok 1'}"`,
-        `"Silago, Southern Leyte"`,
-        `"${bdayFormatted}"`,
-        `"${farmLoc}"`,
-        p.lat ? p.lat.toFixed(6) : '',
-        p.lng ? p.lng.toFixed(6) : '',
-        (p.weightKg || p.areaHa || 0).toFixed(registryPreferences.areaPrecision),
-        `"${commodityPlanted}"`,
-        `"${rec ? rec.seedVariety : p.breed}"`,
-        `"${selectedSeason}"`,
-        `"${rec ? rec.plantingDate : ''}"`,
-        `"${rec ? (rec.actualHarvestDate || rec.estimatedHarvestDate) : ''}"`,
-        getSelectedProduction(p)?.toFixed(2) ?? '',
-        rec && selectedSeason !== 'ALL_SEASONS' && hasActualProduction(rec) ? rec.yieldMtPerHa.toFixed(2) : '',
-        `"${rec ? rec.productionStatus : 'Not recorded'}"`
-      ];
-    });
-
-    const csvContent = '\uFEFF' + [headers.join(','), ...rows.map((r) => r.join(','))].join('\r\n');
-    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `DA_Silago_Rice_Records_${selectedBarangay}_${new Date().toISOString().split('T')[0]}.csv`;
-    link.click();
-    URL.revokeObjectURL(url);
-  };
-
-  // Export to MS Word (.doc with HTML table styling) matching Swine Registry
-  const exportToWord = () => {
-    if (!permissions.canExportDatabase) return;
-    const tableRowsHtml = filteredParcels
-      .map(
-        (p, i) => `
-      <tr style="border-bottom: 1px solid #ddd;">
-        <td style="padding: 6px; border: 1px solid #ccc; text-align: center;">${i + 1}</td>
-        <td style="padding: 6px; border: 1px solid #ccc; font-weight: bold; font-family: monospace;">${p.swineNameOrId || p.tagNumber}</td>
-        <td style="padding: 6px; border: 1px solid #ccc; font-weight: bold;">${getFarmerDisplayName(p)}</td>
-        <td style="padding: 6px; border: 1px solid #ccc;">Brgy. ${p.barangay}</td>
-        <td style="padding: 6px; border: 1px solid #ccc;">${getRecordedCropValue(p.breed) || 'N/A'} (${getRecordedCropValue(p.seedType) || 'N/A'})</td>
-        <td style="padding: 6px; border: 1px solid #ccc;">${p.purpose || 'Irrigated Lowland'}</td>
-        <td style="padding: 6px; border: 1px solid #ccc; text-align: right; font-weight: bold;">${(p.weightKg || p.areaHa || 0).toFixed(registryPreferences.areaPrecision)} ha</td>
-        <td style="padding: 6px; border: 1px solid #ccc; text-align: right;">${displayProduction(p)}</td>
-        <td style="padding: 6px; border: 1px solid #ccc; text-align: center;">${(p.boundaryCoords && p.boundaryCoords.length > 2) || (p.lat && p.lng) ? 'GPS MAPPED' : 'UNMAPPED'}</td>
-      </tr>
-    `
-      )
-      .join('');
-
-    const wordContent = `
-      <html xmlns:o='urn:schemas-microsoft-com:office:office' xmlns:w='urn:schemas-microsoft-com:office:word' xmlns='http://www.w3.org/TR/REC-html40'>
-      <head><title>DA Silago Rice Registry</title>
-      <style>
-        body { font-family: Arial, sans-serif; font-size: 11pt; }
-        h2, h3 { color: #15803d; margin-bottom: 2px; }
-        table { border-collapse: collapse; width: 100%; margin-top: 15px; }
-        th { background-color: #15803d; color: white; padding: 8px; border: 1px solid #15803d; text-align: left; }
-      </style>
-      </head>
-      <body>
-        <div style="text-align: center; margin-bottom: 20px;">
-          <p style="margin: 0; font-size: 10pt;">Republic of the Philippines • Province of Southern Leyte</p>
-          <h2 style="margin: 4px 0;">MUNICIPALITY OF SILAGO</h2>
-          <h3 style="margin: 0;">DEPARTMENT OF AGRICULTURE - RICE FARM REGISTRY</h3>
-          <p style="margin-top: 4px; font-size: 9pt; color: #555;">Official Rice Registry & Georeferencing Summary • Generated: ${new Date().toLocaleDateString()}</p>
-        </div>
-        <table>
-          <thead>
-            <tr>
-              <th>#</th>
-              <th>RSBSA No</th>
-              <th>Farmer Name</th>
-              <th>Barangay</th>
-              <th>Rice Variety</th>
-              <th>Agro-Ecosystem</th>
-              <th>Farm Area</th>
-              <th>Production (MT)</th>
-              <th>GIS Status</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${tableRowsHtml}
-          </tbody>
-        </table>
-        <div style="margin-top: 40px; display: flex; justify-content: space-between;">
-          <div style="width: 250px; text-align: center;">
-            <p>Prepared by:</p>
-            <br/><br/>
-            <p style="border-top: 1px solid #000; font-weight: bold; margin-top: 20px;">${registryPreferences.agriculturistName || currentUser?.name || municipalBranding.officeName}</p>
-            <p style="font-size: 9pt; margin: 0;">Municipal Agriculture Office</p>
-          </div>
-          <div style="width: 250px; text-align: center;">
-            <p>Attested & Approved by:</p>
-            <br/><br/>
-            <p style="border-top: 1px solid #000; font-weight: bold; margin-top: 20px;">ENGR. ARNALDO M. VALDEZ</p>
-            <p style="font-size: 9pt; margin: 0;">Municipal Agriculturist - Silago</p>
-          </div>
-        </div>
-      </body>
-      </html>
-    `;
-
-    const blob = new Blob([wordContent], { type: 'application/msword;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `DA_Silago_Rice_Registry_${new Date().toISOString().split('T')[0]}.doc`;
-    link.click();
-    URL.revokeObjectURL(url);
-  };
-
-  const handleExportCSV = exportToExcel;
-
-  // Selected Parcels calculation
-  const selectedParcels = useMemo(() => {
-    return parcels.filter((p) => selectedTags.includes(p.tagNumber));
-  }, [parcels, selectedTags]);
-
-  const visibleSelectedCount = useMemo(() => {
-    return filteredParcels.filter((p) => selectedTags.includes(p.tagNumber)).length;
-  }, [filteredParcels, selectedTags]);
-
-  const isAllSelected = filteredParcels.length > 0 && visibleSelectedCount === filteredParcels.length;
-  const isSomeSelected = visibleSelectedCount > 0 && visibleSelectedCount < filteredParcels.length;
-
-  useEffect(() => {
-    if (headerCheckboxRef.current) {
-      headerCheckboxRef.current.indeterminate = isSomeSelected;
-    }
-  }, [isSomeSelected]);
-
-  const handleToggleSelectAll = () => {
-    if (isAllSelected) {
-      const visibleSet = new Set(filteredParcels.map((p) => p.tagNumber));
-      setSelectedTags((prev) => prev.filter((t) => !visibleSet.has(t)));
-    } else {
-      const currentSelectedSet = new Set(selectedTags);
-      filteredParcels.forEach((p) => currentSelectedSet.add(p.tagNumber));
-      setSelectedTags(Array.from(currentSelectedSet));
-    }
-  };
-
-  const handleToggleSelectRow = (tagNumber: string) => {
-    setSelectedTags((prev) =>
-      prev.includes(tagNumber) ? prev.filter((t) => t !== tagNumber) : [...prev, tagNumber]
-    );
-  };
-
-  const handleClearSelection = () => {
-    setSelectedTags([]);
-  };
-
+  const selectedParcels = useMemo(() => parcels.filter((p) => selectedTags.includes(p.tagNumber)), [parcels, selectedTags]);
+  const allSelected = filteredParcels.length > 0 && filteredParcels.every((p) => selectedTags.includes(p.tagNumber));
+  useEffect(() => { if (headerCheckboxRef.current) headerCheckboxRef.current.indeterminate = selectedTags.length > 0 && !allSelected; }, [selectedTags, allSelected]);
+  const select = (tags: string[], on: boolean) => setSelectedTags((previous) => on ? [...new Set([...previous, ...tags])] : previous.filter((tag) => !tags.includes(tag)));
   const handleBulkDeleteSubmit = async () => {
-    if (!permissions.canDeleteParcels) {
-      setActionNotice('Restricted Permission: Only Central Admin can delete records.');
-      setShowBulkDeleteModal(false);
-      return;
-    }
+    if (!permissions.canDeleteParcels) { setActionNotice('Only the Central Admin can delete records.'); setShowBulkDeleteModal(false); return; }
     setIsBulkDeleting(true);
     try {
       const count = selectedTags.length;
       await deleteBulkParcels(selectedTags);
       setSelectedTags([]);
       setShowBulkDeleteModal(false);
-      setActionNotice(`Successfully deleted ${count} farm records from Supabase database.`);
-      setTimeout(() => setActionNotice(null), 4000);
-    } catch (err: any) {
-      console.warn('Bulk delete error:', err);
-      setActionNotice(`Bulk delete notice: ${err?.message || 'Error deleting records'}`);
-    } finally {
-      setIsBulkDeleting(false);
-    }
+      setActionNotice(`${count} farm records deleted.`);
+    } catch (error) { setActionNotice(error?.message || 'The records could not be deleted.'); } finally { setIsBulkDeleting(false); }
   };
 
+  const rowActions = (parcel: FarmParcel, onPhone: boolean): MenuGroup[] => {
+    const inScope = isUserAuthorizedForBarangay(currentUser, parcel.barangay);
+    const canLog = canUserRecordSeasonalProduction(currentUser, parcel.barangay);
+    const archived = Boolean(parcel.isArchived || parcel.is_archived);
+    return [{ items: [
+      { label: 'View Details', icon: Eye, onSelect: () => onSelectParcel(parcel) },
+      // The phone list already shows every farm of the farmer.
+      ...(onPhone ? [] : [{ label: expanded.includes(farmerKey(parcel)) ? 'Hide Farmer’s Farms' : 'View Farmer’s Farms', icon: UserIcon, onSelect: () => toggleGroup(farmerKey(parcel)) }]),
+      ...(permissions.canAddParcels && inScope && !archived ? [{ label: 'Add Farm', icon: Plus, onSelect: () => onAddFarm(parcel) }] : []),
+      ...(permissions.canEditParcels && inScope ? [{ label: 'Edit Record', icon: Pencil, onSelect: () => onEditParcel(parcel) }] : []),
+      ...(onLocateOnMap && hasFarmPoint(parcel) ? [{ label: 'View on GIS Map', icon: MapPin, onSelect: () => onLocateOnMap(parcel) }] : []),
+      { label: 'Print Record', icon: Printer, onSelect: () => printRecord(parcel) },
+      { label: 'Download PDF', icon: FileDown, onSelect: () => downloadPdf(parcel) },
+      { label: 'Generate Certificate', icon: FileText, onSelect: () => setCertificateParcel(parcel) },
+      ...(canLog && !archived ? [
+        ...(onOpenCropPlanting ? [{ label: 'Record Planting', icon: Wheat, onSelect: () => onOpenCropPlanting(parcel) }] : []),
+        { label: readyMark(parcel) ? 'Remove Ready Mark' : 'Mark Ready for Harvest', icon: CircleCheck, onSelect: () => void toggleReady(parcel) },
+        { label: 'Mark as Harvested', icon: PackageCheck, onSelect: () => logHarvest(parcel) }] : []),
+      ...(permissions.canEditParcels && inScope ? [{ label: archived ? 'Restore Record' : 'Archive Record', icon: archived ? ArchiveRestore : Archive, onSelect: () => void setArchive([parcel], !archived) }] : []),
+      ...(permissions.canDeleteParcels ? [{ label: 'Delete Record', icon: Trash2, tone: 'text-red-700', onSelect: () => setParcelToDelete(parcel) }] : [])
+    ] }];
+  };
+  const toggleGroup = (key: string) => setExpanded((list) => list.includes(key) ? list.filter((item) => item !== key) : [...list, key]);
+  const moreActions: MenuGroup[] = [
+    { title: 'Records', items: [{ label: 'Refresh Records', icon: RefreshCw, onSelect: async () => { try { await syncWithSupabase(); setActionNotice('Records refreshed.'); } catch { setActionNotice('The records could not be refreshed. Check the connection and try again.'); } } }] },
+    { title: 'Display', items: [
+      { label: readyOnly ? 'Show all records' : `Ready for Harvest (${readyTags.size})`, icon: Sparkles, tone: 'text-orange-600', onSelect: () => setReadyOnly(!readyOnly) },
+      { label: 'Choose visible columns', icon: Columns2, tone: 'text-emerald-700', onSelect: () => setChoosing('view') }] },
+    { title: 'Import records', items: permissions.canAddParcels ? [
+      { label: 'Import CSV', icon: FileSpreadsheet, tone: 'text-purple-700', onSelect: () => setImporting({ kind: 'farms', accept: '.csv' }) },
+      { label: 'Import Excel Spreadsheet', icon: FileSpreadsheet, tone: 'text-purple-700', onSelect: () => setImporting({ kind: 'farms', accept: '.xlsx,.xls' }) },
+      { label: 'Import JSON / Records File', icon: Upload, tone: 'text-purple-700', onSelect: () => setImporting({ kind: 'farms', accept: '.json' }) },
+      { label: 'Import past assistance', icon: Upload, tone: 'text-purple-700', onSelect: () => setImporting({ kind: 'aid' }) }] : [] },
+    { title: 'Print and export', items: permissions.canExportDatabase ? [
+      { label: `Print current records (${filteredParcels.length})`, icon: Printer, tone: 'text-emerald-700', onSelect: printList },
+      { label: 'Export Excel (.CSV)', icon: FileSpreadsheet, tone: 'text-emerald-700', onSelect: exportCsv },
+      { label: 'Export Word (.DOC)', icon: FileText, tone: 'text-blue-700', onSelect: exportWord },
+      { label: 'Select print columns', icon: Columns2, tone: 'text-emerald-700', onSelect: () => setChoosing('print') },
+      { label: 'Production reports', icon: Printer, tone: 'text-emerald-700', onSelect: () => onNavigateToReports?.() }] : [] }
+  ];
+
+  const cell = (column: RecordColumn, parcel: FarmParcel) => {
+    const value = column.value(parcel);
+    if (!value) return <span className="text-stone-500">—</span>;
+    if (column.id === 'age') return <span className={`${chip} ${tones.green} !px-2.5 !py-1 !text-xs`}><span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />{value}</span>;
+    if (column.id === 'area') return <span className={`${chip} ${tones.green} !rounded`}>{value}</span>;
+    if (column.id === 'scale') return <span className={`${chip} ${tones.purple} !rounded`}>{value}</span>;
+    if (column.id === 'ecosystem' || column.id === 'seedType') return <span className={`${chip} ${tones.gray}`}>{value}</span>;
+    if (column.id === 'map') return <span className={`${chip} !rounded ${value === 'Not mapped' ? tones.amber : tones.green}`}>{value}</span>;
+    if (column.id === 'verification') return <span className={`${chip} ${/verified by/i.test(value) ? tones.green : /flagged/i.test(value) ? tones.red : tones.amber}`}>{value}</span>;
+    if (column.id === 'status') return <span className={`${chip} ${/damaged|failure/i.test(value) ? tones.red : /no crop/i.test(value) ? tones.gray : tones.green}`}>{value}</span>;
+    return <span className={`inline-block max-w-[260px] whitespace-normal break-words ${['variety', 'barangay', 'production'].includes(column.id) ? 'font-semibold' : 'font-medium'}`}>{column.id === 'barangay' ? `Brgy. ${barangayName(parcel)}` : value}</span>;
+  };
+  const synced = (parcel: FarmParcel) => parcel.is_pending_sync || parcel.isPendingSync
+    ? <span className={`${chip} ${tones.amber}`} title="Saved on this device. It will be sent when the connection returns.">Waiting to sync</span>
+    : <span className={`${chip} ${tones.green}`}><CheckCircle2 className="h-3 w-3" /> Synced</span>;
+  const registered = (parcel: FarmParcel) => parcel.registrationDate ? `Reg: ${formatRegistryDate(parcel.registrationDate, registryPreferences.dateFormat)}` : 'Reg: not recorded';
+  const photo = (parcel: FarmParcel, size: string) => { const url = getLandPhoto(parcel); const box = `${size} shrink-0 overflow-hidden rounded-lg border border-stone-200 bg-stone-100 text-stone-500`;
+    return url ? <button type="button" aria-label={`View photo of ${parcel.tagNumber}`} onClick={() => setPhotoPreview({ isOpen: true, photoUrl: url, photoType: 'field', parcel })} className={`${box} cursor-pointer`}><SafeImage src={url} alt="" fallbackType="field" className="h-full w-full object-cover" /></button>
+      : <span aria-hidden="true" className={`${box} grid place-items-center`}><Wheat className="h-4 w-4" /></span>; };
+  const actions = (parcel: FarmParcel, onPhone = false) => <ActionMenu label={`Actions for ${parcel.tagNumber}`} groups={rowActions(parcel, onPhone)}
+    className="inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-stone-300 bg-white px-2.5 text-xs font-semibold text-stone-800 hover:bg-stone-100"><EllipsisVertical className="h-4 w-4" /><span>Actions</span></ActionMenu>;
+  const farmCard = (parcel: FarmParcel, onPhone = false) => <article key={parcel.tagNumber} className="rounded-xl border border-stone-200 bg-white p-3">
+    <div className="flex flex-wrap items-center gap-3">
+      <input type="checkbox" aria-label={`Select ${parcel.tagNumber}`} checked={selectedTags.includes(parcel.tagNumber)} onChange={(event) => select([parcel.tagNumber], event.target.checked)} className="h-4 w-4 accent-emerald-700" />
+      {photo(parcel, 'h-12 w-12')}
+      <div className="min-w-0 flex-1 space-y-0.5 text-xs"><p className="font-mono font-bold text-emerald-950">{parcel.tagNumber}</p><p className="text-stone-600">{farmLabel(parcel)}, {registered(parcel)} {synced(parcel)}</p>
+        <p className="font-semibold">{columns.find((column) => column.id === 'variety')?.value(parcel) || 'Variety not recorded'}</p>
+        <p className="text-stone-700">{['tenure', 'ecosystem', 'area', 'age'].map((id) => columns.find((column) => column.id === id)?.value(parcel)).filter(Boolean).join(' · ')} · Brgy. {barangayName(parcel)}</p>
+        <p className="text-stone-700">{columns.find((column) => column.id === 'status')?.value(parcel)} · {parcel.parcelVerificationStatus || 'Pending Verification'}{readyMark(parcel) && ' · Marked ready for harvest'}</p></div>
+      {actions(parcel, onPhone)}
+    </div></article>;
+  const header = (id: string, label: string, className = '') => <th key={id} scope="col" aria-sort={sort.id === id ? sort.descending ? 'descending' : 'ascending' : undefined} className={`records-th border-r border-stone-200 !p-0 ${className}`}>
+    <button type="button" onClick={() => { setSort({ id, descending: sort.id === id && !sort.descending }); setCurrentPage(1); }} className="flex w-full cursor-pointer items-center gap-1.5 px-4 py-[15px] text-left uppercase hover:bg-stone-200/50">
+      {id === 'tag' && <Lock className="h-3 w-3 text-stone-500" />}{label}{sort.id === id && (sort.descending ? <ArrowDown className="h-3 w-3" /> : <ArrowUp className="h-3 w-3" />)}</button></th>;
+  const searching = Boolean(searchQuery.trim());
+
   return (
-    <div className="space-y-4">
-      {/* Action Toast / Feedback Notice */}
-      {actionNotice && (
-        <div className="p-3 bg-emerald-50 border border-emerald-300 rounded-xl text-xs text-emerald-900 flex items-center justify-between shadow-xs animate-in fade-in">
-          <div className="flex items-center gap-2">
-            <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-            <span className="font-bold">{actionNotice}</span>
-          </div>
-          <button
-            type="button"
-            onClick={() => setActionNotice(null)}
-            className="p-1 text-emerald-700 hover:text-emerald-950 rounded cursor-pointer"
-          >
-            <X className="w-4 h-4" />
-          </button>
+    <div className="records-page mx-auto max-w-[1400px] space-y-6 text-gov-ink">
+      {actionNotice && <div role="status" className="flex items-center justify-between gap-3 rounded-xl border border-emerald-300 bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-950">
+        {actionNotice}<button type="button" aria-label="Close message" onClick={() => setActionNotice(null)} className="cursor-pointer p-1"><X className="h-4 w-4" /></button></div>}
+
+      <section className="records-card p-5">
+        <div className="flex flex-wrap items-center gap-2.5"><h1 className="text-[22px] font-bold leading-tight tracking-tight">{t('database.title', 'Rice Farm Records Registry')}</h1>
+          <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-sm font-bold text-emerald-900">{parcels.filter((p) => !(p.isArchived || p.is_archived)).length} Farms</span></div>
+        <p className="mt-1.5 text-sm text-stone-600">Central list of Silago rice farms with fixed farm ID tags, crop age counted from planting, and MAO verification.</p>
+        <div className="mt-4 flex flex-wrap gap-2.5">
+          <button type="button" aria-pressed={showArchived} onClick={() => setShowArchived(!showArchived)} className={`records-btn ${showArchived ? '!border-amber-400 !bg-amber-50' : ''}`}><Archive className="h-4 w-4" /> {showArchived ? 'Back to active records' : 'Record Archives'} <span className="tabular-nums">{archivedCount}</span></button>
+          <ActionMenu wide label="More actions" groups={moreActions} className="records-btn">More actions <ChevronDown className="h-4 w-4" /></ActionMenu>
+          {permissions.canAddParcels && <button type="button" onClick={onOpenAddParcel} className="records-btn records-btn-main"><Plus className="h-4 w-4" /> Register Farm</button>}
         </div>
-      )}
+      </section>
 
-      {/* Card 1: Top Header & Actions */}
-      <div className="flex flex-wrap items-center justify-between gap-4 bg-white px-5 py-4 rounded border border-gov-line border-t-2 border-t-gov-forest">
-        <div>
-          <div className="flex items-center gap-2 flex-wrap">
-            <h2 className="gov-heading text-xl">{t('database.title', 'Rice Records Registry')}</h2>
-            <span className="gov-badge gov-badge-green">
-              {farmerGroups.length} {farmerGroups.length===1?"farmer":"farmers"} · {filteredParcels.length} {filteredParcels.length===1?"farm":"farms"}
-            </span>
-            {currentUser?.barangay && currentUser?.role !== 'Central Admin' && (
-              <span className="gov-badge gov-badge-neutral">
-                Brgy. {currentUser.barangay} Scope
-              </span>
-            )}
-          </div>
-          <p className="text-xs text-gov-muted mt-1 max-w-3xl leading-relaxed">
-            Manage farmer records, farm parcels, and MAO verification.
-          </p>
+      {importing && <ImportRecords kind={importing.kind} file={importing.file} accept={importing.accept} onClose={() => setImporting(null)} />}
+      {choosing && <ColumnDialog title={choosing === 'view' ? 'Choose visible columns' : 'Select print columns'} columns={columns} chosen={choosing === 'view' ? visibleColumns.map((column) => column.id) : printColumns}
+        onChange={(ids) => { if (choosing === 'print') { setPrintColumns(ids); remember('silago_records_print', ids); } else { const hidden = columns.filter((column) => !ids.includes(column.id)).map((column) => column.id); setHiddenColumns(hidden); remember('silago_records_hidden', hidden); } }} onClose={() => setChoosing(null)} />}
+
+      <section aria-label="Search and filters" className="records-card space-y-4 p-5">
+        <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
+          <div className="relative flex-1"><Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-stone-500" />
+            <input type="search" aria-label="Search records" value={searchQuery} onChange={(event) => setSearchQuery(event.target.value)} placeholder="Search by Farm ID Tag or Farmer Name" className="records-input !pl-11" /></div>
+          <div role="group" aria-label="Search scope" className="flex shrink-0 items-center gap-1 rounded-xl border border-stone-200 bg-stone-100 p-1 text-xs font-semibold">
+            <span className="hidden px-2 text-[11px] font-bold uppercase tracking-wider text-stone-600 sm:inline">Scope:</span>
+            {([['all', 'All Fields', null], ['tag', 'Tag ID', Tag], ['farmer', 'Owner Name', UserIcon]] as const).map(([id, label, Icon]) => <button key={id} type="button" aria-pressed={searchScope === id} onClick={() => setSearchScope(id)}
+              className={`flex min-h-11 flex-1 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-3 ${searchScope === id ? 'bg-white font-bold text-gov-ink shadow-sm' : 'text-stone-700 hover:bg-white/60'}`}>{Icon && <Icon className="h-3.5 w-3.5" />}{label}</button>)}</div>
         </div>
-
-        <div className="flex items-center gap-2 flex-wrap">
-          {/* Record Archives Button */}
-          <button
-            type="button"
-            onClick={() => setShowArchived(!showArchived)}
-            className={`gov-btn ${
-              showArchived
-                ? 'bg-gov-gold-soft text-amber-900 border-amber-300'
-                : 'gov-btn-secondary'
-            }`}
-            title="Toggle between active and archived rice parcel records"
-          >
-            <Archive className="w-3.5 h-3.5 text-gov-muted" />
-            <span>Record Archives</span>
-            <span className="ml-1 px-1.5 py-0.5 bg-gov-canvas text-gov-ink rounded-sm text-[10px] font-bold tabular-nums">
-              {archivedCount}
-            </span>
-          </button>
-
-          {/* More actions dropdown (Print PDF Summary, Excel CSV, Word DOC, Reports) */}
-          {permissions.canExportDatabase && <div className="relative inline-block text-left" ref={moreActionsRef}>
-            <button
-              type="button"
-              onClick={() => setShowMoreActionsMenu((prev) => !prev)}
-              className="gov-btn gov-btn-secondary"
-            >
-              <span>More actions</span>
-              <ChevronDown className={`w-3.5 h-3.5 text-gov-muted transition-transform ${showMoreActionsMenu ? 'rotate-180' : ''}`} />
-            </button>
-
-            {showMoreActionsMenu && (
-              <div className="absolute left-0 mt-1.5 w-64 bg-white rounded-xl shadow-lg border border-gov-line py-2 z-40 animate-in fade-in">
-                <button type="button" onClick={() => { setShowMoreActionsMenu(false); void syncWithSupabase(); }} className="w-full px-3.5 py-2 text-left text-xs font-bold hover:bg-emerald-50">Refresh records</button>
-                <details className="px-3.5 py-2 text-xs"><summary className="cursor-pointer font-bold">Choose columns</summary>
-                  <div className="mt-2 grid gap-1.5">{Object.entries(TABLE_COLUMNS).map(([column, label]) => <label key={column} className="flex items-center gap-2"><input type="checkbox" checked={!hiddenColumns.includes(Number(column))} onChange={() => toggleColumn(Number(column))} />{label}</label>)}</div></details>
-                {permissions.canAddParcels && <><div className="my-1 border-t border-stone-100" />
-                  <button type="button" onClick={() => { setShowMoreActionsMenu(false); setImporting({ kind: 'farms' }); }} className="w-full px-3.5 py-2 text-left text-xs font-bold hover:bg-emerald-50">Import farmers and farms</button>
-                  <button type="button" onClick={() => { setShowMoreActionsMenu(false); setImporting({ kind: 'aid' }); }} className="w-full px-3.5 py-2 text-left text-xs font-bold hover:bg-emerald-50">Import past assistance</button></>}
-                <div className="my-1 border-t border-stone-100" />
-                <div className="px-3.5 py-1 text-xs font-bold text-stone-500">Export and reports</div>
-                <div className="my-1 border-t border-stone-100" />
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShowMoreActionsMenu(false);
-                    setShowPrintSummaryModal(true);
-                  }}
-                  className="w-full text-left px-3.5 py-2 text-xs text-stone-800 hover:bg-emerald-50 hover:text-emerald-950 font-semibold flex items-center gap-2.5 cursor-pointer transition"
-                >
-                  <Printer className="w-4 h-4 text-emerald-700 shrink-0" />
-                  <div>
-                    <div className="font-bold">Printable summary</div>
-                    <div className="text-[10px] text-stone-500 font-normal">Official signed summary report</div>
-                  </div>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShowMoreActionsMenu(false);
-                    exportToExcel();
-                  }}
-                  className="w-full text-left px-3.5 py-2 text-xs text-stone-800 hover:bg-emerald-50 hover:text-emerald-950 font-semibold flex items-center gap-2.5 cursor-pointer transition"
-                >
-                  <FileSpreadsheet className="w-4 h-4 text-emerald-700 shrink-0" />
-                  <div className="font-bold">Spreadsheet (.csv)</div>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShowMoreActionsMenu(false);
-                    exportToWord();
-                  }}
-                  className="w-full text-left px-3.5 py-2 text-xs text-stone-800 hover:bg-blue-50 hover:text-blue-950 font-semibold flex items-center gap-2.5 cursor-pointer transition"
-                >
-                  <FileText className="w-4 h-4 text-blue-700 shrink-0" />
-                  <div className="font-bold">Word document (.doc)</div>
-                </button>
-                <div className="my-1 border-t border-stone-100" />
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShowMoreActionsMenu(false);
-                    onNavigateToReports?.();
-                  }}
-                  className="w-full text-left px-3.5 py-2 text-xs text-stone-800 hover:bg-purple-50 hover:text-purple-950 font-semibold flex items-center gap-2.5 cursor-pointer transition"
-                >
-                  <Download className="w-4 h-4 text-purple-700 shrink-0" />
-                  <div className="font-bold">Production reports</div>
-                </button>
-              </div>
-            )}
+        <div className="grid gap-3 text-sm font-semibold md:grid-cols-2">
+          <label>Barangay<select value={selectedBarangay} onChange={(event) => setSelectedBarangay(event.target.value)} className="records-input mt-1.5">
+            <option value="ALL">All Barangays (15)</option>{userAssigned && <option value="MY_ASSIGNED">My assigned barangays</option>}
+            {(['coastal', 'inland'] as const).map((sector) => <option key={sector} value={'SECTOR:' + sector}>{getPublicSectorLabel(sector, landingPageConfig)}</option>)}
+            <option value="ASSIGNED_10">Official barangays (consolidated)</option>{BARANGAYS.map((b) => <option key={b.name} value={b.name}>{getBarangayLabel(b.name, barangayProfiles)}</option>)}</select></label>
+          <label>Record status<select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)} className="records-input mt-1.5">
+            <option value="all">All Statuses</option><option value="verified">Verified by MAO</option><option value="pending">Pending Verification</option><option value="flagged">Flagged / Needs Revision</option>
+            <option value="irrigated">Irrigated Lowland (NIA)</option><option value="rainfed">Rainfed Lowland</option><option value="owner">Owner-Cultivated</option><option value="tenant">Tenanted / Leased</option></select></label>
+        </div>
+        <div className="border-t border-stone-100 pt-3">
+          <button type="button" aria-expanded={showAdvancedFilters} onClick={() => setShowAdvancedFilters(!showAdvancedFilters)} className="flex min-h-11 cursor-pointer items-center gap-2 text-sm font-semibold"><ChevronDown className={`h-4 w-4 transition-transform ${showAdvancedFilters ? 'rotate-180' : ''}`} /> Advanced filters <span className={`${chip} ${tones.gray}`}>{advancedCount} active</span></button>
+          {showAdvancedFilters && <div className="mt-2 grid gap-3 text-sm font-semibold sm:grid-cols-2 lg:grid-cols-3">
+            <label>Season<select value={selectedSeason} onChange={(event) => setSelectedSeason(event.target.value)} className="records-input mt-1.5"><option value="ALL_SEASONS">All Seasons</option>{seasonOptions.map((season) => <option key={season} value={season}>{getShortSeasonName(season)}</option>)}</select></label>
+            {columns.filter((column) => !['barangay', 'season'].includes(column.id)).map((column) => <label key={column.id}>{column.label}<input value={columnFilters[column.id] || ''} onChange={(event) => setColumnFilters({ ...columnFilters, [column.id]: event.target.value })} placeholder={`Filter ${column.label}...`} className="records-input mt-1.5" /></label>)}
           </div>}
-
-          {/* + Register Rice Farm & Crop Planting Form Buttons */}
-          {!permissions.isPublicVisitor && (
-            <div className="flex items-center gap-2 flex-wrap">
-              <button
-                type="button"
-                onClick={onOpenAddParcel}
-                className="px-4 py-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-bold flex items-center gap-1.5 shadow-sm transition cursor-pointer"
-              >
-                <Plus className="w-4 h-4" />
-                <span>Register farmer or farm</span>
-              </button>
-              {onOpenCropPlanting && (
-                <button
-                  type="button"
-                  onClick={() => onOpenCropPlanting(null)}
-                  className="px-4 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-xs font-bold flex items-center gap-1.5 shadow-sm transition cursor-pointer"
-                >
-                  <Wheat className="w-4 h-4" />
-                  <span>Crop &amp; Planting Form</span>
-                </button>
-              )}
-            </div>
-          )}
         </div>
-      </div>
-
-      {importing && <ImportRecords kind={importing.kind} file={importing.file} onClose={() => setImporting(null)} />}
-
-      {/* Card 2: Filter & Search Bar matching Swine Registry Screenshot */}
-      <div className="bg-white p-4 sm:p-5 rounded-2xl border border-stone-200 shadow-xs space-y-3.5">
-        {/* Row 1: Search Box + SCOPE selector matching screenshot */}
-        <div className="flex flex-col md:flex-row md:items-center gap-3">
-          <div className="relative flex-1">
-            <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-stone-400 pointer-events-none" />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search by Parcel ID Tag, Farmer Name, or RSBSA..."
-              className="w-full pl-10 pr-28 py-2.5 rounded-xl border border-stone-300 focus:ring-2 focus:ring-emerald-600 focus:outline-hidden text-xs bg-white text-stone-800 placeholder:text-stone-400 font-medium"
-            />
-            {/* Inside right: Live Match Counter & Clear Button */}
-            <div className="absolute right-2 top-1/2 -translate-y-1/2 flex items-center gap-1">
-              {searchQuery.trim() && (
-                <>
-                  <span
-                    className={`text-[10px] font-bold px-1.5 py-0.5 rounded-md border ${
-                      filteredParcels.length > 0
-                        ? 'bg-emerald-50 text-emerald-850 border-emerald-200'
-                        : 'bg-rose-50 text-rose-800 border-rose-200'
-                    }`}
-                  >
-                    {filteredParcels.length} {filteredParcels.length === 1 ? 'match' : 'matches'}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setSearchQuery('')}
-                    className="p-1 text-stone-400 hover:text-stone-700 hover:bg-stone-100 rounded-md transition cursor-pointer"
-                    title="Clear search"
-                  >
-                    <X className="w-3.5 h-3.5" />
-                  </button>
-                </>
-              )}
-            </div>
-          </div>
-
-          {/* Dedicated Search Scope Selector */}
-          <div className="flex items-center bg-gov-canvas p-1 rounded border border-gov-line text-xs shrink-0 gap-1">
-            <span className="text-[10px] font-bold uppercase text-gov-muted px-1.5 tracking-wider hidden lg:inline">
-              SCOPE:
-            </span>
-            <button
-              type="button"
-              onClick={() => setSearchScope('all')}
-              className={`px-2.5 py-1 rounded-sm font-semibold text-xs transition cursor-pointer ${
-                searchScope === 'all'
-                  ? 'bg-white text-gov-ink border border-gov-line'
-                  : 'text-gov-muted hover:text-gov-ink border border-transparent'
-              }`}
-            >
-              All Fields
-            </button>
-            <button
-              type="button"
-              onClick={() => setSearchScope('tag')}
-              className={`px-2.5 py-1 rounded-sm font-semibold text-xs transition cursor-pointer flex items-center gap-1 ${
-                searchScope === 'tag'
-                  ? 'bg-gov-forest text-white'
-                  : 'text-gov-muted hover:text-gov-green'
-              }`}
-            >
-              Tag ID
-            </button>
-            <button
-              type="button"
-              onClick={() => setSearchScope('farmer')}
-              className={`px-2.5 py-1 rounded-sm font-semibold text-xs transition cursor-pointer flex items-center gap-1 ${
-                searchScope === 'farmer'
-                  ? 'bg-gov-forest text-white'
-                  : 'text-gov-muted hover:text-gov-green'
-              }`}
-            >
-              Owner Name
-            </button>
-          </div>
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-stone-100 pt-3 text-sm text-stone-600">
+          <p className="flex flex-wrap items-center gap-2"><span className={`${chip} ${tones.gray} !text-xs`}>{filterCount} active {filterCount === 1 ? 'filter' : 'filters'}</span>
+            Showing {farmsHere ? `${farmsBefore + 1}–${farmsBefore + farmsHere}` : '0'} of {filteredParcels.length} {searching ? 'matching farms' : 'farms'}
+            {filterCount > 0 && <button type="button" onClick={resetFilters} className="cursor-pointer font-bold text-emerald-800 underline">Reset</button>}</p>
+          <p>Database Total: {parcels.length} recorded farms ({totalArea.toFixed(registryPreferences.areaPrecision)} ha shown)</p>
         </div>
+      </section>
 
-        {/* Row 2: Barangay & Record status dropdowns */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
-          <div>
-            <label className="gov-label">Barangay</label>
-            <select
-              value={selectedBarangay}
-              onChange={(e) => setSelectedBarangay(e.target.value)}
-              className="gov-input font-medium cursor-pointer"
-            >
-              <option value="ALL">All Barangays (15)</option>
-              {userAssigned && (
-                <option value="MY_ASSIGNED">📍 My Assigned ({userAssigned.join(', ')})</option>
-              )}
-              {(['coastal', 'inland'] as const).map((sector) => <option key={sector} value={'SECTOR:' + sector}>{getPublicSectorLabel(sector, landingPageConfig)}</option>)}
-              <option value="ASSIGNED_10">Official barangays (consolidated)</option>
-              <optgroup label="Silago Barangays">
-                {BARANGAYS.map((b) => (
-                  <option key={b.name} value={b.name}>
-                    {getBarangayLabel(b.name, barangayProfiles)}
-                  </option>
-                ))}
-              </optgroup>
-            </select>
-          </div>
+      {selectedTags.length > 0 && <div role="region" aria-label="Selected records" className="sticky top-2 z-40 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-300 bg-emerald-50 p-3 text-sm shadow-lg">
+        <p className="flex items-center gap-2 font-bold"><CheckSquare className="h-4 w-4 text-emerald-800" /> {selectedTags.length} {selectedTags.length === 1 ? 'farm' : 'farms'} selected, {selectedParcels.reduce((sum, p) => sum + farmArea(p), 0).toFixed(2)} ha</p>
+        <div className="flex flex-wrap gap-2"><button type="button" className="records-btn" onClick={() => setSelectedTags([])}>Clear</button>
+          {permissions.canEditParcels && <button type="button" className="records-btn" onClick={() => void setArchive(selectedParcels, !showArchived)}>{showArchived ? <ArchiveRestore className="h-4 w-4" /> : <Archive className="h-4 w-4" />} {showArchived ? 'Restore' : 'Archive'}</button>}
+          {permissions.canDeleteParcels && <button type="button" className="records-btn !border-red-300 !text-red-800" onClick={() => setShowBulkDeleteModal(true)}><Trash2 className="h-4 w-4" /> Delete</button>}</div></div>}
 
-          <div>
-            <label className="gov-label">Record status</label>
-            <select
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
-              className="gov-input font-medium cursor-pointer"
-            >
-              <option value="all">All Statuses</option>
-              <option value="verified">Verified by MAO</option>
-              <option value="pending">Pending Verification</option>
-              <option value="flagged">Flagged / Needs Revision</option>
-              <option value="irrigated">Irrigated Lowland (NIA)</option>
-              <option value="rainfed">Rainfed Lowland</option>
-              <option value="owner">Owner-Cultivated</option>
-              <option value="tenant">Tenanted / Leased</option>
-            </select>
-          </div>
-        </div>
-
-        {/* Row 3: Advanced filters accordion toggle */}
-        <div className="pt-1">
-          <button
-            type="button"
-            onClick={() => setShowAdvancedFilters(!showAdvancedFilters)}
-            className="text-xs font-semibold text-stone-600 hover:text-emerald-700 flex items-center gap-1.5 transition cursor-pointer"
-          >
-            <ChevronDown className={`w-3.5 h-3.5 transition-transform ${showAdvancedFilters ? 'rotate-180' : ''}`} />
-            <span>Advanced filters</span>
-            <span className="px-1.5 py-0.2 bg-stone-100 text-stone-600 rounded text-[10px] font-bold border border-stone-200">
-              {activeAdvancedFilterCount} active
-            </span>
-          </button>
-
-          {showAdvancedFilters && (
-            <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 pt-2 text-xs">
-              <div>
-                <label className="block text-[10px] font-bold text-stone-500 uppercase mb-1">Rice Variety</label>
-                <select
-                  value={selectedVariety}
-                  onChange={(e) => setSelectedVariety(e.target.value)}
-                  className="w-full px-3 py-1.5 rounded-xl border border-stone-300 bg-white cursor-pointer"
-                >
-                  <option value="ALL">All Varieties</option>
-                  {uniqueVarieties.map((v) => (
-                    <option key={v} value={v}>{v}</option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-[10px] font-bold text-stone-500 uppercase mb-1">Agro-Ecosystem</label>
-                <select
-                  value={selectedEcosystem}
-                  onChange={(e) => setSelectedEcosystem(e.target.value)}
-                  className="w-full px-3 py-1.5 rounded-xl border border-stone-300 bg-white cursor-pointer"
-                >
-                  <option value="ALL">All Ecosystems</option>
-                  <option value="IRRIGATED">Irrigated Lowland (NIA)</option>
-                  <option value="HYBRID">Hybrid Seed Production</option>
-                  <option value="RAINFED">Rainfed Lowland</option>
-                  <option value="UPLAND">Upland &amp; Traditional</option>
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-[10px] font-bold text-stone-500 uppercase mb-1">Cropping Season</label>
-                <select
-                  value={selectedSeason}
-                  onChange={(e) => setSelectedSeason(e.target.value)}
-                  className="w-full px-3 py-1.5 rounded-xl border border-stone-300 bg-white cursor-pointer"
-                >
-                  <option value="ALL_SEASONS">All Seasons</option>
-                  {seasonOptions.map((s) => (
-                    <option key={s} value={s}>{getShortSeasonName(s)}</option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-[10px] font-bold text-stone-500 uppercase mb-1">Sort Field</label>
-                <div className="flex items-center gap-1">
-                  <select
-                    value={sortBy}
-                    onChange={(e) => setSortBy(e.target.value as any)}
-                    className="flex-1 px-3 py-1.5 rounded-xl border border-stone-300 bg-white cursor-pointer"
-                  >
-                    <option value="farmer">Sort: Farmer Name</option>
-                    <option value="area">Sort: Farm Area (ha)</option>
-                    <option value="tag">Sort: Parcel Tag ID</option>
-                    <option value="date">Sort: Registration Date</option>
-                    <option value="barangay">Sort: Barangay</option>
-                  </select>
-                  <button
-                    type="button"
-                    onClick={() => setSortOrder(sortOrder === 'asc' ? 'desc' : 'asc')}
-                    className="p-1.5 border border-stone-300 rounded-xl bg-white hover:bg-stone-50 text-stone-600 cursor-pointer shadow-2xs"
-                    title={`Order: ${sortOrder.toUpperCase()}`}
-                  >
-                    <ArrowUpDown className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              </div>
-            </div>
-          )}
-        </div>
-
-        {/* Row 4: Summary matching Swine Registry */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between pt-2 border-t border-stone-100 text-xs text-stone-500 gap-2">
-          <div className="flex items-center gap-2">
-            <span className="px-2 py-0.5 rounded bg-stone-100 text-stone-700 font-bold text-[10px]">
-              {totalActiveFilterCount} active filter{totalActiveFilterCount !== 1 ? 's' : ''}
-            </span>
-            <span>
-              Showing {paginatedParcels.length > 0 ? `${(currentPage - 1) * itemsPerPage + 1}-${Math.min(currentPage * itemsPerPage, farmerGroups.length)}` : '0-0'} of {farmerGroups.length} farmers · {paginatedParcels.length} farms on this page
-            </span>
-            {totalActiveFilterCount > 0 && (
-              <button
-                type="button"
-                onClick={() => {
-                  setSearchQuery('');
-                  setSearchScope('all');
-                  setSelectedBarangay('ALL');
-                  setStatusFilter('all');
-                  setSelectedVariety('ALL');
-                  setSelectedEcosystem('ALL');
-                  setShowArchived(false);
-                }}
-                className="text-emerald-700 hover:underline font-bold ml-1 cursor-pointer"
-              >
-                Reset
-              </button>
-            )}
-          </div>
-
-          <div className="text-[11px] font-medium text-stone-600">
-            Database Total: <strong className="text-stone-900">{parcels.length}</strong> recorded parcels ({totalAreaMapped.toFixed(registryPreferences.areaPrecision)} Ha)
-          </div>
-        </div>
-      </div>
-
-      {/* 3.5 Floating / Sticky Bulk Actions Toolbar */}
-      {selectedTags.length > 0 && (
-        <div className="sticky top-2 z-40 bg-[#0c2340] border-2 border-blue-500 text-white rounded-2xl p-3 sm:p-4 shadow-2xl flex flex-col md:flex-row items-center justify-between gap-3 animate-in fade-in slide-in-from-top-2 duration-200">
-          <div className="flex items-center gap-3 flex-wrap">
-            <div className="flex items-center gap-2 bg-blue-600/40 border border-blue-400/50 px-3 py-1.5 rounded-xl">
-              <CheckSquare className="w-4 h-4 text-sky-300" />
-              <span className="text-xs font-black tracking-wide text-white">
-                {selectedTags.length} {selectedTags.length === 1 ? 'record' : 'records'} selected
-              </span>
-              <span className="text-blue-300 text-xs">&bull;</span>
-              <span className="text-xs font-mono font-bold text-emerald-300">
-                {selectedParcels.reduce((sum, p) => sum + (p.weightKg || 0), 0).toFixed(2)} ha
-              </span>
-            </div>
-
-            <button
-              type="button"
-              onClick={handleClearSelection}
-              className="text-xs text-slate-300 hover:text-white px-2.5 py-1 rounded-lg hover:bg-white/10 transition cursor-pointer flex items-center gap-1.5"
-            >
-              <X className="w-3.5 h-3.5" />
-              <span>Clear selection</span>
-            </button>
-          </div>
-
-          <div className="flex items-center gap-2 flex-wrap w-full md:w-auto justify-end">
-            {/* Bulk Delete (Central Admin restricted) */}
-            {permissions.canDeleteParcels ? (
-              <button
-                type="button"
-                onClick={() => setShowBulkDeleteModal(true)}
-                className="px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-bold shadow-xs transition flex items-center gap-1.5 cursor-pointer"
-                title="Delete selected records from database"
-              >
-                <Trash2 className="w-3.5 h-3.5" />
-                <span>Bulk Delete ({selectedTags.length})</span>
-              </button>
-            ) : (
-              <button
-                type="button"
-                disabled
-                className="px-4 py-2 bg-slate-700 text-slate-400 rounded-xl text-xs font-semibold opacity-60 cursor-not-allowed flex items-center gap-1.5"
-                title="Restricted: Only Central Admin can delete records"
-              >
-                <Trash2 className="w-3.5 h-3.5 text-slate-500" />
-                <span>Bulk Delete (Admin Only)</span>
-              </button>
-            )}
-          </div>
-        </div>
-      )}
-
-      {/* 4. Official DA / LGU RSBSA Rice Farm Records Registry Table */}
-      <div className="overflow-x-auto rounded border border-gov-line bg-white">
-        {/* Scrollable Container with Sticky Header, Sticky Left Columns, and Visible Scrollbar */}
-        <div className="custom-table-scrollbar w-full overflow-x-auto overflow-y-auto max-h-[calc(100vh-240px)] min-h-[400px] divide-y divide-gov-line/60 relative">
-          {hiddenColumns.length > 0 && <style>{hiddenColumns.map((column) => `.registry-table tr:not(:has(td[colspan])) > :nth-child(${column}){display:none}`).join('')}</style>}
-          <table className={`registry-table w-full text-left border-collapse text-xs ${hiddenColumns.length ? 'min-w-[900px]' : 'min-w-[1380px]'}`}>
-            <thead className="sticky top-0 z-20 bg-gov-canvas text-gov-muted border-b border-gov-line shadow-2xs">
-              <tr className="border-b border-gov-line text-[10px] font-bold uppercase tracking-wider text-gov-muted">
-                {/* 1. [Checkbox Selection] */}
-                <th className="w-10 min-w-[40px] max-w-[40px] py-2.5 px-2 text-center whitespace-nowrap text-gov-muted border-r border-gov-line">
-                  <input
-                    type="checkbox"
-                    ref={headerCheckboxRef}
-                    checked={isAllSelected}
-                    onChange={handleToggleSelectAll}
-                    className="w-3.5 h-3.5 accent-gov-green rounded cursor-pointer transition"
-                    title={isAllSelected ? "Deselect All" : "Select All Visible Records"}
-                  />
-                </th>
-
-                {/* 2. PARCEL ID TAG */}
-                <th className="w-40 min-w-[150px] py-2.5 px-3 text-left whitespace-nowrap text-gov-muted border-r border-gov-line">
-                  FARM / PARCEL ID
-                </th>
-
-                {/* 3. FARMER NAME */}
-                <th className="w-56 min-w-[210px] py-2.5 px-3 text-left whitespace-nowrap text-gov-muted border-r border-gov-line">
-                  FARMER NAME
-                </th>
-
-                {/* 4. BARANGAY */}
-                <th className="w-36 min-w-[130px] py-2.5 px-3 text-left whitespace-nowrap text-gov-muted border-r border-gov-line">
-                  BARANGAY
-                </th>
-
-                {/* 5. RICE VARIETY */}
-                <th className="w-44 min-w-[160px] py-2.5 px-3 text-left whitespace-nowrap text-gov-muted border-r border-gov-line">
-                  RICE VARIETY
-                </th>
-
-                {/* 6. TENURE */}
-                <th className="w-28 min-w-[100px] py-2.5 px-2 text-center whitespace-nowrap text-gov-muted border-r border-gov-line">
-                  TENURE
-                </th>
-
-                {/* 7. FARM AREA (HA) */}
-                <th className="w-24 min-w-[90px] py-2.5 px-2.5 text-right whitespace-nowrap text-gov-muted border-r border-gov-line">
-                  AREA (HA)
-                </th>
-
-                {/* 8. EST. YIELD (MT) */}
-                <th className="w-24 min-w-[90px] py-2.5 px-2.5 text-right whitespace-nowrap text-gov-muted border-r border-gov-line">
-                  PRODUCTION (MT)
-                </th>
-
-                {/* 9. AGRO-ECOSYSTEM */}
-                <th className="w-36 min-w-[130px] py-2.5 px-3 text-left whitespace-nowrap text-gov-muted border-r border-gov-line">
-                  ECOSYSTEM
-                </th>
-
-                {/* 10. DATE REGISTERED */}
-                <th className="w-28 min-w-[100px] py-2.5 px-2 text-center whitespace-nowrap text-gov-muted border-r border-gov-line">
-                  DATE
-                </th>
-
-                {/* 11. STATUS */}
-                <th className="w-24 min-w-[90px] py-2.5 px-2 text-center whitespace-nowrap text-gov-muted border-r border-gov-line">
-                  STATUS
-                </th>
-
-                {/* 12. ACTIONS */}
-                <th className="w-32 min-w-[120px] py-2.5 px-2.5 text-center whitespace-nowrap text-gov-muted border-l border-gov-line">
-                  ACTIONS
-                </th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-stone-200/80 text-stone-700 bg-white">
-              {filteredParcels.length === 0 ? (
-                <tr>
-                  <td colSpan={12} className="py-14 text-center text-stone-400 font-medium">
-                    <div className="flex flex-col items-center justify-center gap-2">
-                      <Search className="w-8 h-8 text-stone-300 stroke-1" />
-                      <p className="text-sm font-semibold text-stone-700">
-                        No rice farm records found matching your filters.
-                      </p>
-                      <p className="text-xs text-stone-500">
-                        Try clearing search terms, selecting "All Barangays", or register a new parcel.
-                      </p>
-                      {permissions.canAddParcels && (
-                        <button
-                          type="button"
-                          onClick={onOpenAddParcel}
-                          className="mt-2 inline-flex items-center gap-1.5 px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold shadow-xs transition cursor-pointer"
-                        >
-                          <Plus className="w-4 h-4" />
-                          <span>Register New Rice Farm</span>
-                        </button>
-                      )}
-                    </div>
-                  </td>
-                </tr>
-              ) : (
-                paginatedParcels.map(({ parcel, index, groupIndex: idx, farms, area, editingGroup }) => {
-                  const isAuthorized = isUserAuthorizedForBarangay(currentUser, parcel.barangay);
-                  const isEditing = editingTag === parcel.tagNumber && inlineEditData !== null;
-                  const isSelected = selectedTags.includes(parcel.tagNumber);
-                  const farmerPhoto = getFarmerPhoto(parcel);
-                  const farmLocation = getFarmLocation(parcel);
-                  const rowBg = idx % 2 === 1 ? 'bg-[#f8fafc]' : 'bg-white';
-                  const hasGpsCoordinates = hasFarmPoint(parcel);
-                  const hasPolygonMapped = Boolean(
-                    (parcel.boundaryCoords && parcel.boundaryCoords.length >= 3) ||
-                    (parcel.polygonCoords && Array.isArray(parcel.polygonCoords) && parcel.polygonCoords.length >= 3)
-                  );
-                  const seasonalRecord = getSeasonRecord(parcel, selectedSeason);
-                  const showParcelCrop = matchesSeasonFilter(parcel.croppingSeason || parcel.season, selectedSeason);
-                  const activeVariety = getRecordedCropValue(seasonalRecord?.seedVariety ?? (showParcelCrop ? parcel.breed : ''));
-                  const activeSeedType = getRecordedCropValue(seasonalRecord?.seedType ?? (showParcelCrop ? parcel.seedType : ''));
-                  const tenure = getRecordedCropValue(seasonalRecord?.tenure ?? (showParcelCrop ? parcel.sex : ''));
-                  const ecosystem = getRecordedCropValue(seasonalRecord?.ecosystem ?? (showParcelCrop ? parcel.purpose || parcel.ecosystem : ''));
-                  const ecoBadge = getEcosystemBadge(ecosystem);
-
-                  if (isEditing && inlineEditData) {
-                    return (
-                      <tr
-                        key={parcel.tagNumber}
-                        className="bg-amber-50/70 ring-2 ring-emerald-500/80 transition shadow-inner font-normal text-xs"
-                      >
-                        {/* 1. [Checkbox Selection] */}
-                        <td className="w-10 min-w-[40px] max-w-[40px] py-2 px-2 text-center whitespace-nowrap border-r border-amber-300">
-                          <span className="w-4 h-4 inline-block bg-stone-200/50 rounded border border-stone-300"></span>
-                        </td>
-
-                        {/* 2. PARCEL ID TAG */}
-                        <td className="w-40 min-w-[150px] py-2 px-2 whitespace-nowrap border-r border-amber-300">
-                          <input
-                            type="text"
-                            value={inlineEditData.swineNameOrId}
-                            onChange={(e) =>
-                              setInlineEditData({ ...inlineEditData, swineNameOrId: e.target.value })
-                            }
-                            className="w-full px-1.5 py-1 bg-white border border-emerald-400 rounded text-[11px] font-mono font-bold text-stone-900 focus:ring-2 focus:ring-emerald-600 shadow-2xs text-center"
-                            placeholder="08-64-16-002-XXXXXX"
-                          />
-                        </td>
-
-                        {/* 3. FARMER NAME */}
-                        <td className="w-56 min-w-[210px] py-2 px-2 whitespace-nowrap border-r border-amber-300">
-                          <div className="flex flex-col gap-1 min-w-0">
-                            <input
-                              type="text"
-                              value={inlineEditData.farmerFamilyName}
-                              onChange={(e) =>
-                                setInlineEditData({ ...inlineEditData, farmerFamilyName: e.target.value.toUpperCase() })
-                              }
-                              className="w-full px-1.5 py-0.5 bg-white border border-stone-300 rounded text-xs font-bold uppercase text-stone-900 focus:ring-2 focus:ring-emerald-600 shadow-2xs"
-                              placeholder="Family Name"
-                              title="Family Name"
-                            />
-                            <div className="flex gap-1">
-                              <input
-                                type="text"
-                                value={inlineEditData.farmerGivenName}
-                                onChange={(e) =>
-                                  setInlineEditData({ ...inlineEditData, farmerGivenName: e.target.value.toUpperCase() })
-                                }
-                                className="w-1/3 px-1.5 py-0.5 bg-white border border-stone-300 rounded uppercase text-[11px] font-medium text-stone-900 focus:ring-2 focus:ring-emerald-600 shadow-2xs"
-                                placeholder="Given Name"
-                                title="Given Name"
-                              />
-                              <input
-                                type="text"
-                                value={inlineEditData.farmerMiddleName}
-                                onChange={(e) =>
-                                  setInlineEditData({ ...inlineEditData, farmerMiddleName: e.target.value.toUpperCase() })
-                                }
-                                className="w-1/3 px-1.5 py-0.5 bg-white border border-stone-300 rounded uppercase text-[11px] text-stone-700 focus:ring-2 focus:ring-emerald-600 shadow-2xs"
-                                placeholder="Middle"
-                                title="Middle Name"
-                              />
-                              <input
-                                type="text"
-                                value={inlineEditData.farmerSuffix}
-                                onChange={(event) => setInlineEditData({
-                                  ...inlineEditData,
-                                  farmerSuffix: event.target.value.replace(/,/g, '').toUpperCase()
-                                })}
-                                className="w-1/3 rounded border border-stone-300 px-1.5 py-0.5 text-[11px] uppercase text-stone-700"
-                                placeholder="Suffix"
-                                aria-label="Suffix"
-                                maxLength={24}
-                              />
-                            </div>
-                          </div>
-                        </td>
-
-                        {/* 4. BARANGAY */}
-                        <td className="w-36 min-w-[130px] py-2 px-2 whitespace-nowrap border-r border-amber-300">
-                          <select
-                            value={inlineEditData.barangay}
-                            onChange={(e) =>
-                              setInlineEditData({ ...inlineEditData, barangay: e.target.value })
-                            }
-                            className="w-full px-1.5 py-1 bg-white border border-stone-300 rounded text-xs font-semibold text-stone-900 focus:ring-2 focus:ring-emerald-600 shadow-2xs cursor-pointer"
-                          >
-                            {BARANGAYS.map((b) => (
-                              <option key={b.name} value={b.name}>
-                                {getBarangayLabel(b.name, barangayProfiles)}
-                              </option>
-                            ))}
-                          </select>
-                        </td>
-
-                        {/* 5. RICE VARIETY */}
-                        <td className="w-44 min-w-[160px] py-2 px-2 whitespace-nowrap border-r border-amber-300">
-                          {activeVariety || 'N/A'}
-                        </td>
-
-                        {/* 6. TENURE */}
-                        <td className="w-28 min-w-[100px] py-2 px-2 text-center whitespace-nowrap border-r border-amber-300">
-                          {tenure || 'N/A'}
-                        </td>
-
-                        {/* 7. FARM AREA (HA) */}
-                        <td className="w-24 min-w-[90px] py-2 px-2 text-right whitespace-nowrap border-r border-amber-300">
-                          <input
-                            type="number"
-                            step="0.01"
-                            min="0"
-                            value={inlineEditData.weightKg}
-                            onChange={(e) =>
-                              setInlineEditData({
-                                ...inlineEditData,
-                                weightKg: parseFloat(e.target.value) || 0
-                              })
-                            }
-                            className="w-full px-1.5 py-1 bg-white border border-stone-300 rounded text-xs font-mono font-bold text-right text-stone-900 focus:ring-2 focus:ring-emerald-600 shadow-2xs"
-                            placeholder="1.00"
-                          />
-                        </td>
-
-                        {/* 8. EST. YIELD (MT) */}
-                        <td className="w-24 min-w-[90px] py-2 px-2 text-right whitespace-nowrap border-r border-amber-300 font-mono text-xs text-gov-ink">
-                          {displayProduction(parcel)}
-                        </td>
-
-                        {/* 9. AGRO-ECOSYSTEM */}
-                        <td className="w-36 min-w-[130px] py-2 px-2 whitespace-nowrap border-r border-amber-300">
-                          {ecoBadge.label}
-                        </td>
-
-                        {/* 10. DATE REGISTERED */}
-                        <td className="w-28 min-w-[100px] py-2 px-2 text-center whitespace-nowrap border-r border-amber-300">
-                          <input
-                            type="text"
-                            value={inlineEditData.birthday}
-                            onChange={(e) =>
-                              setInlineEditData({ ...inlineEditData, birthday: e.target.value })
-                            }
-                            className="w-full px-1.5 py-1 bg-white border border-stone-300 rounded text-xs font-mono text-center focus:ring-2 focus:ring-emerald-600 shadow-2xs"
-                            placeholder="MM/DD/YYYY"
-                          />
-                        </td>
-
-                        {/* 11. STATUS */}
-                        <td className="w-24 min-w-[90px] py-2 px-2 text-center whitespace-nowrap border-r border-amber-300">
-                          <span className="inline-block px-2 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-300">
-                            Editing
-                          </span>
-                        </td>
-
-                        {/* 12. ACTIONS */}
-                        <td className="w-32 min-w-[120px] py-2 px-2 text-center whitespace-nowrap border-l border-amber-300">
-                          <div className="flex items-center justify-center gap-1.5">
-                            <button
-                              type="button"
-                              onClick={() => handleSaveInlineEdit(parcel.tagNumber)}
-                              className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded font-bold text-xs flex items-center gap-1 cursor-pointer transition shadow-xs"
-                              title="Save changes"
-                            >
-                              <Check className="w-3.5 h-3.5" />
-                              <span>Save</span>
-                            </button>
-                            <button
-                              type="button"
-                              onClick={handleCancelInlineEdit}
-                              className="px-2 py-1 bg-stone-200 hover:bg-stone-300 text-stone-700 rounded font-semibold text-xs flex items-center gap-1 cursor-pointer transition"
-                              title="Cancel editing"
-                            >
-                              <X className="w-3.5 h-3.5" />
-                              <span>Cancel</span>
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  }
-
-                  return (
-                    <tr
-                      key={parcel.tagNumber}
-                      onClick={() => onSelectParcel(parcel)}
-                      className={`hover:bg-emerald-50/40 transition-colors group cursor-pointer ${
-                        isSelected
-                          ? 'bg-emerald-50/80 font-medium ring-1 ring-inset ring-emerald-300'
-                          : idx % 2 === 1
-                          ? 'bg-[#fcfdfa]'
-                          : 'bg-white'
-                      }`}
-                    >
-                      {/* 1. [Checkbox Selection] */}
-                      <td
-                        onClick={(event) => event.stopPropagation()}
-                        className="w-10 min-w-[40px] max-w-[40px] cursor-default border-r border-stone-200 p-0"
-                      >
-                        <label className="flex min-h-11 w-full cursor-pointer items-center justify-center">
-                          <input
-                            type="checkbox"
-                            checked={isSelected}
-                            onChange={() => handleToggleSelectRow(parcel.tagNumber)}
-                            aria-label={`Select ${farmLabel(parcel)} — ${parcel.raiserName}, ${parcel.tagNumber}`}
-                            className="h-4 w-4 cursor-pointer rounded border-stone-300 accent-emerald-700 focus-visible:ring-2 focus-visible:ring-emerald-500"
-                          />
-                        </label>
-                      </td>
-
-                      <td className="py-2 px-3 border-r border-stone-200">
-                        <div className="flex flex-col items-start gap-1">
-                          <button type="button" className="text-xs font-bold text-emerald-800 hover:underline" onClick={e=>{e.stopPropagation();onSelectParcel(parcel);}}>
-                            {farmLabel(parcel)} · {parcel.tagNumber}
-                          </button>
-                          <span className="text-[11px] text-slate-600">{parcel.parcelVerificationStatus || 'Pending Verification'}</span>
-                          {(parcel.is_pending_sync || parcel.isPendingSync) && (
-                            <span
-                              className="inline-flex items-center gap-1 text-[9px] font-extrabold text-amber-800 bg-amber-100/90 border border-amber-300 px-1.5 py-0.5 rounded-full animate-pulse"
-                              title="Saved locally offline. Will synchronize automatically when connected."
-                            >
-                              <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
-                              Offline
-                            </span>
-                          )}
-                        </div>
-                      </td>
-
-                      {/* 3. FARMER NAME */}
-                      {(index===0 || editingGroup) && <td rowSpan={editingGroup ? 1 : farms.length} className="w-56 min-w-[210px] py-2 px-3 whitespace-nowrap border-r border-stone-200">
-                        {!editingGroup && <div className="flex items-center gap-2">
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setPhotoPreview({
-                                isOpen: true,
-                                photoUrl: farmerPhoto,
-                                photoType: 'profile',
-                                parcel
-                              });
-                            }}
-                            className="relative shrink-0 p-0.5 rounded border border-gov-line hover:border-gov-green transition cursor-pointer"
-                            title="Click to view full photo"
-                          >
-                            <SafeImage
-                              src={farmerPhoto}
-                              alt={parcel.raiserName}
-                              fallbackType="farmer"
-                              className="w-6 h-6 rounded-sm object-cover"
-                            />
-                          </button>
-                          <div className="flex flex-col min-w-0">
-                            <span
-                              className="font-bold text-gov-ink text-xs truncate block max-w-[170px]"
-                              title={getFarmerDisplayName(parcel)}
-                            >
-                              {getFarmerDisplayName(parcel)}
-                            </span>
-                            <span className="text-[11px] text-slate-600">{parcel.swineNameOrId || 'No RSBSA'}</span>
-                            <span className="text-xs text-emerald-800">{farms.length} {farms.length === 1 ? 'farm' : 'farms'} · {area.toFixed(2)} ha</span>
-                            {permissions.canAddParcels && isAuthorized && (
-                              <button type="button" className="mt-1 self-start text-xs font-semibold text-emerald-800 hover:underline"
-                                onClick={event => {event.stopPropagation();onAddFarm(parcel);}}>+ Add farm</button>
-                            )}
-                          </div>
-                        </div>}
-                      </td>}
-
-                      {/* 4. BARANGAY */}
-                      <td className="w-36 min-w-[130px] py-2 px-3 whitespace-nowrap text-xs font-semibold text-gov-ink border-r border-stone-200">
-                        {getBarangayLabel(getDisplayBarangay(parcel.barangay), barangayProfiles)}
-                      </td>
-
-                      {/* 5. RICE VARIETY */}
-                      <td className="w-44 min-w-[160px] py-2 px-3 whitespace-nowrap border-r border-stone-200">
-                        <div className="flex flex-col">
-                          <span className="font-semibold text-gov-ink text-xs truncate max-w-[150px]" title={activeVariety}>
-                            {activeVariety || 'N/A'}
-                          </span>
-                          <span className="text-[10px] text-gov-muted font-normal">
-                            {activeSeedType || 'N/A'}
-                          </span>
-                        </div>
-                      </td>
-
-                      {/* 6. TENURE */}
-                      <td className="w-28 min-w-[100px] py-2 px-2 text-center whitespace-nowrap text-xs text-gov-muted border-r border-stone-200">
-                        {tenure || 'N/A'}
-                      </td>
-
-                      {/* 7. FARM AREA (HA) */}
-                      <td className="w-24 min-w-[90px] py-2 px-2.5 text-right whitespace-nowrap font-mono font-bold text-gov-ink text-xs tabular-nums border-r border-stone-200">
-                        {(parcel.weightKg || parcel.areaHa || 0).toFixed(registryPreferences.areaPrecision)} ha
-                      </td>
-
-                      {/* 8. EST. YIELD (MT) */}
-                      <td className="w-24 min-w-[90px] py-2 px-2.5 text-right whitespace-nowrap font-mono font-medium text-gov-muted text-xs tabular-nums border-r border-stone-200">
-                        {displayProduction(parcel)}
-                      </td>
-
-                      {/* 9. AGRO-ECOSYSTEM */}
-                      <td className="w-36 min-w-[130px] py-2 px-3 text-left whitespace-nowrap text-xs text-gov-ink border-r border-stone-200">
-                        {ecoBadge.label}
-                      </td>
-
-                      {/* 10. DATE REGISTERED */}
-                      <td className="w-28 min-w-[100px] py-2 px-2 text-center whitespace-nowrap text-[11px] text-gov-muted font-mono border-r border-stone-200">
-                        {formatBirthday(parcel.registrationDate || parcel.birthday || '2026-06-15')}
-                      </td>
-
-                      {/* 11. STATUS */}
-                      <td className="w-24 min-w-[90px] py-2 px-2 text-center whitespace-nowrap border-r border-stone-200">
-                        {hasPolygonMapped ? (
-                          <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700">
-                            <span className="w-1.5 h-1.5 rounded-full bg-emerald-600 animate-pulse" />
-                            Verified
-                          </span>
-                        ) : hasGpsCoordinates ? (
-                          <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-gov-green">
-                            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                            Active
-                          </span>
-                        ) : (
-                          <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-700">
-                            <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
-                            Pending
-                          </span>
-                        )}
-                      </td>
-
-                      {/* 12. ACTIONS */}
-                      <td className="w-32 min-w-[120px] py-2 px-2.5 text-center whitespace-nowrap border-l border-gov-line">
-                        <div className="flex items-center justify-center gap-1" onClick={(e) => e.stopPropagation()}>
-                          {/* 1. View Dossier */}
-                          <button
-                            type="button"
-                            onClick={() => onSelectParcel(parcel)}
-                            className="px-2.5 py-1 rounded bg-gov-green hover:bg-emerald-800 text-white text-[11px] font-semibold transition cursor-pointer shadow-2xs"
-                            title="View Farmer Dossier"
-                          >
-                            View
-                          </button>
-
-                          {/* 2. Certificate */}
-                          <button
-                            type="button"
-                            onClick={() => setCertificateParcel(parcel)}
-                            className="p-1 rounded border border-gov-line bg-white hover:bg-gov-canvas text-gov-muted hover:text-gov-ink transition cursor-pointer"
-                            title="Official Certificate"
-                          >
-                            <FileText className="w-3.5 h-3.5" />
-                          </button>
-
-                          {/* 3. Locate on Map */}
-                          {hasGpsCoordinates && onLocateOnMap && (
-                            <button
-                              type="button"
-                              onClick={() => onLocateOnMap(parcel)}
-                              className="p-1 rounded border border-gov-line bg-white hover:bg-gov-canvas text-gov-green transition cursor-pointer"
-                              title="Locate on GIS Map"
-                            >
-                              <MapPin className="w-3.5 h-3.5" />
-                            </button>
-                          )}
-
-                          {/* 4. Edit (Inline) - Central Admin Only */}
-                          {permissions.canEditParcels && (
-                            <button
-                              type="button"
-                              onClick={(e) => handleStartInlineEdit(e, parcel)}
-                              className="p-1 rounded border border-gov-line bg-white hover:bg-gov-canvas text-gov-muted hover:text-gov-ink transition cursor-pointer"
-                              title="Edit Record Inline (Admin Only)"
-                            >
-                              <Pencil className="w-3.5 h-3.5" />
-                            </button>
-                          )}
-
-                          {/* 5. Delete (Admin Only) */}
-                          {permissions.canDeleteParcels && (
-                            <button
-                              type="button"
-                              onClick={() => handleDeleteAttempt(parcel)}
-                              className="p-1 rounded border border-gov-line bg-white hover:bg-rose-50 text-rose-600 transition cursor-pointer"
-                              title="Delete Parcel (Admin Only)"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          )}
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })
-              )}
-            </tbody>
+      <section aria-label="Farm records" className="records-card overflow-clip">
+        {!pageGroups.length ? <div className="px-5 py-14 text-center text-sm"><p className="font-semibold">No farm matches your search and filters.</p>
+          {filterCount > 0 && <button type="button" onClick={resetFilters} className="records-btn mt-4">Clear all filters</button>}</div> : <>
+        <div ref={tableRef} className="records-scroll hidden overflow-x-auto md:block">
+          <table className="records-table w-full min-w-[1250px] whitespace-nowrap text-left text-xs">
+            <thead className="border-b border-stone-200"><tr>
+              <th scope="col" className="records-th sticky left-0 z-20 w-10 min-w-10 border-r border-stone-200 !px-3 text-center"><input ref={headerCheckboxRef} type="checkbox" aria-label="Select all farms" checked={allSelected} onChange={() => select(filteredParcels.map((p) => p.tagNumber), !allSelected)} className="h-4 w-4 cursor-pointer accent-emerald-700" /></th>
+              {header('tag', 'Farm ID Tag', 'sticky left-[39px] z-20 w-48 min-w-48')}{header('farmer', 'Farmer Name', 'min-w-[230px]')}
+              {visibleColumns.map((column) => header(column.id, column.label))}
+              <th scope="col" className="records-th sticky right-0 z-30 w-[120px] min-w-[120px] border-l border-stone-200 !px-2 text-center">Actions</th></tr></thead>
+            <tbody>{pageGroups.map((group) => { const parcel = group[0]; const key = farmerKey(parcel); const open = expanded.includes(key); const tags = group.map((item) => item.tagNumber); const picked = tags.filter((tag) => selectedTags.includes(tag)).length;
+              return <React.Fragment key={key}>
+                <tr className={`group border-b border-stone-200 ${picked ? 'is-picked' : ''}`}>
+                  <td className="records-fixed sticky left-0 z-20 border-r border-stone-200 !px-3 text-center"><input type="checkbox" aria-label={`Select all ${group.length} farms of ${getFarmerDisplayName(parcel)}`} checked={picked === tags.length} ref={(node) => { if (node) node.indeterminate = picked > 0 && picked < tags.length; }} onChange={(event) => select(tags, event.target.checked)} className="h-4 w-4 cursor-pointer accent-emerald-700" /></td>
+                  <td className="records-fixed sticky left-[39px] z-10 border-r border-stone-200"><div className="flex items-center gap-2.5">{photo(parcel, 'h-9 w-9')}<div className="space-y-0.5"><span className="flex items-center gap-1 font-mono font-bold text-emerald-950"><Lock className="h-3 w-3 text-stone-500" />{parcel.tagNumber}</span><span className="block text-stone-500">{registered(parcel)}</span>{synced(parcel)}</div></div></td>
+                  <td className="border-r border-stone-200"><div className="flex items-start gap-1.5"><button type="button" aria-label={`${open ? 'Hide' : 'Show'} farms of ${getFarmerDisplayName(parcel)}`} aria-expanded={open} onClick={() => toggleGroup(key)} className="mt-0.5 cursor-pointer rounded-sm text-stone-600 hover:text-emerald-800"><ChevronRight className={`h-4 w-4 transition-transform ${open ? 'rotate-90' : ''}`} /></button>
+                    <div className="min-w-0 space-y-0.5"><button type="button" onClick={() => onSelectParcel(parcel)} className="cursor-pointer text-left text-sm font-bold hover:text-emerald-800">{getFarmerDisplayName(parcel)}</button>
+                      <span className="block text-emerald-800">Farm: {farmPlace(parcel)}</span>{getRecordedCropValue(parcel.contactNumber) && <span className="block font-mono text-stone-600">{parcel.contactNumber}</span>}
+                      <span className={`${chip} ${tones.gray} !rounded`}>{group.length} {group.length === 1 ? 'farm' : 'farms'}</span></div></div></td>
+                  {visibleColumns.map((column) => <td key={column.id} className="border-r border-stone-200">{cell(column, parcel)}</td>)}
+                  <td className="records-fixed sticky right-0 z-20 border-l border-stone-200 !px-2 text-center">{actions(parcel)}</td></tr>
+                {open && <tr className="records-open border-b border-stone-200"><td colSpan={visibleColumns.length + 4} className="bg-stone-50"><div className="sticky left-4 w-[min(64rem,calc(100vw-24rem))] space-y-2"><h3 className="text-xs font-bold text-stone-700">Farms of {getFarmerDisplayName(parcel)}, {group.reduce((sum, item) => sum + farmArea(item), 0).toFixed(2)} ha in all</h3>{group.map((item) => farmCard(item))}</div></td></tr>}
+              </React.Fragment>; })}</tbody>
           </table>
         </div>
+        <SideScroller target={tableRef} watch={`${visibleColumns.length}/${pageGroups.length}`} />
+        <ul className="divide-y divide-stone-200 md:hidden">{pageGroups.map((group) => <li key={farmerKey(group[0])} className="space-y-2 p-4"><h2 className="font-bold">{getFarmerDisplayName(group[0])}</h2>{group.map((item) => farmCard(item, true))}</li>)}</ul></>}
 
-        {/* Pagination & Table Summary Footer matching screenshot */}
-        <div className="p-3.5 border-t border-stone-200 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-stone-600 bg-stone-50/70">
-          <div className="flex items-center gap-2">
-            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-            <span>
-              Showing {paginatedParcels.length > 0 ? `${(currentPage - 1) * itemsPerPage + 1}-${Math.min(currentPage * itemsPerPage, farmerGroups.length)}` : '0-0'} of {farmerGroups.length} farmers · {paginatedParcels.length} farms on this page
-            </span>
-            <span className="text-stone-300">&bull;</span>
-            <span>
-              Total Area: <strong className="text-emerald-700 font-bold font-mono">{totalAreaMapped.toFixed(registryPreferences.areaPrecision)} ha</strong>
-            </span>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <div className="flex items-center gap-1 mr-2 text-[11px] text-stone-500">
-              <span>Farmers per page:</span>
-              <select
-                value={itemsPerPage}
-                onChange={(e) => {
-                  setItemsPerPage(Number(e.target.value));
-                  setCurrentPage(1);
-                }}
-                className="px-2 py-1 bg-white border border-stone-200 rounded text-xs cursor-pointer font-medium"
-              >
-                <option value={10}>10</option>
-                <option value={15}>15</option>
-                <option value={25}>25</option>
-                <option value={50}>50</option>
-              </select>
-            </div>
-
-            {totalPages > 1 && (
-              <div className="flex items-center gap-1">
-                <button
-                  type="button"
-                  onClick={() => setCurrentPage((p) => Math.max(p - 1, 1))}
-                  disabled={currentPage === 1}
-                  className="px-2.5 py-1 rounded-lg border border-stone-300 bg-white hover:bg-stone-50 text-stone-700 disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed font-medium shadow-2xs text-xs"
-                >
-                  Prev
-                </button>
-                <span className="px-2 text-xs font-semibold text-stone-700">
-                  {currentPage} / {totalPages}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setCurrentPage((p) => Math.min(p + 1, totalPages))}
-                  disabled={currentPage === totalPages}
-                  className="px-2.5 py-1 rounded-lg border border-stone-300 bg-white hover:bg-stone-50 text-stone-700 disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed font-medium shadow-2xs text-xs"
-                >
-                  Next
-                </button>
-              </div>
-            )}
-          </div>
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-stone-200 bg-stone-50 px-4 py-3 text-sm">
+          <p>Page <strong>{currentPage}</strong> of <strong>{totalPages}</strong> ({farmerGroups.length} {farmerGroups.length === 1 ? 'farmer' : 'farmers'} · {filteredParcels.length} {filteredParcels.length === 1 ? 'record' : 'records'})</p>
+          <div className="flex flex-wrap items-center gap-1.5">{([['First', 1, currentPage === 1], ['Previous', currentPage - 1, currentPage === 1]] as const).map(([label, page, off]) => <button key={label} type="button" disabled={off} onClick={() => setCurrentPage(page)} className="records-btn">{label}</button>)}
+            <span aria-current="page" className="inline-flex min-h-11 items-center rounded-lg bg-emerald-100 px-3 font-bold text-emerald-900">Page {currentPage} of {totalPages}</span>
+            {([['Next', currentPage + 1, currentPage === totalPages], ['Last', totalPages, currentPage === totalPages]] as const).map(([label, page, off]) => <button key={label} type="button" disabled={off} onClick={() => setCurrentPage(page)} className="records-btn">{label}</button>)}</div>
         </div>
-      </div>
+      </section>
 
       {/* Seasonal Production Modal for LFT Input */}
       {seasonalModalOpen && seasonalFarmer && (
@@ -2309,137 +836,6 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
         photoType={photoPreview.photoType}
         parcel={photoPreview.parcel}
       />
-
-      {/* Printable Summary Report Modal (PDF format) matching Swine Registry style */}
-      {permissions.canExportDatabase && showPrintSummaryModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-xs p-3 sm:p-6 overflow-y-auto animate-in fade-in duration-200">
-          <div className="bg-white w-full max-w-4xl rounded-2xl shadow-2xl overflow-hidden my-6 border border-slate-200">
-            {/* Top Toolbar */}
-            <div className="bg-slate-900 text-white px-6 py-4 flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <Printer className="w-5 h-5 text-emerald-400" />
-                <h3 className="font-bold text-sm">Print Official Rice Registry Report (PDF Format)</h3>
-              </div>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => window.print()}
-                  className="bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold px-3.5 py-1.5 rounded-lg flex items-center gap-1.5 transition cursor-pointer shadow-sm"
-                >
-                  <Printer className="w-3.5 h-3.5" /> Print Now
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setShowPrintSummaryModal(false)}
-                  className="text-slate-400 hover:text-white px-2 py-1 text-sm font-bold cursor-pointer"
-                >
-                  ✕
-                </button>
-              </div>
-            </div>
-
-            {/* Printable Content Area */}
-            <div className="p-8 space-y-6 text-xs text-slate-800 printable-document bg-white">
-              {/* Official Header */}
-              <div className="text-center border-b-2 border-emerald-800 pb-4">
-                <div className="flex flex-col items-center gap-2 mb-2">
-                  <SharedMarks/>
-                  <div>
-                    <p className="text-[11px] uppercase tracking-wider text-slate-600 font-medium">Republic of the Philippines</p>
-                    <p className="text-[11px] uppercase tracking-wider text-slate-600 font-medium">{municipalBranding.provinceText}</p>
-                    <h2 className="text-base font-black text-emerald-950 tracking-tight">{municipalBranding.municipalityName}</h2>
-                    <h3 className="text-xs font-bold text-emerald-800">OFFICE OF THE MUNICIPAL AGRICULTURIST</h3>
-                  </div>
-                </div>
-                <h4 className="text-sm font-black uppercase text-slate-900 mt-3 tracking-wide">
-                  OFFICIAL RICE FARM REGISTRY &amp; MONITORING SUMMARY REPORT
-                </h4>
-                <p className="text-[10px] text-slate-500">
-                  Report Generated on: {new Date().toLocaleDateString()} • Silago, Southern Leyte
-                </p>
-              </div>
-
-              {/* Summary Metrics */}
-              <div className="grid grid-cols-4 gap-3 text-center">
-                <div className="bg-slate-50 p-2.5 rounded-xl border border-slate-200">
-                  <span className="text-slate-500 text-[10px] block font-semibold">Total Listed Parcels</span>
-                  <span className="font-bold text-base text-slate-900">{filteredParcels.length} Farms</span>
-                </div>
-                <div className="bg-emerald-50 p-2.5 rounded-xl border border-emerald-200">
-                  <span className="text-emerald-700 text-[10px] block font-semibold">Total Farm Area</span>
-                  <span className="font-bold text-base text-emerald-900">{totalAreaMapped.toFixed(registryPreferences.areaPrecision)} ha</span>
-                </div>
-                <div className="bg-blue-50 p-2.5 rounded-xl border border-blue-200">
-                  <span className="text-blue-700 text-[10px] block font-semibold">Active Cropping Season</span>
-                  <span className="font-bold text-xs sm:text-sm text-blue-900 line-clamp-1">{selectedSeason === 'ALL_SEASONS' ? 'All Seasons' : getShortSeasonName(selectedSeason)}</span>
-                </div>
-                <div className="bg-amber-50 p-2.5 rounded-xl border border-amber-200">
-                  <span className="text-amber-700 text-[10px] block font-semibold">GIS Georeferenced</span>
-                  <span className="font-bold text-base text-amber-900">
-                    {filteredParcels.length > 0 ? Math.round((filteredParcels.filter(p => (p.boundaryCoords && p.boundaryCoords.length > 2) || (p.lat && p.lng)).length / filteredParcels.length) * 100) : 0}% Mapped
-                  </span>
-                </div>
-              </div>
-
-              {/* Table */}
-              <div className="overflow-x-auto">
-                <table className="w-full text-left border border-slate-300 text-[11px]">
-                  <thead className="bg-slate-100 font-bold text-slate-700 border-b border-slate-300">
-                    <tr>
-                      <th className="p-2 border-r border-slate-300 text-center w-8">#</th>
-                      <th className="p-2 border-r border-slate-300">RSBSA No.</th>
-                      <th className="p-2 border-r border-slate-300">Farmer Name</th>
-                      <th className="p-2 border-r border-slate-300">Barangay</th>
-                      <th className="p-2 border-r border-slate-300">Variety / Ecosystem</th>
-                      <th className="p-2 border-r border-slate-300 text-right">Area (ha)</th>
-                      <th className="p-2 border-r border-slate-300 text-right">Production (MT)</th>
-                      <th className="p-2 text-center">Status</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-300">
-                    {filteredParcels.map((p, idx) => (
-                      <tr key={p.tagNumber}>
-                        <td className="p-2 border-r border-slate-300 text-center">{idx + 1}</td>
-                        <td className="p-2 border-r border-slate-300 font-mono font-bold text-emerald-900">
-                          {p.swineNameOrId || p.tagNumber}
-                        </td>
-                        <td className="p-2 border-r border-slate-300 font-semibold">{getFarmerDisplayName(p)}</td>
-                        <td className="p-2 border-r border-slate-300">Brgy. {p.barangay}</td>
-                        <td className="p-2 border-r border-slate-300">{p.breed} • {p.purpose}</td>
-                        <td className="p-2 border-r border-slate-300 text-right font-mono font-bold">{(p.weightKg || p.areaHa || 0).toFixed(registryPreferences.areaPrecision)} ha</td>
-                        <td className="p-2 border-r border-slate-300 text-right font-mono">{displayProduction(p)}</td>
-                        <td className="p-2 text-center font-bold text-[10px]">
-                          <span className="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800">
-                            {p.syncStatus || 'Live Synced'}
-                          </span>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-
-              {/* Signatories Footer */}
-              <div className="pt-8 grid grid-cols-2 gap-8 text-center">
-                <div>
-                  <p className="text-slate-500 mb-8">Prepared &amp; Inspected by:</p>
-                  <p className="font-bold border-t border-slate-400 pt-1 text-slate-900 uppercase">
-                    {registryPreferences.agriculturistName || currentUser?.name || municipalBranding.officeName}
-                  </p>
-                  <p className="text-[10px] text-slate-500">{registryPreferences.agriculturistTitle || municipalBranding.officeName}</p>
-                </div>
-                <div>
-                  <p className="text-slate-500 mb-8">Attested &amp; Approved by:</p>
-                  <p className="font-bold border-t border-slate-400 pt-1 text-slate-900 uppercase">
-                    ENGR. ARNALDO M. VALDEZ
-                  </p>
-                  <p className="text-[10px] text-slate-500">Municipal Agriculturist (MAO) - Silago, Southern Leyte</p>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 };

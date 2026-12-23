@@ -186,7 +186,7 @@ export function mapFarmerRowToParcel(row: any): FarmParcel {
     farmerMiddleName,
     farmerSuffix,
     barangay,
-    purok: row.purok || 'Purok 1',
+    purok: row.purok || '',
     address: residentialAddress,
     residential_address: residentialAddress,
     contactNumber,

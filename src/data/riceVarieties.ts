@@ -570,6 +570,8 @@ export function harvestInfo(parcel: FarmParcel, referenceDate?: Date) {
   )) return null;
   const growth = calculateCropGrowthStage(parcel.plantingDate,
     records[0]?.seedVariety || parcel.variety || parcel.breed, referenceDate);
-  if (growth.dap * 100 < 70 * growth.maturityDays) return null;
-  return { maturity: growth.percentageMaturity, estimatedDate: growth.estimatedHarvestDate, stage: growth.stage };
+  // Staff can mark a field ready earlier than the estimate.
+  const ready = Boolean(records[0]?.fieldNotes?.['Ready for harvest']);
+  if (!ready && growth.dap * 100 < 70 * growth.maturityDays) return null;
+  return { ready, maturity: growth.percentageMaturity, estimatedDate: growth.estimatedHarvestDate, stage: growth.stage };
 }
