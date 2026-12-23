@@ -251,10 +251,55 @@ body {
   border: 1px solid var(--color-gov-line-strong);
 }
 
-/* ---------- Portal shell ---------- */
+/* ---------- Portal shell ----------
+   Matches the office's Hinunangan Swine Registry workspace. */
 .app-portal {
+  --font-sans: "Inter", ui-sans-serif, system-ui, "Segoe UI", sans-serif;
+  --color-gov-canvas: #f4f7f9;
+  --color-gov-ink: #1c3025;
+  --color-gov-line: #dde5df;
+  --color-gov-green: #214e39;
+  --color-gov-forest: #214e39;
+  --color-gov-forest-dark: #173f30;
+  --silago-radius: 0.75rem;
+  font-family: var(--font-sans);
   color: var(--color-gov-ink);
   background: var(--color-gov-canvas);
+}
+
+@media screen {
+  .app-portal {
+    height: 100dvh;
+  }
+}
+
+.app-portal .gov-panel,
+.office-metric {
+  background: #ffffff;
+  border: 1px solid var(--color-gov-line);
+  border-radius: 1rem;
+  box-shadow: 0 4px 24px rgba(23, 60, 45, 0.03);
+}
+.app-portal .gov-panel-header {
+  padding: 1.125rem 1.5rem;
+}
+.app-portal .gov-btn {
+  border-radius: 0.75rem;
+}
+.office-metric-label {
+  color: #64748b;
+}
+.office-metric-lead {
+  background: linear-gradient(135deg, #173f30, #286044);
+  border-color: #173f30;
+}
+.office-metric-lead :is(.office-metric-label, .office-metric-note) {
+  color: #edf5df;
+}
+.sidebar-tile {
+  background: #0e3d2c;
+  border: 1px solid #047857;
+  border-radius: 0.75rem;
 }
 
 .app-portal.has-portal-wallpaper {
@@ -268,10 +313,9 @@ body {
 }
 
 .portal-topbar {
-  min-height: 64px;
-  border-color: var(--color-gov-line);
-  border-radius: 0;
-  box-shadow: none;
+  height: 78px;
+  background: #ffffff;
+  border-bottom: 1px solid var(--color-gov-line);
 }
 
 .portal-content {
@@ -325,7 +369,7 @@ body {
 }
 
 .portal-content [class~="rounded-xl"] {
-  border-radius: 0.3rem;
+  border-radius: 0.75rem;
 }
 
 .portal-content input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),

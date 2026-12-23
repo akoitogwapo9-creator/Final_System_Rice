@@ -1137,7 +1137,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onNavigateToLanding,
         </div>
       )}
 
-      <section className="sticky top-[52px] z-20 space-y-2 rounded-xl border border-blue-100 bg-white p-3 shadow-sm">
+      <section className="sticky top-0 z-20 space-y-2 rounded-xl border border-blue-100 bg-white p-3 shadow-sm">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h1 className="text-lg font-bold text-blue-950">Settings</h1>
           {activeSubTab !== 'appearance' && activeSubTab !== 'maintenance' && <div className="flex flex-wrap gap-2">

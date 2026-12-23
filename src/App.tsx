@@ -500,7 +500,40 @@ const AppContent: React.FC = () => {
 
       {/* Top Offline Detection & Queued Sync Banner */}
 
-        <div className={`app-portal relative z-10 flex ${activeTab === 'registry_form' ? 'h-dvh overflow-hidden' : 'min-h-screen'} ${bgActive && bgPhotoUrl ? 'has-portal-wallpaper bg-transparent' : 'bg-[#f4f6f1]'}`}>
+        <div className={`app-portal relative z-10 flex h-screen flex-col overflow-hidden ${bgActive && bgPhotoUrl ? 'has-portal-wallpaper bg-transparent' : 'bg-[#f4f6f1]'}`}>
+          <header className="portal-topbar flex shrink-0 items-center justify-between gap-4 px-4 sm:px-6">
+            <div className="flex min-w-0 items-center gap-3">
+              <button type="button" onClick={() => setMobileSidebarOpen(true)} className="rounded-xl border border-gov-line p-2 hover:bg-gov-canvas lg:hidden" title="Open Navigation Menu"><Menu className="h-5 w-5" /></button>
+              <button type="button" onClick={() => setIsSidebarCollapsed(!isSidebarCollapsed)} className="hidden rounded-xl border border-gov-line p-2 hover:bg-gov-canvas lg:flex" title={isSidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}>
+                {isSidebarCollapsed ? <PanelLeftOpen className="h-5 w-5" /> : <PanelLeftClose className="h-5 w-5" />}</button>
+              <RegistryLogos compact value={municipalBranding.appearance}/>
+              <div className="min-w-0">
+                <div className="flex items-center gap-2">
+                  <strong className="truncate text-[15px] font-extrabold uppercase tracking-tight">{municipalBranding?.municipalityName || 'Municipality of Silago'}</strong>
+                  <span className="hidden rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-800 sm:inline">{isCentralAdmin ? 'Admin' : permissions.isLftOfficer ? 'LFT Officer' : 'Staff'}</span>
+                </div>
+                <p className="hidden truncate text-[11px] font-semibold uppercase tracking-wide text-gov-muted sm:block">{municipalBranding?.registryTitle || 'Rice Farm Registry'} and Georeferencing</p>
+              </div>
+              <nav aria-label="Current page" className="ml-6 hidden items-center gap-3 text-[13px] text-gov-muted xl:flex"><span>Workspace</span><span aria-hidden="true">&rsaquo;</span>
+                <strong className="text-gov-ink">{activeTab === 'eartags' ? 'Rice Farm Records' : getHeaderTitle()}</strong></nav>
+            </div>
+            <div className="flex shrink-0 items-center gap-2 sm:gap-3">
+              {currentUser?.username === 'silago.test' && <span className="hidden gov-badge sm:inline-flex">Test account</span>}
+              <PWAInstallButton compact className="hidden sm:inline-flex" />
+              <select aria-label="Language" value={language} onChange={(event) => setLanguage(event.target.value === 'CEB' ? 'CEB' : 'EN')} className="hidden cursor-pointer rounded-xl border border-gov-line bg-white px-2 py-2 text-xs font-semibold sm:block"><option>EN</option><option>CEB</option></select>
+              <button type="button" aria-label="Open my account" title="My account" onClick={() => {
+                if (!currentUser) setIsLoginModalOpen(true);
+                else if (isCentralAdmin) setIsAdminProfileOpen(true);
+                else setIsLftAccountModalOpen(true);
+              }} className="flex cursor-pointer items-center gap-2.5 rounded-xl p-1 text-left hover:bg-gov-canvas">
+                <span className="flex h-9 w-9 items-center justify-center overflow-hidden rounded-xl bg-gov-green text-sm font-bold text-white">
+                  {currentUser?.photoUrl || (isCentralAdmin && adminProfile.photoUrl) ? <SafeImage src={currentUser?.photoUrl || (isCentralAdmin ? adminProfile.photoUrl : '')} alt="" fallbackType="farmer" className="h-full w-full object-cover" /> : (currentUser?.name || 'A').charAt(0)}</span>
+                <span className="hidden sm:block"><strong className="block text-xs">{currentUser?.name || 'Staff'}</strong><span className="block text-[11px] text-gov-muted">{currentUser?.title}</span></span>
+              </button>
+              <button type="button" onClick={handleSignOut} aria-label="Sign out from the header" title="Sign out" className="hidden rounded-xl p-2 text-gov-muted hover:bg-rose-50 hover:text-rose-700 sm:block"><LogOut className="h-4 w-4" /></button>
+            </div>
+          </header>
+          <div className="flex min-h-0 flex-1">
           {/* Mobile Sidebar Backdrop */}
           {mobileSidebarOpen && (
             <div
@@ -511,100 +544,17 @@ const AppContent: React.FC = () => {
 
           {/* Registry navigation */}
           <aside
-            style={{backgroundColor:sidebarColor(municipalBranding.appearance)}} className={`portal-sidebar fixed inset-y-0 left-0 z-50 bg-gov-forest text-white flex flex-col justify-between border-r border-gov-forest-dark transition-all duration-300 lg:translate-x-0 lg:static lg:h-dvh shrink-0 ${
-              mobileSidebarOpen ? 'translate-x-0 w-68' : '-translate-x-full lg:translate-x-0'
-            } ${isSidebarCollapsed ? 'lg:w-[70px]' : 'lg:w-68'}`}
+            style={{backgroundColor:sidebarColor(municipalBranding.appearance)}} className={`portal-sidebar fixed inset-y-0 left-0 z-50 bg-gov-forest text-white flex flex-col justify-between border-r border-gov-forest-dark transition-all duration-300 lg:translate-x-0 lg:static lg:h-full shrink-0 ${
+              mobileSidebarOpen ? 'translate-x-0 w-72' : '-translate-x-full lg:translate-x-0'
+            } ${isSidebarCollapsed ? 'lg:w-[70px]' : 'lg:w-64 xl:w-72'}`}
           >
             {/* Top Branding & Seals */}
             {!isSidebarCollapsed ? (
-              <div className="p-3.5 border-b border-white/10 space-y-2.5 shrink-0">
-                <div className="flex items-center justify-between">
-                  <RegistryLogos value={municipalBranding.appearance}/>
-                  <div className="flex items-center gap-1">
-                    {/* Mobile Sidebar Close Button */}
-                    <button
-                      type="button"
-                      onClick={() => setMobileSidebarOpen(false)}
-                      className="lg:hidden p-1.5 rounded-md text-slate-300 hover:text-white hover:bg-white/10"
-                    >
-                      <X className="w-5 h-5" />
-                    </button>
-                  </div>
-                </div>
-
-                <div>
-                  <div className="flex items-center justify-between gap-1.5">
-                    <span className="text-[9.5px] font-semibold px-1.5 py-0.5 rounded-sm bg-white/10 text-emerald-100 border border-white/15 uppercase tracking-wider inline-block">
-                      {isCentralAdmin ? 'Central Admin' : permissions.isLftOfficer ? 'LFT Officer' : 'Staff'}
-                    </span>
-                    {!isOnline ? (
-                      <button
-                        type="button"
-                        onClick={() => syncOfflineQueue()}
-                        className="flex items-center gap-1 text-[9.5px] font-semibold text-amber-300 hover:text-amber-200 transition cursor-pointer"
-                        title="Click to attempt synchronization"
-                      >
-                        <span className="w-1.5 h-1.5 rounded-full bg-amber-400" />
-                        <span>Offline ({offlineQueueCount})</span>
-                      </button>
-                    ) : offlineQueueCount > 0 ? (
-                      <button
-                        type="button"
-                        onClick={() => syncOfflineQueue()}
-                        className="flex items-center gap-1 text-[9.5px] font-semibold text-sky-300 hover:text-white transition cursor-pointer"
-                        title="Records queued offline. Click to upload now."
-                      >
-                        <span className="w-1.5 h-1.5 rounded-full bg-sky-400" />
-                        <span>Syncing ({offlineQueueCount})</span>
-                      </button>
-                    ) : (
-                      <div className="flex items-center gap-1 text-[9.5px] font-semibold text-emerald-300" title="Connected to Supabase Realtime">
-                        <span className={`w-1.5 h-1.5 rounded-full ${realtimeStatus === 'connected' ? 'bg-emerald-400' : 'bg-amber-400'}`} />
-                        <span>{realtimeStatus === 'connected' ? 'Live Synced' : realtimeStatus}</span>
-                      </div>
-                    )}
-                  </div>
-                  <span className="font-serif text-[13px] font-bold text-white block leading-snug mt-1.5">
-                    {municipalBranding?.registryTitle || 'Rice Farm Registry & GIS'}
-                  </span>
-                  <p className="text-[10px] text-white/65 leading-tight">
-                    {municipalBranding?.municipalityName || 'Municipality of Silago'} • {municipalBranding?.officeName || 'Municipal Agriculture Office'}
-                  </p>
-                </div>
-
-                {/* Action Button 1: + Register Farmer & Farm */}
-                {permissions.canAddParcels && <button
-                  type="button"
-                  onClick={() => {
-                    if (permissions.isPublicVisitor) {
-                      setIsLoginModalOpen(true);
-                      return;
-                    }
-                    setEditingParcel(null);
-                    setIsAddParcelOpen(true);
-                    setMobileSidebarOpen(false);
-                  }}
-                  className="w-full py-2 px-3 rounded border border-white/20 bg-gov-green hover:bg-emerald-800 text-white font-semibold text-xs flex items-center justify-center gap-2 transition cursor-pointer"
-                >
-                  <PlusCircle className="w-3.5 h-3.5 text-emerald-200" />
-                  <span>{permissions.isPublicVisitor ? 'Register (sign in first)' : 'Register farmer and farm'}</span>
-                </button>}
-
-                {/* Action Button 2: Separate Crop & Planting Form */}
-                {!permissions.isPublicVisitor && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setCropTargetParcel(null);
-                      setIsCropPlantingOpen(true);
-                      setMobileSidebarOpen(false);
-                    }}
-                    className="w-full py-1.5 px-3 rounded border border-white/15 bg-white/[0.06] hover:bg-white/12 text-white/95 font-semibold text-xs flex items-center justify-center gap-2 transition cursor-pointer"
-                  >
-                    <Wheat className="w-3.5 h-3.5 text-amber-300" />
-                    <span>Record planting</span>
-                  </button>
-                )}
+              <div className="mx-4 flex shrink-0 items-center gap-3 border-b border-emerald-800 py-4">
+                <RegistryLogos value={{...municipalBranding.appearance, logos: municipalBranding.appearance?.logos || [], color: municipalBranding.appearance?.color || 'Forest', square: false, size: 28}}/>
+                <div className="min-w-0 flex-1"><strong className="block truncate text-sm">{municipalBranding?.registryTitle || 'Rice Farm Registry'}</strong>
+                  <span className="block truncate text-[11px] text-emerald-100/80">Silago, Southern Leyte</span></div>
+                <button type="button" onClick={() => setMobileSidebarOpen(false)} aria-label="Close menu" className="rounded-lg p-1.5 hover:bg-white/10 lg:hidden"><X className="h-5 w-5" /></button>
               </div>
             ) : (
               /* Collapsed Mini Header for Desktop */
@@ -683,6 +633,47 @@ const AppContent: React.FC = () => {
 
             {/* Unified Accordion Sidebar Navigation Component */}
             <UnifiedSidebarNav showEvaluation={evaluationAvailable}
+              header={<>
+                <button type="button" onClick={() => { if (isCentralAdmin) setIsAdminProfileOpen(true); else setIsLftAccountModalOpen(true); setMobileSidebarOpen(false); }}
+                  className="sidebar-tile flex w-full items-center gap-3 p-3 text-left hover:brightness-125">
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-emerald-600 text-sm font-bold">
+                    {currentUser?.photoUrl || (isCentralAdmin && adminProfile.photoUrl) ? <SafeImage src={currentUser?.photoUrl || (isCentralAdmin ? adminProfile.photoUrl : '')} alt="" fallbackType="farmer" className="h-full w-full object-cover" /> : (currentUser?.name || 'A').charAt(0)}</span>
+                  <span className="min-w-0"><strong className="block truncate text-xs">{currentUser?.name || 'Staff'}</strong><span className="block truncate text-[11px] text-emerald-100/80">{currentUser?.title}</span></span>
+                </button>
+                {/* Action Button 1: + Register Farmer & Farm */}
+                {permissions.canAddParcels && <button
+                  type="button"
+                  onClick={() => {
+                    if (permissions.isPublicVisitor) {
+                      setIsLoginModalOpen(true);
+                      return;
+                    }
+                    setEditingParcel(null);
+                    setIsAddParcelOpen(true);
+                    setMobileSidebarOpen(false);
+                  }}
+                  className="sidebar-tile w-full px-3 py-2.5 hover:brightness-125 text-white font-bold text-xs flex items-center justify-center gap-2 transition cursor-pointer"
+                >
+                  <PlusCircle className="w-3.5 h-3.5 text-emerald-200" />
+                  <span>{permissions.isPublicVisitor ? 'Register (sign in first)' : 'Register farmer and farm'}</span>
+                </button>}
+
+                {/* Action Button 2: Separate Crop & Planting Form */}
+                {!permissions.isPublicVisitor && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCropTargetParcel(null);
+                      setIsCropPlantingOpen(true);
+                      setMobileSidebarOpen(false);
+                    }}
+                    className="sidebar-tile w-full px-3 py-2.5 hover:brightness-125 text-white font-bold text-xs flex items-center justify-center gap-2 transition cursor-pointer"
+                  >
+                    <Wheat className="w-3.5 h-3.5 text-amber-300" />
+                    <span>Record planting</span>
+                  </button>
+                )}
+              </>}
               activeTab={activeTab}
               onNavigateTab={(tab) => {
                 handleNavigateToPortalTab(tab);
@@ -712,32 +703,11 @@ const AppContent: React.FC = () => {
             {/* Bottom Controls */}
             {!isSidebarCollapsed ? (
               <div className="p-3 border-t border-white/10 space-y-2 text-xs shrink-0">
-                {/* Language Switcher */}
-                <div className="flex items-center justify-between text-[11px] text-slate-400">
-                  <span>Language</span>
-                  <div className="flex items-center bg-white/5 p-0.5 rounded-lg border border-white/10 gap-0.5">
-                    <button
-                      type="button"
-                      onClick={() => setLanguage('EN')}
-                      className={`px-2 py-0.5 rounded text-[10px] font-bold transition cursor-pointer ${
-                        language === 'EN' ? 'bg-emerald-600 text-white' : 'text-slate-400 hover:text-white'
-                      }`}
-                    >
-                      EN
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setLanguage('CEB')}
-                      className={`px-2 py-0.5 rounded text-[10px] font-bold transition cursor-pointer ${
-                        language === 'CEB' ? 'bg-emerald-600 text-white' : 'text-slate-400 hover:text-white'
-                      }`}
-                    >
-                      CEB
-                    </button>
-                  </div>
-                </div>
-
-                <button type="button" onClick={()=>{setMobileSidebarOpen(false); setViewMode('landing'); window.scrollTo(0,0);}} className="w-full block rounded border border-white/20 p-2 text-center text-xs text-white hover:bg-white/10">View landing page</button>
+                <button type="button" onClick={() => { if (!isOnline || offlineQueueCount) void syncOfflineQueue(); }} className="flex w-full items-center gap-2 px-1 text-left text-[11px] text-emerald-100/80">
+                  <span className={`h-2 w-2 rounded-full ${!isOnline || offlineQueueCount ? 'bg-amber-400' : realtimeStatus === 'connected' ? 'bg-emerald-400' : 'bg-amber-400'}`} />
+                  {!isOnline ? `Offline, ${offlineQueueCount} waiting` : offlineQueueCount ? `${offlineQueueCount} records to upload` : realtimeStatus === 'connected' ? 'Live synced' : 'Connecting'}
+                </button>
+                <button type="button" onClick={()=>{setMobileSidebarOpen(false); setViewMode('landing'); window.scrollTo(0,0);}} className="sidebar-tile w-full block p-2 text-center text-xs font-bold text-white hover:brightness-125">View landing page</button>
                 {/* Sign Out Button */}
                 <button
                   type="button"
@@ -773,83 +743,7 @@ const AppContent: React.FC = () => {
           </aside>
 
           {/* Main Content Area */}
-          <div className={`flex h-dvh min-w-0 flex-1 flex-col ${activeTab === 'registry_form' ? 'overflow-hidden' : 'overflow-y-auto'}`}>
-            {/* Flush Formal Office Top Header Bar */}
-            <header className="portal-topbar bg-white border-b border-gov-line px-4 sm:px-6 py-2.5 flex items-center justify-between sticky top-0 z-30 gap-4 shrink-0">
-              <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
-                {/* Mobile sidebar toggle button */}
-                <button
-                  type="button"
-                  onClick={() => setMobileSidebarOpen(true)}
-                  className="lg:hidden p-1.5 rounded border border-gov-line text-gov-muted hover:bg-gov-canvas transition cursor-pointer"
-                  title="Open Navigation Menu"
-                >
-                  <Menu className="w-4 h-4" />
-                </button>
-
-                {/* Desktop sidebar collapse/expand toggle button */}
-                <button
-                  type="button"
-                  onClick={() => setIsSidebarCollapsed(!isSidebarCollapsed)}
-                  className="hidden lg:flex p-1.5 rounded border border-gov-line text-gov-muted hover:bg-gov-canvas hover:text-gov-ink transition cursor-pointer"
-                  title={isSidebarCollapsed ? "Expand Sidebar (Full labels)" : "Collapse Sidebar (Icon rail)"}
-                >
-                  {isSidebarCollapsed ? (
-                    <PanelLeftOpen className="w-4 h-4 text-gov-green" />
-                  ) : (
-                    <PanelLeftClose className="w-4 h-4" />
-                  )}
-                </button>
-
-                <div className="min-w-0">
-                  <h1 className="truncate text-lg font-bold leading-tight text-gov-ink">{activeTab === 'eartags' ? 'Rice farm records' : getHeaderTitle()}</h1>
-                  <p className="truncate text-xs text-gov-muted">{municipalBranding?.officeName || 'Municipal Agriculture Office'}, {new Date().toLocaleDateString('en-PH', { weekday: 'long', month: 'long', day: 'numeric' })}</p>
-                </div>
-              </div>
-
-              <div className="flex items-center gap-2 shrink-0">
-                {currentUser?.username === 'silago.test' && (
-                  <span className="hidden sm:inline-flex gov-badge gov-badge-gold uppercase tracking-wide">
-                    Test Account
-                  </span>
-                )}
-                {/* PWA Install Button */}
-                <PWAInstallButton compact className="hidden sm:inline-flex" />
-
-                {/* Clean Rectangular Office User Menu */}
-                <button type="button" aria-label="Open my account"
-                  onClick={() => {
-                    if (!currentUser) setIsLoginModalOpen(true);
-                    else if (isCentralAdmin) setIsAdminProfileOpen(true);
-                    else setIsLftAccountModalOpen(true);
-                  }}
-                  className="flex items-center gap-2 px-2.5 py-1 rounded border border-gov-line bg-white hover:bg-gov-canvas transition cursor-pointer ml-1"
-                  title="My account"
-                >
-                  <div className="w-7 h-7 rounded-sm bg-gov-forest text-white font-semibold flex items-center justify-center text-xs overflow-hidden">
-                    {currentUser?.photoUrl || (isCentralAdmin && adminProfile.photoUrl) ? (
-                      <SafeImage
-                        src={currentUser?.photoUrl || (isCentralAdmin ? adminProfile.photoUrl : '')}
-                        alt="Avatar"
-                        fallbackType="farmer"
-                        className="w-full h-full object-cover"
-                      />
-                    ) : (
-                      <span>{currentUser?.name ? currentUser.name.charAt(0) : (isCentralAdmin ? 'A' : permissions.isLftOfficer ? 'L' : 'P')}</span>
-                    )}
-                  </div>
-                  <div className="hidden sm:flex flex-col text-left">
-                    <span className="text-xs font-semibold text-gov-ink leading-tight">
-                      {currentUser?.name || 'Staff'}
-                    </span>
-                    <span className="text-[10px] text-gov-muted leading-tight">
-                      {currentUser?.title || 'View-Only Mode · Sign In to Edit'}
-                    </span>
-                  </div>
-                </button>
-              </div>
-            </header>
-
+          <div className={`flex h-full min-w-0 flex-1 flex-col ${activeTab === 'registry_form' ? 'overflow-hidden' : 'overflow-y-auto'}`}>
             {/* Body View Area */}
             <main data-tab={activeTab} className={`portal-content min-h-0 flex-1 ${activeTab === 'registry_form' ? 'overflow-hidden p-2 sm:p-3' : 'p-4 sm:p-5 lg:p-6'} ${bgActive && bgPhotoUrl ? 'bg-transparent' : 'bg-gov-canvas'}`}>
               {activeTab === 'dashboard' && isCentralAdmin && (
@@ -1050,6 +944,7 @@ const AppContent: React.FC = () => {
               {activeTab === 'account' && currentUser && <><AccountProfileView onSignOut={handleSignOut} />{(import.meta as any).env.VITE_STAFF_MFA==='true' && <StaffSecurity/>}</>}
               {activeTab === 'registry_form' && isCentralAdmin && <RegistryFormCustomizationView />}
             </main>
+          </div>
           </div>
         </div>
 

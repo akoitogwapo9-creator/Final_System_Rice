@@ -230,7 +230,7 @@ export const OfficePanel: React.FC<OfficePanelProps> = ({
       </div>
       {rightContent && <div className="flex items-center gap-2 flex-wrap">{rightContent}</div>}
     </div>
-    <div className={noPadding ? '' : 'p-4'}>{children}</div>
+    <div className={noPadding ? '' : 'p-5 sm:p-6'}>{children}</div>
   </section>
 );
 
@@ -251,28 +251,23 @@ export const OfficeKpiStrip: React.FC<{ items: OfficeKpiItem[] }> = ({ items }) 
       ? 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-4'
       : 'grid-cols-1 min-[440px]:grid-cols-2 xl:grid-cols-5';
 
+  const tones = ['text-emerald-700 bg-emerald-50 border-emerald-200', 'text-amber-700 bg-amber-50 border-amber-200', 'text-sky-700 bg-sky-50 border-sky-200',
+    'text-indigo-700 bg-indigo-50 border-indigo-200', 'text-teal-700 bg-teal-50 border-teal-200'];
   return (
-    <section
-      className={`grid ${colsClass} bg-white border border-gov-line rounded divide-y min-[440px]:divide-y-0 min-[440px]:divide-x divide-gov-line overflow-hidden`}
-    >
-      {items.map(({ label, value, note, icon: Icon, valueToneClass }) => (
-        <article key={label} className="px-4 py-3.5 flex flex-col justify-between">
+    <section className={`grid ${colsClass} gap-4`}>
+      {items.map(({ label, value, note, icon: Icon, valueToneClass }, index) => {
+        const tone = tones[index % tones.length];
+        return <article key={label} className={`office-metric flex min-h-40 flex-col justify-between p-5 ${index ? '' : 'office-metric-lead'}`}>
           <div className="flex items-center justify-between gap-2">
-            <span className="text-[11px] font-semibold text-gov-muted">
-              {label}
-            </span>
-            {Icon && <Icon className="w-4 h-4 text-gov-muted/70 shrink-0" />}
+            <span className="office-metric-label text-[11px] font-bold uppercase tracking-wider">{label}</span>
+            {Icon && <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border ${tone}`}><Icon className="h-4 w-4" /></span>}
           </div>
-          <div
-            className={`mt-2 text-2xl font-bold tracking-tight tabular-nums ${
-              valueToneClass || 'text-gov-ink'
-            }`}
-          >
-            {value}
+          <div className="mt-4">
+            <div className={`text-3xl font-extrabold tracking-tight tabular-nums ${index ? valueToneClass || 'text-gov-ink' : 'text-white'}`}>{value}</div>
+            <div className={`office-metric-note mt-1 text-[11px] font-semibold ${tone.split(' ')[0]}`}>{note}</div>
           </div>
-          <div className="mt-1 text-[11px] text-gov-muted">{note}</div>
-        </article>
-      ))}
+        </article>;
+      })}
     </section>
   );
 };

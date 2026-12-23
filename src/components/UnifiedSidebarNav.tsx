@@ -32,6 +32,7 @@ interface UnifiedSidebarNavProps {
   isSidebarCollapsed: boolean;
   showEvaluation: boolean;
   parcelsCount: number;
+  header?: React.ReactNode;
 }
 
 export const UnifiedSidebarNav: React.FC<UnifiedSidebarNavProps> = ({
@@ -43,7 +44,8 @@ export const UnifiedSidebarNav: React.FC<UnifiedSidebarNavProps> = ({
   isCentralAdmin,
   isSidebarCollapsed,
   showEvaluation,
-  parcelsCount
+  parcelsCount,
+  header
 }) => {
   const { t } = useApp();
   const [navSearchQuery, setNavSearchQuery] = useState('');
@@ -221,15 +223,16 @@ export const UnifiedSidebarNav: React.FC<UnifiedSidebarNavProps> = ({
 
   // Expanded formal office sidebar navigation
   return (
-    <div className="flex-1 overflow-y-auto sidebar-scroll px-3 py-2.5 space-y-3">
+    <div className="flex-1 overflow-y-auto sidebar-scroll space-y-3 px-4 py-4">
+      <label className="sidebar-tile flex items-center gap-2 px-3"><Search className="h-4 w-4 shrink-0 opacity-70" />
+        <input type="search" aria-label="Find a page" placeholder="Find a page..." value={navSearchQuery} onChange={(event) => setNavSearchQuery(event.target.value)}
+          className="w-full min-w-0 bg-transparent py-3 text-sm outline-none placeholder:text-current placeholder:opacity-60" /></label>
+      {header}
       {menuGroups.map(group => {
         const items = filteredPrimary.filter(item => group.tabs.includes(item.tab));
         if (isCentralAdmin && group.title === 'Administration') items.push(...filteredAdmin);
         if (!items.length) return null;
-        return <div key={group.title} className="space-y-0.5">
-          <div className="px-2.5 pb-1 text-xs font-semibold text-white/65">
-            {group.title}
-          </div>
+        return <div key={group.title} className="space-y-1">
           {items.map((item) => {
           const Icon = item.icon;
           const isActive = activeTab === item.tab;
@@ -238,20 +241,20 @@ export const UnifiedSidebarNav: React.FC<UnifiedSidebarNavProps> = ({
               key={item.id}
               type="button"
               onClick={() => onNavigateTab(item.tab)}
-              className={`w-full flex items-center justify-between px-2.5 py-2 rounded-md text-[13.5px] transition cursor-pointer ${
+              className={`w-full flex items-center justify-between rounded-[10px] px-3.5 py-2.5 text-[13px] transition cursor-pointer ${
                 isActive
-                  ? 'bg-white text-gov-forest font-semibold'
-                  : 'text-white/80 hover:text-white hover:bg-white/8 font-medium'
+                  ? 'bg-emerald-600 text-white font-bold shadow-[inset_3px_0_0_#c7dc96]'
+                  : 'text-emerald-50 hover:bg-white/10 font-semibold'
               }`}
             >
               <div className="flex items-center gap-2.5 truncate">
-                <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-gov-green' : 'text-white/65'}`} />
+                <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-white' : 'text-emerald-300'}`} />
                 <span className="truncate">{item.label}</span>
               </div>
               {item.badge !== undefined && (
                 <span
                   className={`text-[10px] font-semibold px-1.5 py-0.5 rounded-sm tabular-nums ${
-                    isActive ? 'bg-gov-green-soft text-gov-forest' : 'bg-white/10 text-white/80'
+                    isActive ? 'bg-white/20 text-white' : 'bg-emerald-600 text-white'
                   }`}
                 >
                   {item.badge}

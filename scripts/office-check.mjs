@@ -100,6 +100,9 @@ try {
     await page.getByText('assistance program open').waitFor();
     await fits('Dashboard');
     await shot('dashboard');
+    await page.getByRole('heading', { name: 'Rice Farm Visual Analytics & Charts' }).scrollIntoViewIfNeeded();
+    await page.getByRole('heading', { name: 'Barangay Coverage Ranking' }).evaluate(node => node.scrollIntoView({ block: 'center' }));
+    await shot('dashboard-lower');
 
     if (width < 1024) await page.getByTitle('Open Navigation Menu').click();
     await page.getByRole('button', { name: 'Crops & Seed Distribution' }).click();

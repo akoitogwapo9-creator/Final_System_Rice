@@ -3,7 +3,7 @@ import React, { useRef, useState } from 'react';
 import { useApp } from '../context/AppContext';
 import { ArrowLeft, ArrowRight, Plus, Trash2 } from 'lucide-react';
 
-const colors = { Forest: '#14352a', Ocean: '#103654', Teal: '#034940', Slate: '#283547' };
+const colors = { Forest: '#062117', Ocean: '#103654', Teal: '#034940', Slate: '#283547' };
 const originals = ['Agriculture', 'Municipality', 'Bag-ong Silago'];
 export type Appearance = {
   logos: { name: string; src: string }[];

@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { ClipboardCheck } from 'lucide-react';
 import { harvestBoard, inputTotals, latestUpdates } from '../data/farmPlan';
 import { getParcelSeasonOptions, getShortSeasonName, matchesSeasonFilter, seasonOrder, ACTIVE_SEASON } from '../data/seasonalProduction';
 import { landConflicts } from '../data/landOverlap';
@@ -21,10 +22,11 @@ export function OfficeTasks({ parcels, programs, onNavigate }: { parcels: FarmPa
       { count: programs.filter((program) => program.status === 'Active').length, one: 'assistance program open', many: 'assistance programs open', tab: 'subsidies' }
     ] as { count: number; one: string; many: string; tab: PortalTab }[];
   }, [parcels, programs]);
-  return <section aria-label="Office tasks" className="grid gap-px overflow-hidden rounded-lg border border-gov-line bg-gov-line sm:grid-cols-2 xl:grid-cols-4">
-    {tasks.map((task) => <button type="button" key={task.many} onClick={() => onNavigate(task.tab)} className="flex items-baseline gap-3 bg-white px-4 py-3 text-left hover:bg-gov-green-soft">
-      <strong className={`text-2xl tabular-nums ${task.count ? 'text-gov-green' : 'text-gov-muted'}`}>{task.count}</strong>
-      <span className="text-sm">{task.count === 1 ? task.one : task.many}</span></button>)}
+  return <section aria-label="Office tasks" className="office-metric flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-xs">
+    <strong className="flex items-center gap-2"><span className="flex h-6 w-6 items-center justify-center rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-700"><ClipboardCheck className="h-3.5 w-3.5" /></span>Office tasks</strong>
+    <div className="flex flex-wrap items-center gap-1 sm:gap-2">{tasks.map((task) => <button type="button" key={task.many} onClick={() => onNavigate(task.tab)} className="cursor-pointer rounded-lg px-2.5 py-1.5 text-left text-slate-600 hover:bg-slate-100 hover:text-slate-900">
+      <strong className={`mr-1 tabular-nums ${task.count ? 'text-emerald-700' : 'text-slate-500'}`}>{task.count}</strong>
+      <span>{task.count === 1 ? task.one : task.many}</span></button>)}</div>
   </section>;
 }
 

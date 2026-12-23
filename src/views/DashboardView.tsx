@@ -32,7 +32,7 @@ type DashboardMetric = 'ecosystem' | 'barangay' | 'crop' | 'yield' | 'gps';
 type ChartStyle = 'pie' | 'donut' | 'bar' | 'rank' | 'area' | 'line';
 type Segment = { name: string; value: number; color: string; description: string };
 
-const PALETTE = ['#1b4332', '#2563eb', '#b45309', '#4f46e5', '#0e7490', '#be185d', '#4d7c0f', '#c2410c'];
+const PALETTE = ['#059669', '#2563eb', '#9333ea', '#d97706', '#0d9488', '#be185d', '#4d7c0f', '#c2410c'];
 
 const areaOf = (parcel: FarmParcel) => Number(parcel.areaHa || parcel.weightKg || 0);
 const validGps = (parcel: FarmParcel) =>
@@ -130,10 +130,10 @@ function getSegments(metric: DashboardMetric, parcels: FarmParcel[]): Segment[] 
     return result.filter((segment) => segment.value > 0);
   }
   const categories = [
-    { name: 'Irrigated Lowland', color: '#1b4332', description: 'Irrigation-supported rice farms' },
-    { name: 'Hybrid Rice', color: '#4f46e5', description: 'Hybrid seed production' },
-    { name: 'Upland Rice', color: '#b45309', description: 'Upland agro-ecosystem' },
-    { name: 'Rainfed Lowland', color: '#0e7490', description: 'Rainfed rice production' }
+    { name: 'Irrigated Lowland', color: '#059669', description: 'Irrigation-supported rice farms' },
+    { name: 'Hybrid Rice', color: '#9333ea', description: 'Hybrid seed production' },
+    { name: 'Upland Rice', color: '#d97706', description: 'Upland agro-ecosystem' },
+    { name: 'Rainfed Lowland', color: '#2563eb', description: 'Rainfed rice production' }
   ];
   const classify = (parcel: FarmParcel) => {
     const profile = `${parcel.purpose || ''} ${parcel.ecosystem || ''} ${parcel.seedType || ''}`;
@@ -166,7 +166,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   const { parcels, lftAccounts, permissions, barangayProfiles, registryPreferences, landingPageConfig, subsidyPrograms } = useApp();
   const [selectedBarangay, setSelectedBarangay] = useState('ALL');
   const [metric, setMetric] = useState<DashboardMetric>('ecosystem');
-  const [chartStyle, setChartStyle] = useState<ChartStyle>('bar');
+  const [chartStyle, setChartStyle] = useState<ChartStyle>('pie');
 
   const visibleParcels = useMemo(
     () =>
@@ -261,10 +261,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   ];
 
   const chartOptions: { key: ChartStyle; label: string }[] = [
-    { key: 'bar', label: 'Bar' },
-    { key: 'rank', label: 'Rank' },
     { key: 'pie', label: 'Pie' },
     { key: 'donut', label: 'Donut' },
+    { key: 'bar', label: 'Bar' },
+    { key: 'rank', label: 'Rank' },
     { key: 'area', label: 'Area' },
     { key: 'line', label: 'Line' }
   ];
@@ -311,133 +311,37 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   };
 
   return (
-    <main className="mx-auto w-full max-w-7xl space-y-4">
-      {/* Official Office Header & Action Toolbar */}
-      <header className="bg-white border border-gov-line border-t-2 border-t-gov-forest rounded overflow-hidden">
-        <div className="px-5 py-4">
-          <h1 className="gov-heading mt-1 text-lg sm:text-xl">
-            Municipal Rice Registry Dashboard
-          </h1>
-          <p className="mt-0.5 text-xs text-gov-muted">
-            Production monitoring, georeferencing verification, and seasonal harvest schedule across 15 barangays.
-          </p>
+    <div className="mx-auto w-full max-w-7xl space-y-6">
+      <div className="flex flex-col justify-between gap-6 xl:flex-row xl:items-center">
+        <div>
+          <p className="flex flex-wrap items-center gap-2 text-xs text-slate-500"><span className="rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-emerald-800">Official rice registry</span>Silago, Southern Leyte</p>
+          <h1 className="mt-2 max-w-xl text-3xl font-extrabold leading-tight tracking-tight text-gov-ink sm:text-[34px]">Silago Rice Farm Registry &amp; Georeferencing</h1>
+          <p className="mt-1 text-xs text-slate-500">{selectedName}. {totalYield.toFixed(2)} MT projected, {todayCount} registered today, {activeLfts} active LFT {activeLfts === 1 ? 'officer' : 'officers'}.</p>
         </div>
-
-        <div className="bg-gov-canvas/70 border-t border-gov-line px-5 py-2.5 flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-2">
-            <label className="inline-flex items-center gap-1.5 rounded border border-gov-line-strong bg-white px-2.5 py-1.5 text-xs text-gov-ink">
-              <MapPin className="h-3.5 w-3.5 text-gov-muted shrink-0" />
-              <span className="font-semibold">Scope:</span>
-              <select
-                value={selectedBarangay}
-                onChange={(event) => setSelectedBarangay(event.target.value)}
-                className="max-w-48 cursor-pointer border-0 bg-transparent text-xs font-semibold text-gov-ink outline-none py-0"
-                style={{ minHeight: 'unset' }}
-              >
-                <option value="ALL">All 15 Barangays</option>
-                {(['coastal', 'inland'] as const).map((sector) => <option key={sector} value={'SECTOR:' + sector}>{getPublicSectorLabel(sector, landingPageConfig)}</option>)}
-                {getBarangayClassifications(barangayProfiles).map((zone) => (
-                  <optgroup key={zone} label={zone}>
-                    {BARANGAYS.filter((barangay) => getBarangayZone(barangay.name, barangayProfiles) === zone).map((barangay) => (
-                      <option key={barangay.name} value={barangay.name}>Brgy. {getBarangayLabel(barangay.name, barangayProfiles)}</option>
-                    ))}
-                  </optgroup>
-                ))}
-              </select>
-            </label>
-
-            {permissions.canExportDatabase && (
-              <button
-                type="button"
-                onClick={exportMasterlist}
-                className="gov-btn gov-btn-secondary"
-              >
-                <Download className="h-3.5 w-3.5 text-gov-muted" />
-                <span>Export CSV</span>
-              </button>
-            )}
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            {permissions.canAddParcels && (
-              <button
-                type="button"
-                onClick={onOpenAddParcel}
-                className="gov-btn gov-btn-secondary"
-              >
-                <Plus className="h-3.5 w-3.5 text-gov-green" />
-                <span>Register Farmer &amp; Farm</span>
-              </button>
-            )}
-
-            {permissions.canAddParcels && onOpenCropPlanting && (
-              <button
-                type="button"
-                onClick={onOpenCropPlanting}
-                className="gov-btn gov-btn-secondary"
-              >
-                <Wheat className="h-3.5 w-3.5 text-gov-gold" />
-                <span>Crop &amp; Planting Form</span>
-              </button>
-            )}
-
-            <button
-              type="button"
-              onClick={() => onNavigateToTab('map')}
-              className="gov-btn gov-btn-primary"
-            >
-              <MapPinned className="h-3.5 w-3.5" />
-              <span>Open GIS Map</span>
-            </button>
-          </div>
+        <div className="flex flex-wrap items-center gap-2.5 xl:max-w-xl xl:justify-end">
+          {permissions.canExportDatabase && <button type="button" onClick={exportMasterlist} className="gov-btn gov-btn-secondary"><Download className="h-4 w-4" /> Export CSV</button>}
+          <label className="flex items-center gap-2 rounded-xl border border-gov-line bg-white px-3 text-xs font-bold text-slate-600"><MapPin className="h-4 w-4" />Barangay
+            <select value={selectedBarangay} onChange={(event) => setSelectedBarangay(event.target.value)} className="max-w-44 cursor-pointer border-0 bg-transparent py-2 text-xs font-extrabold text-gov-ink">
+              <option value="ALL">All 15 Barangays</option>
+              {(['coastal', 'inland'] as const).map((sector) => <option key={sector} value={'SECTOR:' + sector}>{getPublicSectorLabel(sector, landingPageConfig)}</option>)}
+              {getBarangayClassifications(barangayProfiles).map((zone) => <optgroup key={zone} label={zone}>
+                {BARANGAYS.filter((barangay) => getBarangayZone(barangay.name, barangayProfiles) === zone).map((barangay) =>
+                  <option key={barangay.name} value={barangay.name}>Brgy. {getBarangayLabel(barangay.name, barangayProfiles)}</option>)}
+              </optgroup>)}
+            </select></label>
+          {permissions.canAddParcels && <button type="button" onClick={onOpenAddParcel} className="gov-btn gov-btn-secondary"><Plus className="h-4 w-4" /> Farm registration</button>}
+          {permissions.canAddParcels && onOpenCropPlanting && <button type="button" onClick={onOpenCropPlanting} className="gov-btn gov-btn-secondary"><Wheat className="h-4 w-4" /> Record planting</button>}
+          <button type="button" onClick={() => onNavigateToTab('map')} className="gov-btn gov-btn-primary"><MapPinned className="h-4 w-4" /> GIS Rice Map</button>
         </div>
-      </header>
+      </div>
 
       {/* Primary KPI Summary Strip */}
-      <OfficeTasks parcels={visibleParcels} programs={subsidyPrograms} onNavigate={onNavigateToTab} />
       <OfficeKpiStrip items={kpiItems} />
-
-      {/* Compact Registry Operations Status Line */}
-      <section className="bg-white border border-gov-line rounded px-4 py-2 text-[11px] flex flex-wrap items-center justify-between gap-2 text-gov-muted">
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-          <span>
-            <strong className="text-gov-ink">Coverage:</strong> {selectedName}
-          </span>
-          <span>
-            <strong className="text-gov-ink">Projected Yield:</strong> {totalYield.toFixed(2)} MT
-          </span>
-          <span>
-            <strong className="text-gov-ink">Registered Today:</strong> {todayCount}
-          </span>
-          <span>
-            <strong className="text-gov-ink">Active LFT Officers:</strong> {activeLfts}
-          </span>
-        </div>
-
-        <div className="flex items-center gap-3">
-          <button
-            type="button"
-            onClick={() => onNavigateToTab('eartags')}
-            className="font-semibold text-gov-green hover:underline cursor-pointer"
-          >
-            View Masterlist &rarr;
-          </button>
-          <button
-            type="button"
-            onClick={() => onNavigateToTab('reports')}
-            className="font-semibold text-gov-green hover:underline cursor-pointer"
-          >
-            Print Official Reports &rarr;
-          </button>
-        </div>
-      </section>
-
-      <SeasonProductionPanel parcels={visibleParcels} onSelectParcel={onSelectParcel} />
-      <LatestUpdates parcels={visibleParcels} onSelectParcel={onSelectParcel} />
+      <OfficeTasks parcels={visibleParcels} programs={subsidyPrograms} onNavigate={onNavigateToTab} />
 
       {/* Registry Analytics & Distribution Panel */}
       <OfficePanel
-        title="Registry Analytics & Distribution"
+        title="Rice Farm Visual Analytics & Charts"
         subtitle="Filter municipal agricultural metrics and inspect category totals."
         rightContent={
           <>
@@ -538,7 +442,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       </OfficePanel>
 
       {/* Operational Breakdown Row */}
-      <section className="grid gap-4 lg:grid-cols-12">
+      <section className="grid gap-6 lg:grid-cols-12">
         <div className="lg:col-span-6">
           <OfficePanel
             title="Rice Crop Stage Summary"
@@ -562,7 +466,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                         {stage.value} farms ({pct}%)
                       </span>
                     </div>
-                    <div className="h-2 overflow-hidden rounded-xs bg-slate-100 border border-slate-200/70">
+                    <div className="h-3 overflow-hidden rounded-full bg-slate-100">
                       <div
                         className="h-full transition-all"
                         style={{
@@ -615,9 +519,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                           {row.count} farms &middot; {row.area.toFixed(2)} ha
                         </span>
                       </span>
-                      <span className="block h-2 overflow-hidden rounded-xs bg-slate-100 border border-slate-200/70">
+                      <span className="block h-2.5 overflow-hidden rounded-full bg-slate-100">
                         <span
-                          className="block h-full bg-emerald-800"
+                          className="block h-full rounded-full bg-emerald-700"
                           style={{
                             width: `${Math.max(4, (row.area / Math.max(1, barangayStats[0].area)) * 100)}%`
                           }}
@@ -722,7 +626,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           </table>
         </div>
       </OfficePanel>
-    </main>
+      <SeasonProductionPanel parcels={visibleParcels} onSelectParcel={onSelectParcel} />
+      <LatestUpdates parcels={visibleParcels} onSelectParcel={onSelectParcel} />
+    </div>
   );
 };
 
