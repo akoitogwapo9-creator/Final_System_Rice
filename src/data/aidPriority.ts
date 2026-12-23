@@ -177,6 +177,12 @@ export function findDuplicateAid<T extends AidCheckEntry>(entries: T[]) {
   });
 }
 
+/** The date of a saved time in the Philippines. */
+export const releaseDate = (time?: string) => {
+  const at = Date.parse(time || '');
+  return Number.isFinite(at) ? new Date(at + 8 * 3600000).toISOString().slice(0, 10) : '';
+};
+
 export interface AidEntry { id: string; date: string; category: SubsidyCategory; item: string; quantity: string; receipt: string; programId?: string }
 export interface AidSources { releases: DistributionEntry[]; history: SubsidyHistoryEntry[]; claims: SubsidyClaimRecord[] }
 
@@ -187,7 +193,7 @@ export function farmerAid(parcel: FarmParcel, parcels: FarmParcel[], { releases,
   const logged = new Set(history.map((entry) => entry.id));
   return [
     ...releases.filter((entry) => entry.entry_type === 'Release' && tags.has(entry.parcel_id || '')).map((entry): AidEntry => ({
-      id: entry.id, date: (entry.recorded_at || '').slice(0, 10), category: entry.category === 'Seed' ? 'Seedlings / Seeds' : 'Fertilizer',
+      id: entry.id, date: releaseDate(entry.recorded_at), category: entry.category === 'Seed' ? 'Seedlings / Seeds' : 'Fertilizer',
       item: entry.item, quantity: `${entry.quantity} ${entry.unit}`, receipt: entry.acknowledgment || '', programId: entry.program_id
     })),
     ...history.filter((entry) => tags.has(entry.parcelTag)).map((entry): AidEntry => ({

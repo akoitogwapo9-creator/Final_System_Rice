@@ -236,6 +236,23 @@ export const CEBUANO: Record<string, string> = {
   // Contact
   'OFFICE HOURS & HOTLINE': 'ORAS SA OPISINA UG HOTLINE',
   'OFFICE CONTACT': 'KONTAK SA OPISINA',
+
+  // Published assistance programs
+  'Seed and fertilizer programs': 'Mga programa sa binhi ug abono',
+  'Open now': 'Bukas na karon',
+  'Coming soon': 'Umaabot na',
+  'Release day': 'Adlaw sa paghatag',
+  'Release started': 'Nagsugod ang paghatag',
+  'Ask your LFT for the date': 'Pangutan-a ang inyong LFT sa petsa',
+  'Where': 'Asa',
+  'Municipal Agriculture Office': 'Municipal Agriculture Office',
+  'For': 'Alang sa',
+  'Farmers in all barangays': 'Mga mag-uuma sa tanang barangay',
+  'How much': 'Pila',
+  'What to bring': 'Unsay dad-on',
+  'A valid ID and your RSBSA number': 'Balido nga ID ug ang inyong RSBSA number',
+  'Supplies are limited. Ask your LFT if you are on the approved list before you travel.':
+    'Limitado ang suplay. Pangutan-a una ang inyong LFT kung naa ka sa aprobadong listahan sa dili pa ka mobiyahe.',
 };
 
 export function landingText(language: Language, text: string): string {

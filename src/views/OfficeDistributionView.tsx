@@ -4,8 +4,10 @@ import { useApp } from '../context/AppContext';
 import { farmLabel, farmerKey, groupFarmerParcels } from '../data/officeRegistry';
 import { isUserAuthorizedForBarangay } from '../data/barangays';
 import { landConflicts } from '../data/landOverlap';
-import { farmerAid, matchesWords, seasonKey, suggestedAmount } from '../data/aidPriority';
+import { farmerAid, matchesWords, releaseDate, seasonKey, suggestedAmount } from '../data/aidPriority';
 import { DistributionBoard } from '../components/DistributionBoard';
+import { SupplyPlan } from '../components/SupplyPlan';
+import { saveCsv } from '../utils/download';
 import { PageHead } from './OfficeViews';
 import { getParcelSeasonOptions } from '../data/seasonalProduction';
 import { supabaseClient } from '../utils/supabaseClient';
@@ -116,7 +118,7 @@ export function OfficeDistributionView({ onOpenCrops, target, section = 'release
       const key = keys.get(tag || '');
       if (key && (!date || date >= halfYear)) served.set(key, (served.get(key) || new Set()).add(kind));
     };
-    log.filter((entry) => entry.entry_type === 'Release').forEach((entry) => add(entry.parcel_id, entry.category === 'Seed' ? 'seed' : 'fertilizer', entry.recorded_at.slice(0, 10)));
+    log.filter((entry) => entry.entry_type === 'Release').forEach((entry) => add(entry.parcel_id, entry.category === 'Seed' ? 'seed' : 'fertilizer', releaseDate(entry.recorded_at)));
     if (isAdmin) {
       const kind = (type?: string) => type === 'Fertilizer' ? 'fertilizer' : type === 'Cash / Voucher' ? 'cash' : type === 'Farm Input Pack' ? 'input pack' : 'seed';
       subsidyHistory.forEach((entry) => add(entry.parcelTag, kind(entry.inputType), entry.dateGiven));
@@ -271,6 +273,12 @@ export function OfficeDistributionView({ onOpenCrops, target, section = 'release
     setDelivery((current) => known ? { item: value, category: known.category, unit: known.unit } : { ...current, item: value });
   };
   const known = stock.find((entry) => entry.item.toLowerCase() === delivery.item.trim().toLowerCase() && entry.category === delivery.category && entry.unit === delivery.unit);
+  const moved = (entry: StockItem, type: DistributionEntry['entry_type']) => log.filter((other) => other.entry_type === type && stockKey(other) === stockKey(entry)).reduce((sum, other) => sum + Number(other.quantity), 0);
+  const inventory = () => [['Item', 'Type', 'Unit', 'Delivered', 'Given out', 'Left'], ...stock.map((entry) => [entry.item, entry.category, entry.unit, moved(entry, 'Restock'), moved(entry, 'Release'), entry.quantity])];
+  const printInventory = () => {
+    try { printOfficeDocument({ title: 'Seed and Fertilizer Inventory', sections: [{ title: `As of ${new Date().toLocaleDateString('en-PH', { dateStyle: 'long' })}`, rows: inventory() }], signatories: ['Counted by', 'Verified by', 'Noted by the Municipal Agriculturist'] }); }
+    catch (error) { setError(error?.message || 'The inventory could not be printed.'); }
+  };
   const visibleLog = log.filter((entry) => (section === 'stock' ? entry.entry_type !== 'Request' : entry.entry_type !== 'Restock') &&
     matchesWords([entry.item, entry.farmer_name, entry.farm_label, entry.acknowledgment, entry.allocation_reason, entry.barangay, entry.season].filter(Boolean).join(' '), query));
   const savedEntry = log.find((entry) => entry.id === savedId);
@@ -284,7 +292,9 @@ export function OfficeDistributionView({ onOpenCrops, target, section = 'release
   const unitField = <label className={label}>Unit<select value={delivery.unit} onChange={(event) => setDelivery({ ...delivery, unit: event.target.value as StockItem['unit'] })} className={field}>{units.map((unit) => <option key={unit}>{unit}</option>)}</select></label>;
 
   return <div className="mx-auto max-w-7xl space-y-6">
-    {section === 'stock' ? <PageHead title="Seed & Fertilizer Stock" text={isAdmin ? 'What is left in the office. Add each delivery here before giving it out.' : 'What is left in the office.'} /> :
+    {section === 'stock' ? <PageHead title="Seed & Fertilizer Stock" text={isAdmin ? 'What is left in the office. Add each delivery here before giving it out.' : 'What is left in the office.'}>
+      <button className="gov-btn gov-btn-secondary" type="button" disabled={!loaded || !stock.length} onClick={() => saveCsv('silago-inventory', inventory())}>Export CSV</button>
+      <button className="gov-btn gov-btn-secondary" type="button" disabled={!loaded || !stock.length} onClick={printInventory}>Print inventory</button></PageHead> :
       <PageHead title={release ? 'Give Seed & Fertilizer' : 'Record a Request'} text={release ? 'See who has received and who is next, then give and record it.' : 'Note what a farmer is asking for. This does not take anything from the stock.'}>
         <button className="gov-btn gov-btn-secondary" type="button" onClick={() => { setEntryType(release ? 'Request' : 'Release'); setAmount(null); setItem(''); setError(''); setStatus(''); setSavedId(''); }}>{release ? 'Record a request instead' : 'Back to giving'}</button>
         <button className="gov-btn gov-btn-secondary" type="button" onClick={onOpenCrops}>Record crop planting</button></PageHead>}
@@ -376,18 +386,20 @@ export function OfficeDistributionView({ onOpenCrops, target, section = 'release
     {section === 'stock' && <section aria-label="What is left">
       {loading && !stock.length ? <p role="status" className={card}>Loading stock…</p> : !stock.length ? <p className={card}>Nothing in stock yet. {isAdmin && 'Add the first delivery below.'}</p> :
         <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{stock.map((entry) => {
-          const delivered = log.filter((other) => other.entry_type === 'Restock' && stockKey(other) === stockKey(entry)).reduce((sum, other) => sum + Number(other.quantity), 0);
+          const delivered = moved(entry, 'Restock');
+          const given = moved(entry, 'Release');
           const share = delivered > 0 ? Math.min(1, entry.quantity / delivered) : 1;
           const state = entry.quantity <= 0 ? 'None left' : share <= 0.2 ? 'Running low' : '';
           return <li key={stockKey(entry)} className={card}>
             <div className="flex items-start justify-between gap-3"><h2 className="font-bold">{entry.item}</h2>{state && <span className={`shrink-0 rounded px-2 py-1 text-sm font-semibold ${entry.quantity <= 0 ? 'bg-red-100 text-red-900' : 'bg-amber-100 text-amber-950'}`}>{state}</span>}</div>
             <p className="mt-2 text-3xl font-extrabold tabular-nums">{amountText(entry.quantity, entry.unit)}</p>
-            <p className="text-sm text-gov-muted">{entry.category}{delivered > 0 && `, left from ${amountText(delivered, entry.unit)} delivered`}</p>
+            <p className="text-sm text-gov-muted">{entry.category}{delivered > 0 && `, left from ${amountText(delivered, entry.unit)} delivered`}{given > 0 && `, ${amountText(given, entry.unit)} given out`}</p>
             {delivered > 0 && <div aria-hidden="true" className="mt-3 h-2 rounded bg-slate-200"><div className={`h-2 rounded ${share <= 0.2 ? 'bg-amber-500' : 'bg-gov-green'}`} style={{ width: `${share * 100}%` }} /></div>}
             {isAdmin && <button type="button" className="gov-btn gov-btn-secondary mt-4" onClick={() => { setDelivery({ item: entry.item, category: entry.category, unit: entry.unit }); quantityInput.current?.focus(); }}>Add more</button>}
           </li>;
         })}</ul>}
     </section>}
+    {section === 'stock' && isAdmin && loaded && <SupplyPlan programs={openPrograms} parcels={available} stock={stock} sources={{ releases: log, history: subsidyHistory, claims: subsidyClaims }} />}
     {section === 'stock' && isAdmin && <section className={card}>
       <h2 className="mb-4 text-lg font-bold">Add a delivery</h2>
       <form onSubmit={save}>

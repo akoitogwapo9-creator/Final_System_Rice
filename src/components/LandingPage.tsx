@@ -1,4 +1,7 @@
 import { FairShare } from './FairShare';
+import { OpenPrograms } from './OpenPrograms';
+import { DEFAULT_ASSISTANCE_INTRO, DEFAULT_PRIORITY_NOTE, landingSteps, publicPrograms, showsSection } from '../data/landingContent';
+import type { LandingSection } from '../data/landingContent';
 import { FarmerAdvice } from './FarmerAdvice';
 import { FarmerBoard } from './FarmerBoard';
 import { Bulletin } from './Bulletin';
@@ -57,6 +60,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
     preferences?:Partial<typeof DEFAULT_REGISTRY_PREFERENCES>;
     branding?:Partial<typeof DEFAULT_MUNICIPAL_BRANDING>;
     zones?:import('../data/barangays').BarangayProfiles;
+    programs?:unknown;
   };
   const [published, publish] = useState<Published>({revision:''});
   React.useEffect(() => {
@@ -79,6 +83,9 @@ export const LandingPage: React.FC<LandingPageProps> = ({
     return ()=>{stopped=true;clearInterval(timer);window.removeEventListener('focus',refresh);document.removeEventListener('visibilitychange',refresh);};
   },[]);
   const landingPageConfig={...DEFAULT_LANDING_PAGE_CONFIG,...published.landing};
+  const show=(id:LandingSection)=>showsSection(landingPageConfig.sections,id);
+  const showPrograms=show('programs') && publicPrograms(published.programs).length>0;
+  const cards=(landingPageConfig.mandateCards||[]).filter(card=>card.title?.trim());
   const registryPreferences={...DEFAULT_REGISTRY_PREFERENCES,...published.preferences};
   const municipalBranding={...DEFAULT_MUNICIPAL_BRANDING,...published.branding};
   const officeContactInfo=officeFields(published.contact ?? (published.revision?DEFAULT_OFFICE_CONTACT_INFO:{}));
@@ -147,13 +154,13 @@ export const LandingPage: React.FC<LandingPageProps> = ({
           <div className="flex items-center gap-2 sm:gap-3 text-xs font-semibold">
             {/* Anchor Links */}
             <div className="hidden xl:flex items-center gap-5 text-gov-muted">
-              <button
+              {show('about') && cards.length > 0 && <button
                 type="button"
                 onClick={() => scrollToSection('about-section')}
                 className="hover:text-gov-green transition cursor-pointer"
               >
                 {t('About Office')}
-              </button>
+              </button>}
               {registryPreferences.showBarangayDirectory && (<button
                 type="button"
                 onClick={() => scrollToSection('barangays-section')}
@@ -288,13 +295,13 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             </div>
 
             <div className="flex flex-col space-y-2 text-sm font-semibold text-slate-700">
-              <button
+              {show('about') && cards.length > 0 && <button
                 type="button"
                 onClick={() => scrollToSection('about-section')}
                 className="text-left py-2 px-3 rounded-xl hover:bg-slate-100 transition"
               >
                 {t('About Municipal Office')}
-              </button>
+              </button>}
               {registryPreferences.showBarangayDirectory && (<button
                 type="button"
                 onClick={() => scrollToSection('barangays-section')}
@@ -424,10 +431,10 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 </div>
               ) : (
                 <div className="flex flex-wrap items-center gap-3">
-                  <button type="button" onClick={() => scrollToSection('advice')} className="cursor-pointer rounded-md bg-white px-5 py-3 text-base font-bold text-gov-forest hover:bg-gov-green-soft">{t('What does your rice need now?')}</button>
-                  <button type="button" onClick={() => scrollToSection('assistance')} className="cursor-pointer rounded-md border border-white/60 px-5 py-3 text-base font-bold text-white hover:bg-white/10">{t('How to get seed and fertilizer')}</button>
-                  <button type="button" onClick={() => scrollToSection('weather')} className="cursor-pointer rounded-md border border-white/60 px-5 py-3 text-base font-bold text-white hover:bg-white/10">{t('See the weather')}</button>
-                  <button type="button" onClick={() => scrollToSection('harvest')} className="cursor-pointer rounded-md border border-white/60 px-5 py-3 text-base font-bold text-white hover:bg-white/10">{t('Estimate my harvest')}</button>
+                  {show('advice') && <button type="button" onClick={() => scrollToSection('advice')} className="cursor-pointer rounded-md bg-white px-5 py-3 text-base font-bold text-gov-forest hover:bg-gov-green-soft">{t('What does your rice need now?')}</button>}
+                  {show('assistance') && <button type="button" onClick={() => scrollToSection('assistance')} className="cursor-pointer rounded-md border border-white/60 px-5 py-3 text-base font-bold text-white hover:bg-white/10">{t('How to get seed and fertilizer')}</button>}
+                  {show('weather') && <button type="button" onClick={() => scrollToSection('weather')} className="cursor-pointer rounded-md border border-white/60 px-5 py-3 text-base font-bold text-white hover:bg-white/10">{t('See the weather')}</button>}
+                  {show('harvest') && <button type="button" onClick={() => scrollToSection('harvest')} className="cursor-pointer rounded-md border border-white/60 px-5 py-3 text-base font-bold text-white hover:bg-white/10">{t('Estimate my harvest')}</button>}
                 </div>
               )}
             </div>
@@ -439,25 +446,24 @@ export const LandingPage: React.FC<LandingPageProps> = ({
       </section>
 
       {/* Section: "FULL MUNICIPALITY COVERAGE" - All 15 Barangays */}
-      <FarmerAdvice language={language} />
-      <FarmerBoard language={language} />
+      {showPrograms && <OpenPrograms value={published.programs} language={language} />}
+      {show('advice') && <FarmerAdvice language={language} />}
+      <FarmerBoard language={language} sections={landingPageConfig.sections} />
 
-      <FairShare language={language} />
+      {show('progress') && <FairShare language={language} />}
 
-      <section id="assistance" className="mx-auto mt-12 w-full max-w-7xl scroll-mt-24 px-4 sm:px-6">
+      {show('assistance') && <section id="assistance" className="mx-auto mt-12 w-full max-w-7xl scroll-mt-24 px-4 sm:px-6">
         <div className="grid gap-8 border-y border-gov-line py-10 lg:grid-cols-[1fr_2fr]">
           <div><h2 className="text-2xl font-bold sm:text-3xl">{t('How to get seed and fertilizer')}</h2>
-            <p className="mt-2 leading-relaxed">{t('Supplies are limited. The office reviews every registered farmer with the same rules, so please keep your record up to date.')}</p></div>
+            <p className="mt-2 leading-relaxed">{t(landingPageConfig.assistanceIntro?.trim() || DEFAULT_ASSISTANCE_INTRO)}</p></div>
           <ol className="grid gap-6 sm:grid-cols-3">
-            {[[t('Check your registration'), t('Ask your LFT if your name, farm lots and area are correct in the rice registry.')],
-              [t('Watch for the schedule'), t('Dates and places are posted under Updates for farmers and by your barangay.')],
-              [t('Claim and sign'), t('Bring a valid ID and your RSBSA number. Sign the receipt only after you get your items.')]].map(([title, body], index) =>
-              <li key={title}><span aria-hidden="true" className="text-3xl font-bold text-gov-gold">{index + 1}</span>
+            {landingSteps(landingPageConfig.assistanceSteps).map((step) => [t(step.title), t(step.body)]).map(([title, body], index) =>
+              <li key={index}><span aria-hidden="true" className="text-3xl font-bold text-gov-gold">{index + 1}</span>
                 <h3 className="mt-1 text-lg font-bold">{title}</h3><p className="mt-1 leading-relaxed">{body}</p></li>)}
           </ol>
-          <p className="rounded-md bg-gov-gold-soft p-4 leading-relaxed lg:col-span-2"><strong>{t('Who goes first?')}</strong> {t('Farmers who have not received the same help, who have small farms, or who recently lost a crop are considered first. Those already served wait so others get a turn. The Municipal Agriculture Office makes the final decision.')}</p>
+          <p className="rounded-md bg-gov-gold-soft p-4 leading-relaxed lg:col-span-2"><strong>{t('Who goes first?')}</strong> {t(landingPageConfig.priorityNote?.trim() || DEFAULT_PRIORITY_NOTE)}</p>
         </div>
-      </section>
+      </section>}
       {registryPreferences.showBarangayDirectory && (
       <section id="barangays-section" className="py-10 px-4 sm:px-6 max-w-7xl mx-auto w-full">
         {/* Header Row */}
@@ -518,9 +524,9 @@ export const LandingPage: React.FC<LandingPageProps> = ({
       )}
 
       {/* Dynamic Information Mandate & Partnership Columns (Editable & Addable) */}
-      <section id="about-section" className="py-12 px-4 sm:px-6 max-w-7xl mx-auto w-full">
+      {show('about') && cards.length > 0 && <section id="about-section" className="py-12 px-4 sm:px-6 max-w-7xl mx-auto w-full">
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
-          {(landingPageConfig?.mandateCards || []).map((card) => (
+          {cards.map((card) => (
             <div key={card.id} className="space-y-2 p-5 bg-white/70 border border-slate-200/80 rounded-2xl shadow-xs hover:border-emerald-300 transition">
               <span className="text-emerald-700 font-semibold text-sm block">
                 {t(card.tag)}
@@ -534,7 +540,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             </div>
           ))}
         </div>
-      </section>
+      </section>}
 
       {/* Official Legal Decrees & Rice Policies (Live synced from Central Law Registry) */}
       {registryPreferences.showLegalRepository && (
@@ -640,14 +646,14 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             <LogoRow logos={logos} className="shrink-0 max-w-28 sm:max-w-none"/>
             <div>
               <strong className="text-white text-sm font-bold block">
-                {landingPageConfig?.footerOfficeName || 'Silago DA Office'}
+                {landingPageConfig?.footerOfficeName?.trim() || 'Silago DA Office'}
               </strong>
               <span className="text-[10px] text-emerald-300 font-bold uppercase tracking-wider block">
-                {landingPageConfig?.footerOfficeSubtitle || 'MUNICIPAL AGRICULTURE'}
+                {landingPageConfig?.footerOfficeSubtitle?.trim() || 'MUNICIPAL AGRICULTURE'}
               </span>
             </div>
             <p className="text-slate-400 leading-relaxed">
-              {landingPageConfig?.footerOfficeAddress || 'Office of the Municipal Agriculturist, Silago Municipal Hall Complex, Southern Leyte, Philippines 6607.'}
+              {landingPageConfig?.footerOfficeAddress?.trim() || 'Office of the Municipal Agriculturist, Silago Municipal Hall Complex, Southern Leyte, Philippines 6607.'}
             </p>
           </div>
 
@@ -658,13 +664,13 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             </h4>
             <ul className="space-y-2 text-slate-400">
               <li>
-                <button
+                {show('about') && cards.length > 0 && <button
                   type="button"
                   onClick={() => scrollToSection('about-section')}
                   className="hover:text-white transition cursor-pointer"
                 >
                   {t(landingPageConfig?.footerNavAbout || 'About the Office')}
-                </button>
+                </button>}
               </li>
               <li>
                 {registryPreferences.showBarangayDirectory && (<button
@@ -736,7 +742,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
 
         {/* Bottom Copyright */}
         <div className="max-w-7xl mx-auto pt-6 flex flex-col sm:flex-row items-center justify-between text-[11px] text-slate-500 gap-2">
-          <span>{landingPageConfig?.footerCopyright || '© 2026 Municipality of Silago · Office of the Municipal Agriculturist'}</span>
+          <span>{landingPageConfig?.footerCopyright?.trim() || '© 2026 Municipality of Silago · Office of the Municipal Agriculturist'}</span>
           <span>{municipalBranding?.officeName || 'Municipal Agriculture Office - Silago'} · {municipalBranding?.registryTitle || 'Rice Farm Registry'}</span>
         </div>
       </footer>

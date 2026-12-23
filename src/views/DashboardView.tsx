@@ -9,6 +9,7 @@ import { useApp } from '../context/AppContext';
 import { BARANGAYS, getBarangayLabel, getBarangayZone, getBarangayClassifications, getBarangayPublicSector, getPublicSectorLabel, matchBarangay } from '../data/barangays';
 import { calculateCropGrowthStage, harvestInfo } from '../data/riceVarieties';
 import { FarmParcel, Barangay, PortalTab } from '../types';
+import { BarangayField } from '../components/BarangayField';
 import { OfficeKpiStrip, OfficePanel } from '../components/OfficeFormPrimitives';
 import {
   ArrowRight,
@@ -203,6 +204,13 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     .filter((row) => row.count > 0)
     .sort((a, b) => b.count - a.count || b.area - a.area);
 
+  // Every barangay keeps its plant, whatever filter is on.
+  const plants = useMemo(() => BARANGAYS.map((barangay) => {
+    const rows = parcels.filter((parcel) => !parcel.isArchived && matchBarangay(parcel.barangay, barangay.name));
+    return { name: barangay.name, label: getBarangayLabel(barangay.name, barangayProfiles), farms: rows.length,
+      area: rows.reduce((sum, parcel) => sum + areaOf(parcel), 0), ripe: rows.filter((parcel) => harvestInfo(parcel)).length };
+  }), [parcels, barangayProfiles]);
+
   const harvestQueue = visibleParcels
     .map((parcel) => ({ parcel, harvest: harvestInfo(parcel) }))
     .filter(
@@ -346,7 +354,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       </div>
 
       {/* Primary KPI Summary Strip */}
-      <OfficeKpiStrip items={kpiItems} />
+      <OfficeKpiStrip items={kpiItems} animate />
+      <BarangayField plants={plants} selected={selectedBarangay} onSelect={(name) => setSelectedBarangay(selectedBarangay === name ? 'ALL' : name)} />
       <OfficeTasks parcels={visibleParcels} programs={subsidyPrograms} onNavigate={onNavigateToTab} />
 
       {/* Registry Analytics & Distribution Panel */}
@@ -399,6 +408,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               </span>
             </div>
             <Chart
+              key={`${metric}/${chartStyle}/${selectedBarangay}`}
               segments={segments}
               total={segmentTotal}
               style={chartStyle}
@@ -478,7 +488,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                     </div>
                     <div className="h-3 overflow-hidden rounded-full bg-slate-100">
                       <div
-                        className="h-full transition-all"
+                        className="chart-grow-x h-full transition-all"
                         style={{
                           width: `${visibleParcels.length ? (stage.value / visibleParcels.length) * 100 : 0}%`,
                           backgroundColor: stage.color
@@ -531,7 +541,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                       </span>
                       <span className="block h-2.5 overflow-hidden rounded-full bg-slate-100">
                         <span
-                          className="block h-full rounded-full bg-emerald-700"
+                          className="chart-grow-x block h-full rounded-full bg-emerald-700"
                           style={{
                             width: `${Math.max(4, (row.area / Math.max(1, barangayStats[0].area)) * 100)}%`
                           }}
@@ -606,7 +616,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                       <div className="font-medium text-slate-800">{harvest.stage}</div>
                       <div className="mt-1 h-1.5 w-20 overflow-hidden rounded-xs bg-slate-200">
                         <div
-                          className="h-full bg-amber-600"
+                          className="chart-grow-x h-full bg-amber-600"
                           style={{ width: `${harvest.maturity}%` }}
                         />
                       </div>
@@ -672,7 +682,7 @@ function Chart({
     return (
       <div className="flex min-h-64 flex-col items-center justify-center gap-5 sm:flex-row">
         <div
-          className={`relative h-44 w-44 shrink-0 rounded-full ${
+          className={`chart-sweep relative h-44 w-44 shrink-0 rounded-full ${
             style === 'donut' ? 'border border-slate-200' : ''
           }`}
           style={{ background: gradient }}
@@ -716,8 +726,9 @@ function Chart({
               <span className="truncate font-medium text-slate-800">{segment.name}</span>
               <span className="h-2.5 overflow-hidden rounded-xs bg-slate-200">
                 <span
-                  className="block h-full"
+                  className="chart-grow-x block h-full"
                   style={{
+                    ['--d' as string]: `${index * 50}ms`,
                     width: `${(segment.value / Math.max(...segments.map((row) => row.value), 1)) * 100}%`,
                     backgroundColor: segment.color
                   }}
@@ -733,12 +744,13 @@ function Chart({
   if (style === 'bar') {
     return (
       <div className="flex min-h-64 items-end justify-around gap-3 overflow-x-auto border-b border-slate-300 px-2 pb-1 pt-4">
-        {segments.slice(0, 12).map((segment) => (
+        {segments.slice(0, 12).map((segment, index) => (
           <div key={segment.name} className="flex h-56 min-w-10 flex-col items-center justify-end gap-1.5">
             <span className="text-[10px] font-semibold text-slate-700 tabular-nums">{segment.value}</span>
             <div
-              className="w-8 rounded-t-xs transition-all"
+              className="chart-grow-y w-8 rounded-t-xs transition-all"
               style={{
+                ['--d' as string]: `${index * 50}ms`,
                 height: `${Math.max(4, (segment.value / Math.max(...segments.map((row) => row.value), 1)) * 80)}%`,
                 backgroundColor: segment.color
               }}
@@ -771,8 +783,10 @@ function Chart({
         {[30, 75, 120].map((y) => (
           <line key={y} x1="12" x2="390" y1={y} y2={y} stroke="#cbd5e1" strokeDasharray="3 4" />
         ))}
-        {style === 'area' && <path d={area} fill="url(#rice-chart-fill)" />}
+        {style === 'area' && <path className="chart-fade" d={area} fill="url(#rice-chart-fill)" />}
         <path
+          className="chart-draw"
+          pathLength={1}
           d={line}
           fill="none"
           stroke="#1b4332"

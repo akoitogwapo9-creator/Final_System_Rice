@@ -6,7 +6,7 @@ import { chromium } from './playwright.mjs';
 
 const origin = 'http://localhost';
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.json': 'application/json', '.webp': 'image/webp', '.jpg': 'image/jpeg' };
-const day = n => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);
+const day = n => new Date(Date.now() + 28800000 + n * 86400000).toISOString().slice(0, 10);
 const encode = value => Buffer.from(JSON.stringify(value)).toString('base64url');
 const userId = '00000000-0000-4000-8000-000000000001';
 const token = [encode({ alg: 'HS256', typ: 'JWT' }), encode({ sub: userId, exp: Math.floor(Date.now() / 1000) + 3600, aal: 'aal1', role: 'authenticated' }), 'test'].join('.');
@@ -20,7 +20,7 @@ const farmers = Array.from({ length: 230 }, (_, i) => ({
     harvestedAreaHa: 1, actualProductionVolumeMt: i % 2 ? 5.8 : 4.4, productionStatus: 'Harvest Completed', recordedAt: new Date(Date.now() - i * 3600000).toISOString(), lftOfficerName: 'Sample LFT' }] : []
 }));
 const program = { id: 'P1', title: 'Certified seed assistance', category: 'Seedlings / Seeds', itemDescription: 'Certified inbred seed, 20 kg per bag', defaultQuantity: '1 bag', fundingSource: 'RCEF',
-  season: 'Dry Season (DS) 2027', targetBarangay: 'All Barangays', distributionDate: day(5), status: 'Active', createdAt: day(-3) };
+  season: 'Dry Season (DS) 2027', targetBarangay: 'All Barangays', distributionDate: day(5), venue: 'Municipal covered court', showPublic: true, status: 'Active', createdAt: day(-3) };
 const notice = { id: 'n1', title: 'Seed release for Catmon and Tubod', body: 'Go to the Municipal Agriculture Office from 8 AM to 3 PM. Bring your ID and RSBSA number.', date: day(-1), kind: 'Assistance' };
 const settings = {
   silago_subsidy_programs: [program], silago_subsidy_claims: [],
@@ -37,7 +37,6 @@ const tables = {
 };
 const calls = {
   registry_staff_account: { id: 'admin', role: 'Central Admin', name: 'Sample Admin', title: 'Municipal Agriculturist' },
-  registry_public_landing: { revision: 'r1', landing: settings.silago_landing_page_config },
   public_inputs_available: [{ item: 'UREA', category: 'Fertilizer' }, { item: 'NSIC RC 222', category: 'Seed' }],
   public_distribution_progress: [{ title: program.title, category: program.category, season: program.season, status: 'Active', barangays: barangays.map((name, i) => ({ name, farmers: 46, received: i * 9 })) }],
   rice_public_totals: { farmers: 230, parcels: 230, hectares: 427.8, updated: day(-1) }
@@ -62,6 +61,12 @@ function answer(request) {
   if (url.pathname === '/auth/v1/user') return { json: user };
   if (url.pathname === '/auth/v1/settings') return { json: { external: { google: false } } };
   const name = url.pathname.split('/').pop();
+  if (name === 'registry_public_landing') { // The same rules as the SQL function.
+    const landing = settings.silago_landing_page_config, programs = settings.silago_subsidy_programs.filter(p => p.showPublic && p.status !== 'Completed')
+      .map(p => ({ title: p.title, item: p.itemDescription, amount: p.defaultQuantity, season: p.season, barangay: p.targetBarangay, date: p.distributionDate, venue: p.venue, bring: p.bring, status: p.status }));
+    const revision = JSON.stringify([landing, programs]);
+    return { json: request.postDataJSON()?.previous === revision ? null : { revision, version: 2, landing, programs, preferences: {} } };
+  }
   if (url.pathname.includes('/rpc/')) return { json: calls[name] ?? null };
   if (!url.pathname.startsWith('/rest/v1/')) return null;
   if (name === 'registry_crop_checks' && !checksInstalled) return { status: 404, json: { code: 'PGRST205', message: 'Could not find the table' } };
@@ -91,7 +96,7 @@ function answer(request) {
 
 const browser = await chromium.launch({ channel: process.env.PW_CHANNEL || 'msedge', headless: true });
 try {
-  for (const width of [1440, 390]) {
+  for (const width of process.env.WIDTH ? [Number(process.env.WIDTH)] : [1440, 390]) {
     const page = await browser.newPage({ viewport: { width, height: 900 } });
     page.setDefaultTimeout(8000);
     await page.addInitScript(() => localStorage.setItem('registry-visitor-opt-out', 'yes'));
@@ -111,7 +116,7 @@ try {
     aiReady = checksInstalled = false;
     tables.registry_messages = tables.registry_messages.slice(-1);
     settings.silago_landing_page_config = { announcements: [notice] };
-    calls.registry_public_landing.landing = settings.silago_landing_page_config;
+    settings.silago_subsidy_programs = [program];
     settings.silago_subsidy_history = settings.silago_subsidy_history.slice(-3);
     Object.assign(farmers[20], { seasonal_records: [], planting_date: day(-130) });
     await page.goto(origin + '/');
@@ -119,6 +124,11 @@ try {
     await board.getByText(notice.title).waitFor();
     await board.getByText('Heavy rain is expected').waitFor();
     await page.getByRole('heading', { name: 'How to get seed and fertilizer' }).waitFor();
+    const offered = page.getByRole('region', { name: 'Seed and fertilizer programs' });
+    await offered.getByText('Municipal covered court').waitFor();
+    assert.equal(await offered.getByText('RCEF').count(), 0, 'Funding details are public');
+    await offered.evaluate(node => node.scrollIntoView());
+    await shot('public-programs');
     // Farmers get seed, fertilizer and pest advice in their own language, with the office stock marked.
     const advice = page.locator('#advice');
     await advice.getByRole('button', { name: 'Rainy months' }).click();
@@ -153,8 +163,19 @@ try {
     await login.getByRole('button', { name: 'Sign In', exact: true }).click();
     await page.getByRole('region', { name: 'Office tasks' }).waitFor();
     await page.getByText('assistance program open').waitFor();
+    // Figures finish on the real value, and each plant filters the dashboard.
+    await page.waitForFunction(() => [...document.querySelectorAll('.office-metric [aria-hidden="true"]')].some(node => node.textContent === '427.80 ha'));
+    const plant = page.getByRole('button', { name: /^Catmon: 46 farms, 18\.40 hectares/ });
+    await plant.click();
+    assert.equal(await plant.getAttribute('aria-pressed'), 'true');
+    await page.waitForFunction(() => document.querySelector('.office-metric-lead span[aria-hidden="true"]').textContent === '46');
+    await plant.click();
+    await page.waitForTimeout(1600);
     await fits('Dashboard');
-    await shot('dashboard');
+    await shot('dashboard', true);
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    assert.equal(await page.locator('.rice-sway').first().evaluate(node => getComputedStyle(node).animationName), 'none');
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
     await page.getByRole('heading', { name: 'Rice Farm Visual Analytics & Charts' }).scrollIntoViewIfNeeded();
     await page.getByRole('heading', { name: 'Barangay Coverage Ranking' }).evaluate(node => node.scrollIntoView({ block: 'center' }));
     await shot('dashboard-lower');
@@ -171,6 +192,17 @@ try {
     await page.getByRole('button', { name: 'Add program' }).click();
     await page.getByText('Certified seed assistance already gives seeds this season.', { exact: false }).waitFor();
     await page.getByRole('button', { name: 'Cancel' }).click();
+    // A copy starts as a coming program and does not change the first one.
+    await page.getByRole('button', { name: 'Copy for a new season' }).click();
+    const form = page.getByRole('dialog', { name: 'Add a program' });
+    await form.getByLabel('Where will it be given?').fill('Barangay hall ' + width);
+    await shot('program-form');
+    await form.getByRole('button', { name: 'Create Program' }).click();
+    await page.getByRole('button', { name: 'Coming soon 1' }).click();
+    await page.getByText('Barangay hall ' + width).waitFor();
+    await page.getByRole('button', { name: 'All 2' }).click();
+    assert.deepEqual(settings.silago_subsidy_programs.map(item => [item.status, item.showPublic, item.venue]), [['Upcoming', true, 'Barangay hall ' + width], ['Active', true, 'Municipal covered court']]);
+    await page.getByRole('list', { name: 'Programs' }).getByRole('button', { name: /1 of 230/ }).click();
     await page.getByRole('button', { name: 'See who to prioritize' }).click();
     await page.getByRole('button', { name: 'Give first 100' }).waitFor();
     await page.getByRole('button', { name: 'Next in line 128' }).waitFor();
@@ -179,6 +211,14 @@ try {
     await page.getByRole('button', { name: 'Check first 1' }).click();
     await page.getByText('Received the same assistance in the last 6 months.').filter({ visible: true }).waitFor();
     await page.getByRole('button', { name: 'Give first 100' }).click();
+    await page.getByText('These 100 farmers need 100 bags.').waitFor();
+    await page.getByText('100 bags in stock, which is enough.').waitFor();
+    await page.getByLabel('How many farmers can be served?').fill('101');
+    await page.getByText('short by 1 bag.', { exact: false }).waitFor();
+    await page.getByLabel('How many farmers can be served?').fill('100');
+    const csvFile = page.waitForEvent('download');
+    await page.getByRole('button', { name: 'Export CSV' }).click();
+    assert.match((await csvFile).suggestedFilename(), /^silago-priority-list/);
     await fits('Priority list');
     await shot('priority');
     await page.getByRole('button', { name: 'Everyone 230' }).waitFor();
@@ -197,6 +237,13 @@ try {
     await page.getByRole('heading', { name: 'Already received (1)' }).waitFor();
     await page.getByText('Enough for the next 100 farmers.').waitFor();
     await page.getByText('1 of 46 farmers, 2%').waitFor();
+    await page.getByText('1 farmer received today.').waitFor();
+    await page.getByRole('button', { name: 'Print signing sheet (100)' }).click();
+    assert.equal(await page.frameLocator('iframe[title="Release Day Signing Sheet"]').locator('tbody tr').count(), 100);
+    await page.getByRole('combobox', { name: 'Barangay', exact: true }).selectOption('Tubod');
+    await page.getByText('No one here matches', { exact: false }).waitFor({ state: 'hidden' });
+    assert.equal(await page.locator('ol li').filter({ hasText: 'Catmon' }).count(), 0);
+    await page.getByRole('combobox', { name: 'Barangay', exact: true }).selectOption('');
     await fits('Distribution board');
     await shot('board', true);
     await page.getByLabel('Find a farmer').fill('farmer sample002');
@@ -217,6 +264,11 @@ try {
     await open('Seed & Fertilizer Stock');
     await page.getByRole('heading', { name: 'Add a delivery' }).waitFor();
     await page.getByText('100 bags', { exact: true }).waitFor();
+    await page.getByRole('heading', { name: 'Is the stock enough?' }).waitFor();
+    await page.getByText('229 farmers waiting, needs 229 bags, 100 bags ready').waitFor();
+    await page.getByText('Short by 129 bags').waitFor();
+    await page.getByRole('button', { name: 'Print inventory' }).click();
+    await page.frameLocator('iframe[title="Seed and Fertilizer Inventory"]').getByRole('cell', { name: 'CERTIFIED SEED' }).waitFor({ state: 'attached' });
     await page.getByRole('button', { name: 'Add more' }).click();
     await page.getByText('This adds to the 100 bags left.', { exact: false }).waitFor();
     await page.getByLabel('Quantity').fill('20');
@@ -229,8 +281,15 @@ try {
     await page.getByRole('heading', { name: 'Possible duplicates, 1' }).waitFor();
     await page.getByRole('button', { name: 'Remove', exact: true }).first().click();
     await page.getByRole('button', { name: 'Keep it' }).first().click();
+    await page.getByRole('heading', { name: 'Farmers served by barangay' }).waitFor();
+    await page.getByLabel('Given from').fill(day(-100));
+    await page.getByText('2 of 4 records').waitFor();
+    await page.getByRole('button', { name: 'Clear filters' }).click();
+    await page.getByText('4 of 4 records').waitFor();
+    await page.getByRole('cell', { name: /SAMPLE005/ }).first().getByRole('button').click();
+    await page.keyboard.press('Escape');
     await fits('History');
-    await shot('history');
+    await shot('history', true);
 
     if (width < 1024) await page.getByTitle('Open Navigation Menu').click();
     await page.getByRole('button', { name: /Rice Farm Records/ }).click();
@@ -408,8 +467,27 @@ try {
     await page.getByRole('button', { name: 'Publish update' }).click();
     await page.getByText('Update published.').waitFor();
     assert.ok(writes.some(write => JSON.stringify(write.body).includes('Farmer meeting')), 'Notice was not saved');
+    // What the admin saves here is what the public sees.
+    await page.getByText('Connected. Saved changes appear on the public page', { exact: false }).waitFor();
+    await page.getByRole('checkbox', { name: 'Farm weather' }).uncheck();
+    await page.getByRole('textbox', { name: 'Step 1' }).fill('Visit your LFT ' + width);
+    await page.getByRole('button', { name: 'Add a card' }).click();
+    await page.getByLabel('Card title').last().fill('Field school ' + width);
+    await page.getByLabel('Office name in the footer').fill('Sample Office ' + width);
     await fits('Settings');
-    await shot('settings');
+    await shot('settings', true);
+    await page.getByRole('button', { name: 'Save All Changes' }).click();
+    await page.getByText('Settings saved.', { exact: true }).waitFor();
+    if (width < 1024) await page.getByTitle('Open Navigation Menu').click();
+    await page.getByRole('button', { name: 'View landing page' }).click();
+    await page.getByRole('heading', { name: 'Visit your LFT ' + width }).waitFor();
+    await page.getByRole('heading', { name: 'Field school ' + width }).waitFor();
+    await page.getByText('Sample Office ' + width).waitFor();
+    await page.getByText('Barangay hall ' + width).waitFor();
+    await page.getByRole('heading', { name: 'When is the harvest?' }).waitFor();
+    assert.equal(await page.getByRole('heading', { name: 'Farm weather' }).count(), 0, 'A hidden section is still public');
+    await fits('Edited landing page');
+    await shot('landing-edited', true);
     assert.deepEqual(errors, []);
     console.log('Landing, dashboard, priority list, release, records, harvest, crop health, activity, import, messages and notices passed at ' + width + 'px');
     await page.close();

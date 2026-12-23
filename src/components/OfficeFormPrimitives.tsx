@@ -1,3 +1,4 @@
+import { CountUp } from './CountUp';
 import React, { useId } from 'react';
 import { X, Settings2, Upload, Loader2 } from 'lucide-react';
 import { OfficialSealsTrio } from './Seals';
@@ -245,7 +246,7 @@ export interface OfficeKpiItem {
 /**
  * Horizontal Municipal Agriculture Office summary ledger bar with hairline dividers.
  */
-export const OfficeKpiStrip: React.FC<{ items: OfficeKpiItem[] }> = ({ items }) => {
+export const OfficeKpiStrip: React.FC<{ items: OfficeKpiItem[]; animate?: boolean }> = ({ items, animate }) => {
   const colsClass =
     items.length === 4
       ? 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-4'
@@ -263,7 +264,7 @@ export const OfficeKpiStrip: React.FC<{ items: OfficeKpiItem[] }> = ({ items }) 
             {Icon && <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border ${tone}`}><Icon className="h-4 w-4" /></span>}
           </div>
           <div className="mt-4">
-            <div className={`text-3xl font-extrabold tracking-tight tabular-nums ${index ? valueToneClass || 'text-gov-ink' : 'text-white'}`}>{value}</div>
+            <div className={`text-3xl font-extrabold tracking-tight tabular-nums ${index ? valueToneClass || 'text-gov-ink' : 'text-white'}`}>{animate ? <CountUp value={String(value)} /> : value}</div>
             <div className={`office-metric-note mt-1 text-[11px] font-semibold ${tone.split(' ')[0]}`}>{note}</div>
           </div>
         </article>;

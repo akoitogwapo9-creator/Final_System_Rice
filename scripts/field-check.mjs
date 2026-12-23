@@ -42,7 +42,7 @@ const bundle = await build({
     import { OfficeAuditView } from './src/views/OfficeAuditView';
     import { ACTIVE_SEASON } from './src/data/seasonalProduction';
 
-    const day = n => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);
+    const day = n => new Date(Date.now() + 28800000 + n * 86400000).toISOString().slice(0, 10);
     const record = (id, seedVariety, mt, planted, notes = {}, productionStatus = 'Harvest Completed') => ({ id, season: ACTIVE_SEASON, seedVariety, seedType: 'INBRED',
       plantingDate: day(planted), actualHarvestDate: productionStatus === 'Harvest Completed' ? day(planted + 114) : undefined, harvestedAreaHa: 1,
       actualProductionVolumeMt: mt, productionStatus, recordedAt: day(planted + 115) + 'T00:00:00Z', lftOfficerName: 'Test LFT', fieldNotes: notes });

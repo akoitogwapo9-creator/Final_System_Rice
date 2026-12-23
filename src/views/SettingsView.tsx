@@ -5,6 +5,9 @@ import { DEFAULT_REGISTRY_PREFERENCES, MAP_LAYER_OPTIONS, normalizeRegistryPrefe
 import React, { useState, useRef, useEffect } from 'react';
 import { InterfaceEditor } from '../components/InterfaceEditor';
 import { AnnouncementsEditor } from '../components/AnnouncementsEditor';
+import { LandingContentEditor, PublicPageStatus, SectionSwitches } from '../components/LandingContentEditor';
+import type { LandingContent } from '../components/LandingContentEditor';
+import { landingSteps } from '../data/landingContent';
 import { DEFAULT_LANDING_PAGE_CONFIG, DEFAULT_MUNICIPAL_BRANDING, DEFAULT_OFFICE_CONTACT_INFO, useApp } from '../context/AppContext';
 import { SilagoSeal, DaLogo, BagOngSilagoLogo, SlsuBadge, OfficialSealsTrio } from '../components/Seals';
 import { MediaSettingsActions, PhotosView } from './PhotosView';
@@ -128,6 +131,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onNavigateToLanding,
   const [landingForm, setLandingForm] = useState<Pick<LandingPageConfig, 'heroHeadline' | 'heroDescription' | 'heroBgImageUrl' | 'heroBgOpacity' | 'heroBgOverlayOpacity' | 'heroBgBlur'>>(
     () => ({ heroHeadline, heroDescription, heroBgImageUrl, heroBgOpacity, heroBgOverlayOpacity, heroBgBlur })
   );
+  const landingContent = ({ sections, assistanceIntro, assistanceSteps, priorityNote, mandateCards, coverageTitle, footerOfficeName, footerOfficeSubtitle, footerOfficeAddress, footerCopyright }: LandingPageConfig): LandingContent =>
+    ({ sections, assistanceIntro, assistanceSteps: landingSteps(assistanceSteps), priorityNote, mandateCards, coverageTitle, footerOfficeName, footerOfficeSubtitle, footerOfficeAddress, footerCopyright });
+  const savedContent = JSON.stringify(landingContent(landingPageConfig));
+  const [contentForm, setContentForm] = useState<LandingContent>(() => JSON.parse(savedContent));
+  // Compared as text, so a background sync with the same content keeps what is being typed.
+  useEffect(() => setContentForm(JSON.parse(savedContent)), [savedContent]);
+  const changeContent = (change: Partial<LandingContent>) => setContentForm((draft) => ({ ...draft, ...change }));
   const [uploadingLandingImage, setUploadingLandingImage] = useState(false);
 
   useEffect(() => {
@@ -1035,6 +1045,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onNavigateToLanding,
       setContactForm(officeFields(DEFAULT_OFFICE_CONTACT_INFO));
     }
     if (activeSubTab === 'landing') {
+      setContentForm(landingContent(DEFAULT_LANDING_PAGE_CONFIG));
       setLandingForm({
 
         heroHeadline: DEFAULT_LANDING_PAGE_CONFIG.heroHeadline,
@@ -1063,6 +1074,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onNavigateToLanding,
       }
       if (activeSubTab === 'landing') updateLandingPageConfig({
         ...landingForm,
+        ...contentForm,
+        assistanceSteps: landingSteps(contentForm.assistanceSteps),
+        mandateCards: contentForm.mandateCards.filter((card) => card.title.trim()),
         heroHeadline: landingForm.heroHeadline.trim(),
         heroDescription: landingForm.heroDescription.trim(),
         heroBgImageUrl: landingForm.heroBgImageUrl?.trim() || ''
@@ -1165,9 +1179,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onNavigateToLanding,
         </div>
       </section>}
 
+      {activeSubTab === 'landing' && <PublicPageStatus />}
       {activeSubTab === 'landing' && <AnnouncementsEditor />}
       {activeSubTab === 'landing' && <section className={panelStyle} aria-label="Landing Page & Public Portal">
-        <div className="space-y-2"><LogoRow logos={landingPageConfig.publicLogos}/><button type="button" className="text-sm font-semibold text-emerald-800 underline" onClick={()=>setActiveSubTab('appearance')}>Manage shared logos in Logos &amp; Interface</button></div>
+        <div className="space-y-2"><LogoRow logos={landingPageConfig.publicLogos}/><button type="button" className="text-sm font-semibold text-emerald-800 underline" onClick={()=>setActiveSubTab('appearance')}>Manage shared logos in Logos &amp; Interface</button>
+          <button type="button" className="ml-4 text-sm font-semibold text-emerald-800 underline" onClick={()=>setActiveSubTab('municipal')}>Edit office name, hours and contact numbers</button></div>
         <LandingBarangays/>
         <div className="grid gap-3">
           <label className="text-sm font-semibold text-slate-800">Hero Headline
@@ -1184,8 +1200,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onNavigateToLanding,
               ['showBarangayDirectory', 'Barangay Directory'],
               ['showLegalRepository', 'Law Repository']
             ] as const).map(([key, label]) => <label key={key} className="flex items-center gap-2"><input type="checkbox" checked={settingsDraft[key]} onChange={(e) => changePreference(key, e.target.checked)} />{label}</label>)}
+            <SectionSwitches form={contentForm} onChange={changeContent} />
           </div>
+          <p className="mt-2 text-xs text-slate-600">Open assistance programs come from Assistance Programs. Turn on “Show on the landing page” in the program.</p>
         </fieldset>
+        <LandingContentEditor form={contentForm} onChange={changeContent} />
         <div className="space-y-2 border-t border-slate-100 pt-3">
           <label className="block text-sm font-semibold text-blue-950">Background Showcase Image
             <input type="url" className={inputStyle} value={landingForm.heroBgImageUrl?.startsWith('data:') ? '' : landingForm.heroBgImageUrl || ''}

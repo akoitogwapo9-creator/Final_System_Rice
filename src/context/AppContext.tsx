@@ -1,3 +1,4 @@
+import { DEFAULT_ASSISTANCE_INTRO, DEFAULT_ASSISTANCE_STEPS, DEFAULT_PRIORITY_NOTE } from '../data/landingContent';
 import {StaffSecurity,pendingFactor} from '../components/StaffSecurity';
 import { changeStaffPassword } from '../utils/staffAccounts';
 import { distributionQueueKey, readDistributionQueue, syncDistributionQueue } from '../utils/officeDistribution';
@@ -156,6 +157,11 @@ export const DEFAULT_LANDING_PAGE_CONFIG: LandingPageConfig = {
       description: 'Silago maintains continuous agricultural monitoring, NIA communal irrigation management, and field assistance checkpoints ensuring food security and high palay yields for all residents.'
     }
   ],
+
+  sections: {},
+  assistanceIntro: DEFAULT_ASSISTANCE_INTRO,
+  assistanceSteps: DEFAULT_ASSISTANCE_STEPS,
+  priorityNote: DEFAULT_PRIORITY_NOTE,
 
   // Footer & Office Details
   footerOfficeName: 'Silago DA Office',

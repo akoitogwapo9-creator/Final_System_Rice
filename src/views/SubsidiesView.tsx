@@ -1,9 +1,11 @@
 import { farmerKey, rsbsaReference } from '../data/officeRegistry';
 import { AidPriority } from '../components/AidPriority';
-import { findDuplicateAid, seasonKey } from '../data/aidPriority';
+import { AidTotals, AID_LABELS } from '../components/AidTotals';
+import { barangayTotals } from '../data/aidSummary';
+import { findDuplicateAid, matchesWords, releaseDate, seasonKey } from '../data/aidPriority';
 import { PageHead } from './OfficeViews';
 import { ImportRecords } from '../components/ImportRecords';
-import { loadDistribution } from '../utils/officeDistribution';
+import { loadDistribution, printOfficeDocument } from '../utils/officeDistribution';
 import { formatRegistryName } from '../data/registryPreferences';
 import React, { useEffect, useMemo, useState } from 'react';
 import { useApp } from '../context/AppContext';
@@ -26,6 +28,7 @@ import {
 import {
   Calendar,
   Check,
+  Copy,
   CheckCircle2,
   Download,
   Pencil,
@@ -110,6 +113,9 @@ interface ProgramFormDraft {
   season: string;
   targetBarangay: string;
   distributionDate: string;
+  venue: string;
+  bring: string;
+  showPublic: boolean;
   status: 'Active' | 'Completed' | 'Upcoming';
 }
 
@@ -147,6 +153,20 @@ const CATEGORY_BADGE_STYLES: Record<SubsidyCategory, string> = {
   'Cash / Voucher': 'bg-violet-50 text-violet-800 border-violet-200'
 };
 
+const releaseDay = (date: string) => {
+  const day = new Date(date + 'T12:00:00');
+  return Number.isNaN(day.getTime()) ? date : day.toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric' });
+};
+
+function ProgramSummary({ programs, served }: { programs: GovernmentSubsidyProgram[]; served: number }) {
+  const today = new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10);
+  const next = programs.filter((program) => program.status !== 'Completed' && program.distributionDate >= today).sort((a, b) => a.distributionDate.localeCompare(b.distributionDate))[0];
+  const cells = [['Open programs', programs.filter((program) => program.status === 'Active').length], ['Farmers served by open programs', served],
+    ['Next release day', next ? releaseDay(next.distributionDate) : 'None set'], ['Shown on the landing page', programs.filter((program) => program.showPublic && program.status !== 'Completed').length]];
+  return <dl className="grid grid-cols-2 gap-x-6 gap-y-4 rounded-lg border border-gov-line bg-white p-4 sm:p-5 lg:grid-cols-4">{cells.map(([name, value]) =>
+    <div key={name}><dt className="text-sm text-gov-muted">{name}</dt><dd className="mt-0.5 text-2xl font-extrabold tabular-nums">{value}</dd></div>)}</dl>;
+}
+
 const csvCell = (val: unknown) => `"${String(val ?? '').replace(/"/g, '""')}"`;
 
 /**
@@ -174,7 +194,7 @@ export const SubsidiesView: React.FC<{section:SubsidiesViewMode;onOpenPriority:(
     registryPreferences
   } = useApp();
 
-  const todayIso = () => new Date().toISOString().split('T')[0];
+  const todayIso = () => releaseDate(new Date().toISOString());
 
   const [receipts,setReceipts] = useState<SubsidyClaimRecord[]>([]);
   const [ledgerError,setLedgerError] = useState(false);
@@ -183,7 +203,7 @@ export const SubsidiesView: React.FC<{section:SubsidiesViewMode;onOpenPriority:(
     loadDistribution(true).then(entries=>{
       if(active)setReceipts(entries.filter(e=>e.received && e.program_id).map(e=>({
         id:e.id,programId:e.program_id!,parcelTag:e.parcel_id!,rsbsaNo:'',ownerName:e.farmer_name||'',
-        barangay:e.barangay||'',claimed:true,claimedAt:e.recorded_at.slice(0,10),quantityReceived:e.quantity+' '+e.unit,
+        barangay:e.barangay||'',claimed:true,claimedAt:releaseDate(e.recorded_at),quantityReceived:e.quantity+' '+e.unit,
         recipientName:e.recipient,slipOrVoucherNo:e.acknowledgment,releasedBy:e.recorded_by,
         itemGiven:e.item,inputType:e.category==='Seed'?'Seedlings / Seeds' as const:'Fertilizer' as const,remarks:e.allocation_reason||'',updatedAt:e.recorded_at
       })));
@@ -227,6 +247,10 @@ export const SubsidiesView: React.FC<{section:SubsidiesViewMode;onOpenPriority:(
     }
   }, [currentUser]);
   const [statusFilter, setStatusFilter] = useState<ClaimStatusFilter>('all');
+  const [programQuery, setProgramQuery] = useState('');
+  const [programStatus, setProgramStatus] = useState<'' | GovernmentSubsidyProgram['status']>('');
+  const [dateFrom, setDateFrom] = useState('');
+  const [dateTo, setDateTo] = useState('');
   const [historyTypeFilter, setHistoryTypeFilter] = useState<'All' | SubsidyCategory>('All');
   const [selectedTags, setSelectedTags] = useState<string[]>([]);
   const [notice, setNotice] = useState<string | null>(null);
@@ -244,12 +268,21 @@ export const SubsidiesView: React.FC<{section:SubsidiesViewMode;onOpenPriority:(
     season: seasons[0] || 'Wet Season (WS) 2026',
     targetBarangay: 'All Barangays',
     distributionDate: todayIso(),
+    venue: '',
+    bring: '',
+    showPublic: true,
     status: 'Active'
   });
 
   const [claimModal, setClaimModal] = useState<ClaimModalState | null>(null);
   const [historyOwnerParcel, setHistoryOwnerParcel] = useState<FarmParcel | null>(null);
   const [logGiveawayOpen, setLogGiveawayOpen] = useState(false);
+  useEffect(() => {
+    if (!historyOwnerParcel) return;
+    const close = (event: KeyboardEvent) => { if (event.key === 'Escape') setHistoryOwnerParcel(null); };
+    window.addEventListener('keydown', close);
+    return () => window.removeEventListener('keydown', close);
+  }, [historyOwnerParcel]);
   const [logGiveawayDraft, setLogGiveawayDraft] = useState<PreviousGiveawayDraft>({
     parcelTag: '',
     inputType: 'Fertilizer',
@@ -365,6 +398,13 @@ export const SubsidiesView: React.FC<{section:SubsidiesViewMode;onOpenPriority:(
   const claimedFarmers = (programId: string) => new Set(subsidyClaims.filter((claim) => claim.programId === programId && claim.claimed)
     .map((claim) => { const parcel = parcels.find((item) => item.tagNumber === claim.parcelTag); return parcel ? farmerKey(parcel) : claim.parcelTag; })).size;
   const farmersFor = (barangay: string) => new Set(activeParcels.filter((parcel) => barangay === 'All Barangays' || matchBarangay(parcel.barangay, barangay)).map(farmerKey)).size;
+  const servedByOpen = useMemo(() => {
+    const open = new Set(subsidyPrograms.filter((program) => program.status === 'Active').map((program) => program.id));
+    const byTag = new Map(parcels.map((p) => [p.tagNumber, farmerKey(p)]));
+    return new Set(subsidyClaims.filter((claim) => claim.claimed && open.has(claim.programId)).map((claim) => byTag.get(claim.parcelTag) || claim.parcelTag)).size;
+  }, [subsidyPrograms, subsidyClaims, parcels]);
+  const shownPrograms = subsidyPrograms.filter((program) => (!programStatus || program.status === programStatus) &&
+    matchesWords(`${program.title} ${program.itemDescription} ${program.season} ${program.targetBarangay} ${program.fundingSource}`, programQuery));
   const recentCash = (parcel: FarmParcel) => unifiedHistoryEntries.find((entry) => entry.inputType === 'Cash / Voucher' && entry.programId !== selectedProgram?.id &&
     Date.now() - Date.parse(entry.dateGiven) <= 120 * 86400000 && parcels.some((item) => item.tagNumber === entry.parcelTag && farmerKey(item) === farmerKey(parcel)));
   /** Cash from another program in the last 4 months needs a second, deliberate click. */
@@ -420,6 +460,7 @@ export const SubsidiesView: React.FC<{section:SubsidiesViewMode;onOpenPriority:(
     const q = searchQuery.trim().toLowerCase();
     return unifiedHistoryEntries.filter((entry) => {
       if (historyTypeFilter !== 'All' && entry.inputType !== historyTypeFilter) return false;
+      if (dateFrom && !(entry.dateGiven >= dateFrom) || dateTo && !(entry.dateGiven && entry.dateGiven <= dateTo)) return false;
       if (barangayFilter === 'ASSIGNED') {
         if (!isUserAuthorizedForBarangay(currentUser, entry.barangay)) return false;
       } else if (barangayFilter !== 'All' && !matchBarangay(entry.barangay, barangayFilter)) {
@@ -429,7 +470,25 @@ export const SubsidiesView: React.FC<{section:SubsidiesViewMode;onOpenPriority:(
       const haystack = `${entry.ownerName.toUpperCase()} ${entry.rsbsaNo} ${entry.parcelTag} ${entry.barangay} ${entry.inputType} ${entry.itemGiven} ${entry.programTitle} ${entry.fundingSource} ${entry.slipOrVoucherNo || ''} ${entry.recipientName || ''}`.toLowerCase();
       return haystack.includes(q);
     });
-  }, [unifiedHistoryEntries, historyTypeFilter, barangayFilter, searchQuery, currentUser]);
+  }, [unifiedHistoryEntries, historyTypeFilter, barangayFilter, searchQuery, currentUser, dateFrom, dateTo]);
+
+  const historyTotals = useMemo(() => {
+    const byTag = new Map(parcels.map((p) => [p.tagNumber, farmerKey(p)]));
+    return barangayTotals(filteredHistoryEntries.map((entry) => ({ farmer: byTag.get(entry.parcelTag) || rsbsaReference(entry.rsbsaNo) || entry.parcelTag, barangay: entry.barangay, category: entry.inputType })));
+  }, [filteredHistoryEntries, parcels]);
+  const printHistory = () => {
+    try {
+      printOfficeDocument({ title: 'Assistance History Report', landscape: true, sections: [
+        { title: `Farmers served by barangay, ${dateFrom || 'start of records'} to ${dateTo || todayIso()}`, rows: [['Barangay', 'Farmers', ...AID_LABELS], ...historyTotals.map((row) => [row.name, row.farmers, ...row.kinds])] },
+        { title: `Releases, ${filteredHistoryEntries.length}`, rows: [['Date', 'Farmer', 'Barangay', 'What was given', 'Quantity', 'Program', 'Receipt'], ...filteredHistoryEntries.map((entry) => [entry.dateGiven || 'No date', entry.ownerName, entry.barangay, entry.itemGiven, entry.quantityGiven, entry.programTitle, entry.slipOrVoucherNo || 'None recorded'])] }
+      ], signatories: ['Prepared by', 'Verified by', 'Noted by the Municipal Agriculturist'] });
+    } catch (reason) { showNotice(reason instanceof Error ? reason.message : 'The report could not be printed.'); }
+  };
+  /** Opens everything one farmer received. */
+  const openFarmer = (entry: SubsidyHistoryEntry) => {
+    const source = parcels.find((p) => p.tagNumber === entry.parcelTag);
+    if (source) setHistoryOwnerParcel(programEligibleParcels.find((p) => farmerKey(p) === farmerKey(source)) || source);
+  };
 
   // Program KPI stats
   const stats = useMemo(() => {
@@ -471,6 +530,9 @@ export const SubsidiesView: React.FC<{section:SubsidiesViewMode;onOpenPriority:(
       season: seasons[0] || 'Wet Season (WS) 2026',
       targetBarangay: defaultBrgy,
       distributionDate: todayIso(),
+      venue: '',
+      bring: '',
+      showPublic: true,
       status: 'Active'
     });
     setProgramModalOpen(true);
@@ -487,9 +549,18 @@ export const SubsidiesView: React.FC<{section:SubsidiesViewMode;onOpenPriority:(
       season: program.season,
       targetBarangay: program.targetBarangay,
       distributionDate: program.distributionDate,
+      venue: program.venue || '',
+      bring: program.bring || '',
+      showPublic: program.showPublic === true,
       status: program.status
     });
     setProgramModalOpen(true);
+  };
+
+  /** Same details for a new season. Nobody is marked as served in the copy. */
+  const copyProgram = (program: GovernmentSubsidyProgram) => {
+    openEditProgram(program);
+    setProgramDraft((draft) => ({ ...draft, id: undefined, season: seasons[0] || draft.season, distributionDate: '', status: 'Upcoming' }));
   };
 
   const similarProgram = programModalOpen && subsidyPrograms.find((program) => program.id !== programDraft.id && program.status !== 'Completed' && program.category === programDraft.category &&
@@ -507,6 +578,9 @@ export const SubsidiesView: React.FC<{section:SubsidiesViewMode;onOpenPriority:(
       season: programDraft.season,
       targetBarangay: programDraft.targetBarangay,
       distributionDate: programDraft.distributionDate,
+      venue: programDraft.venue.trim(),
+      bring: programDraft.bring.trim(),
+      showPublic: programDraft.showPublic,
       status: programDraft.status
     };
     if (programDraft.id) {
@@ -831,6 +905,7 @@ export const SubsidiesView: React.FC<{section:SubsidiesViewMode;onOpenPriority:(
       viewMode === 'priority' ? <PageHead title="Who to Prioritize" text="The system lists the farmers who need it most, using the same rules for everyone." /> :
       <PageHead title="Assistance History" text="Everything given to farmers. Records that may be repeated are listed first.">
         <button type="button" onClick={handleExportCsv} className="gov-btn gov-btn-secondary"><Download className="h-4 w-4" /> Export CSV</button>
+        <button type="button" onClick={printHistory} disabled={!filteredHistoryEntries.length} className="gov-btn gov-btn-secondary"><Printer className="h-4 w-4" /> Print report</button>
         <button type="button" onClick={() => setImportOpen(true)} className="gov-btn gov-btn-secondary">Import past assistance</button>
         <button type="button" onClick={() => openLogPreviousGiveaway()} className="gov-btn gov-btn-primary"><Plus className="h-4 w-4" /> Add past release</button></PageHead>}
 
@@ -842,7 +917,14 @@ export const SubsidiesView: React.FC<{section:SubsidiesViewMode;onOpenPriority:(
                 {subsidyPrograms.map((program) => <option key={program.id} value={program.id}>{program.title}, {program.season}{program.status === 'Active' ? '' : ` (${program.status})`}</option>)}</select></label>} /> :
             <OfficePanel title="No program yet"><p className="text-sm">Set up a program first, then come back to see who to prioritize.</p></OfficePanel>) : <>
           {!subsidyPrograms.length && <OfficePanel title="No program yet"><p className="text-sm">Click Add program to set up the first giveaway.</p></OfficePanel>}
-          <ul className="grid gap-3 md:grid-cols-2 xl:grid-cols-3" aria-label="Programs">{subsidyPrograms.map((program) => {
+          {subsidyPrograms.length > 0 && <ProgramSummary programs={subsidyPrograms} served={servedByOpen} />}
+          {subsidyPrograms.length > 0 && <div className="flex flex-wrap items-end gap-3">
+            <label className="w-full max-w-sm text-sm font-semibold">Find a program<input type="search" value={programQuery} onChange={(event) => setProgramQuery(event.target.value)} className={`${OFFICE_INPUT_CLASS} mt-1`} /></label>
+            <div className="flex flex-wrap gap-2" role="group" aria-label="Filter programs by status">{([['', 'All'], ['Active', 'Open'], ['Upcoming', 'Coming soon'], ['Completed', 'Finished']] as const).map(([value, name]) =>
+              <button key={name} type="button" aria-pressed={programStatus === value} onClick={() => setProgramStatus(value)} className={`gov-btn ${programStatus === value ? 'gov-btn-primary' : 'gov-btn-secondary'}`}>{name} {value ? subsidyPrograms.filter((program) => program.status === value).length : subsidyPrograms.length}</button>)}</div>
+          </div>}
+          {subsidyPrograms.length > 0 && !shownPrograms.length && <p className="text-sm">No program matches. Clear the search or choose All.</p>}
+          <ul className="grid gap-3 md:grid-cols-2 xl:grid-cols-3" aria-label="Programs">{shownPrograms.map((program) => {
             const selected = selectedProgram?.id === program.id;
             const served = claimedFarmers(program.id);
             const total = farmersFor(program.targetBarangay);
@@ -852,6 +934,8 @@ export const SubsidiesView: React.FC<{section:SubsidiesViewMode;onOpenPriority:(
                 <span className={`shrink-0 rounded px-2 py-1 font-semibold ${program.status === 'Active' ? 'bg-emerald-100 text-emerald-950' : 'bg-slate-100 text-slate-800'}`}>{program.status === 'Active' ? 'Open' : program.status === 'Completed' ? 'Finished' : 'Coming soon'}</span></span>
               <span className="mt-1 block text-gov-muted">{program.itemDescription}</span>
               <span className="mt-1 block text-gov-muted">{program.season}, {program.targetBarangay}</span>
+              {(program.distributionDate || program.venue) && <span className="mt-2 block">{[program.distributionDate && releaseDay(program.distributionDate), program.venue].filter(Boolean).join(', ')}</span>}
+              {program.showPublic && program.status !== 'Completed' && <span className="mt-1 block font-semibold text-gov-green">Shown on the landing page</span>}
               <span className="mt-auto block w-full pt-4"><strong className="tabular-nums">{served} of {total}</strong> farmers served
                 <span aria-hidden="true" className="mt-2 block h-2 rounded bg-slate-200"><span className="block h-2 rounded bg-gov-green" style={{ width: `${total ? Math.min(100, served / total * 100) : 0}%` }} /></span></span>
             </button></li>;
@@ -861,6 +945,8 @@ export const SubsidiesView: React.FC<{section:SubsidiesViewMode;onOpenPriority:(
             <button type="button" onClick={() => setPrintModalOpen(true)} className="gov-btn gov-btn-secondary"><Printer className="h-4 w-4" /> Print official list</button>
             <button type="button" onClick={handleExportCsv} className="gov-btn gov-btn-secondary"><Download className="h-4 w-4" /> Export CSV</button>
             {permissions.isCentralAdmin && <button type="button" onClick={() => openEditProgram(selectedProgram)} className="gov-btn gov-btn-secondary"><Pencil className="h-4 w-4" /> Edit program</button>}
+            {permissions.isCentralAdmin && <button type="button" onClick={() => copyProgram(selectedProgram)} className="gov-btn gov-btn-secondary"><Copy className="h-4 w-4" /> Copy for a new season</button>}
+            {permissions.isCentralAdmin && <button type="button" onClick={() => { const next = selectedProgram.status === 'Active' ? 'Completed' : 'Active'; updateSubsidyProgram(selectedProgram.id, { status: next }); showNotice(next === 'Active' ? `${selectedProgram.title} is open. Farmers can receive now.` : `${selectedProgram.title} is finished. No one can receive from it until you open it again.`); }} className="gov-btn gov-btn-secondary"><CheckCircle2 className="h-4 w-4" /> {selectedProgram.status === 'Active' ? 'Mark as finished' : 'Open this program'}</button>}
             {permissions.isCentralAdmin && subsidyPrograms.length > 1 && claimedFarmers(selectedProgram.id) === 0 && (confirmDeleteProgramId === selectedProgram.id ?
               <span className="inline-flex flex-wrap items-center gap-2 text-sm">Delete {selectedProgram.title}?
                 <button type="button" className="gov-btn gov-btn-danger" onClick={() => { deleteSubsidyProgram(selectedProgram.id); setConfirmDeleteProgramId(null); showNotice(`Removed "${selectedProgram.title}".`); }}>Yes, delete</button>
@@ -1094,8 +1180,15 @@ export const SubsidiesView: React.FC<{section:SubsidiesViewMode;onOpenPriority:(
                 <span>{entry.dateGiven || 'No date'}: {entry.itemGiven}, {entry.quantityGiven}. {entry.programTitle}{entry.slipOrVoucherNo && `, receipt ${entry.slipOrVoucherNo}`}</span>{removeButton(entry.id)}</li>)}</ul></li>)}</ul>}
           </OfficePanel>
 
+          <AidTotals rows={historyTotals} />
+
           <OfficePanel title="All releases" subtitle={`${filteredHistoryEntries.length} of ${unifiedHistoryEntries.length} records`} noPadding>
             {/* History Filters */}
+            <div className="flex flex-wrap items-end gap-3 px-4 pt-3 text-sm">
+              <label className="font-semibold">Given from<input type="date" value={dateFrom} onChange={(event) => setDateFrom(event.target.value)} className={`${OFFICE_INPUT_CLASS} mt-1`} /></label>
+              <label className="font-semibold">Given until<input type="date" value={dateTo} onChange={(event) => setDateTo(event.target.value)} className={`${OFFICE_INPUT_CLASS} mt-1`} /></label>
+              {(dateFrom || dateTo || searchQuery || historyTypeFilter !== 'All') && <button type="button" className="gov-btn gov-btn-secondary" onClick={() => { setDateFrom(''); setDateTo(''); setSearchQuery(''); setHistoryTypeFilter('All'); }}>Clear filters</button>}
+            </div>
             <div className="px-4 py-3 border-b border-slate-200 bg-white flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
               <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 flex-1">
                 <div className="relative flex-1 max-w-md">
@@ -1170,7 +1263,7 @@ export const SubsidiesView: React.FC<{section:SubsidiesViewMode;onOpenPriority:(
                   {filteredHistoryEntries.length === 0 ? <tr><td colSpan={5} className="py-10 text-center text-slate-600">No record matches. Clear the search, or add a past release.</td></tr> :
                     filteredHistoryEntries.map((entry) => <tr key={entry.id} className="align-top hover:bg-slate-50">
                       <td className="whitespace-nowrap p-3 tabular-nums">{entry.dateGiven || 'No date'}</td>
-                      <td className="p-3"><strong>{entry.ownerName.toUpperCase()}</strong><span className="block text-gov-muted">{entry.barangay}</span></td>
+                      <td className="p-3">{parcels.some((p) => p.tagNumber === entry.parcelTag) ? <button type="button" onClick={() => openFarmer(entry)} title="See everything this farmer received" className="cursor-pointer text-left font-bold text-gov-green underline">{entry.ownerName.toUpperCase()}</button> : <strong>{entry.ownerName.toUpperCase()}</strong>}<span className="block text-gov-muted">{entry.barangay}</span></td>
                       <td className="p-3"><strong>{entry.itemGiven}</strong>, {entry.quantityGiven}<span className="block text-gov-muted">{entry.programTitle}</span></td>
                       <td className="p-3">{entry.slipOrVoucherNo || 'None recorded'}{entry.recipientName && entry.recipientName !== 'Owner (Self)' && <span className="block text-gov-muted">Received by {entry.recipientName}</span>}</td>
                       <td className="p-3 text-right">{permissions.isCentralAdmin && removeButton(entry.id)}</td>
@@ -1185,7 +1278,7 @@ export const SubsidiesView: React.FC<{section:SubsidiesViewMode;onOpenPriority:(
       {/* MODAL: ADD / EDIT GOVERNMENT SEEDLINGS & FERTILIZER PROGRAM */}
       {programModalOpen && (
         <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
-          <div className="bg-white border border-slate-300 rounded-md w-full max-w-lg overflow-hidden shadow-xl">
+          <div role="dialog" aria-modal="true" aria-label={programDraft.id ? 'Edit program' : 'Add a program'} className="max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-md border border-slate-300 bg-white shadow-xl">
             <OfficeModalHeader
               title={
                 programDraft.id
@@ -1333,6 +1426,12 @@ export const SubsidiesView: React.FC<{section:SubsidiesViewMode;onOpenPriority:(
                   </select>
                 </div>
               </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <label className={OFFICE_LABEL_CLASS}>Where will it be given?<input type="text" maxLength={160} value={programDraft.venue} onChange={(e) => setProgramDraft((p) => ({ ...p, venue: e.target.value }))} placeholder="e.g. Municipal covered court, 8 AM to 3 PM" className={`${OFFICE_INPUT_CLASS} mt-1`} /></label>
+                <label className={OFFICE_LABEL_CLASS}>What should farmers bring?<input type="text" maxLength={300} value={programDraft.bring} onChange={(e) => setProgramDraft((p) => ({ ...p, bring: e.target.value }))} placeholder="e.g. Valid ID and RSBSA number" className={`${OFFICE_INPUT_CLASS} mt-1`} /></label>
+              </div>
+              <label className="flex items-start gap-2 text-sm"><input type="checkbox" className="mt-1" checked={programDraft.showPublic} onChange={(e) => setProgramDraft((p) => ({ ...p, showPublic: e.target.checked }))} /> Show on the landing page while it is open or coming soon</label>
 
               {similarProgram && <p role="status" className="rounded bg-amber-100 p-3 text-sm text-amber-950">{similarProgram.title} already gives {similarProgram.category === 'Fertilizer' ? 'fertilizer' : similarProgram.category === 'Seedlings / Seeds' ? 'seeds' : similarProgram.category.toLowerCase()} this season. A farmer served there cannot receive it again from this one unless you approve it.</p>}
 

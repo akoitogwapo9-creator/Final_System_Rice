@@ -4,9 +4,12 @@ import { useApp } from '../context/AppContext';
 import { farmerAid, matchesWords, PRIORITY_RULES, rankBeneficiaries } from '../data/aidPriority';
 import type { AidRecord, AidStatus } from '../data/aidPriority';
 import { loadDistribution, printOfficeDocument } from '../utils/officeDistribution';
-import type { DistributionEntry } from '../utils/officeDistribution';
+import type { DistributionEntry, StockItem } from '../utils/officeDistribution';
 import type { FarmParcel, GovernmentSubsidyProgram } from '../types';
 import { OfficePanel, OFFICE_INPUT_CLASS } from './OfficeFormPrimitives';
+import { amountNeeded } from '../data/aidSummary';
+import { saveCsv } from '../utils/download';
+import { supabaseClient } from '../utils/supabaseClient';
 
 const tone: Record<AidStatus, string> = {
   Suggested: 'bg-emerald-800 text-white', Waiting: 'bg-slate-100 text-slate-800',
@@ -29,11 +32,31 @@ export function AidPriority({ program, picker, parcels, aid, ledgerError, onRele
   const [status, setStatus] = useState<AidStatus | ''>('Suggested');
   const [query, setQuery] = useState('');
   const [error, setError] = useState('');
+  const [barangay, setBarangay] = useState('');
+  const [stock, setStock] = useState<StockItem[] | null>(null);
+  useEffect(() => {
+    let active = true;
+    void supabaseClient.from('registry_stock').select('*').then(({ data }) => { if (active && data) setStock(data); });
+    return () => { active = false; };
+  }, []);
   const rows = useMemo(() => rankBeneficiaries({ parcels, program, aid, slots: Number(slots), shareByBarangay: share }),
     [parcels, program, aid, slots, share]);
   const count = (value: AidStatus) => rows.filter((row) => row.status === value).length;
-  const visible = rows.map((row, index) => ({ ...row, rank: index + 1 })).filter((row) => (!status || row.status === status) &&
+  const visible = rows.map((row, index) => ({ ...row, rank: index + 1 })).filter((row) => (!status || row.status === status) && (!barangay || row.parcel.barangay === barangay) &&
     matchesWords(`${row.parcel.raiserName} ${row.parcel.barangay} ${row.parcel.swineNameOrId}`, query));
+
+  const suggestedRows = rows.filter((row) => row.status === 'Suggested');
+  const need = amountNeeded(program.defaultQuantity, suggestedRows);
+  const kind = program.category === 'Fertilizer' ? 'Fertilizer' : program.category === 'Seedlings / Seeds' ? 'Seed' : '';
+  const onHand = need && kind && stock ? stock.filter((item) => item.category === kind && item.unit === need.unit).reduce((sum, item) => sum + Math.max(0, Number(item.quantity)), 0) : null;
+  const units = (value: number) => `${value.toLocaleString('en-PH', { maximumFractionDigits: 2 })} ${need?.unit === 'bag' || need?.unit === 'pack' ? (value === 1 ? need.unit : need.unit + 's') : need?.unit}`;
+  const byBarangay = [...rows.reduce((map, row) => {
+    const entry = map.get(row.parcel.barangay) || { name: row.parcel.barangay, farmers: 0, first: 0, received: 0 };
+    entry.farmers++; if (row.status === 'Suggested') entry.first++; if (row.status === 'Received') entry.received++;
+    return map.set(entry.name, entry);
+  }, new Map<string, { name: string; farmers: number; first: number; received: number }>()).values()].sort((a, b) => a.name.localeCompare(b.name));
+  const exportList = () => saveCsv('silago-priority-list', [['Rank', 'Farmer', 'Barangay', 'Farm area (ha)', 'Status', 'Points', 'Basis', 'Check first'],
+    ...visible.map((row) => [row.rank, row.parcel.raiserName, row.parcel.barangay, row.areaHa.toFixed(2), views.find(([value]) => value === row.status)?.[1], row.score, row.reasons.join('; '), row.hold])]);
 
   if (ledgerError) return <OfficePanel title="Who to prioritize">{picker}<p role="alert" className="mt-4 text-sm text-red-800">Past releases could not be loaded, so the list would be wrong. Check the connection and open this page again.</p></OfficePanel>;
 
@@ -66,9 +89,15 @@ export function AidPriority({ program, picker, parcels, aid, ledgerError, onRele
         <label className="block text-sm font-semibold">How many farmers can be served?
           <input type="number" min="0" step="1" inputMode="numeric" value={slots} onChange={(event) => setSlots(event.target.value)} className={`${OFFICE_INPUT_CLASS} mt-1 block !py-2.5 !text-base`} /></label></div>
       <label className="mt-4 flex items-start gap-2 text-sm"><input type="checkbox" className="mt-1" checked={share} onChange={(event) => setShare(event.target.checked)} /> Divide the slots among barangays, based on how many farmers each one has</label>
+      {need && suggestedRows.length > 0 && <p className={`mt-4 rounded-md p-3 text-sm ${onHand !== null && onHand < need.amount ? 'bg-red-50 text-red-950' : 'bg-gov-green-soft'}`}>
+        <strong>These {suggestedRows.length} farmers need {units(need.amount)}.</strong>{onHand !== null && (onHand >= need.amount ? ` ${units(onHand)} in stock, which is enough.` : ` Only ${units(onHand)} in stock, short by ${units(need.amount - onHand)}. Lower the number of farmers or add a delivery first.`)}
+        {need.unknown > 0 && ` ${need.unknown} have no farm size, so the real need is higher.`}</p>}
+      <details className="mt-4 text-sm"><summary className="cursor-pointer font-semibold text-gov-green">How many in each barangay?</summary>
+        <div className="mt-2 overflow-x-auto"><table className="w-full min-w-[420px] text-left"><thead><tr>{['Barangay', 'Farmers', 'Give first', 'Already received'].map((name) => <th key={name} scope="col" className="p-2">{name}</th>)}</tr></thead>
+          <tbody>{byBarangay.map((row) => <tr key={row.name} className="border-t border-gov-line"><th scope="row" className="p-2 font-semibold">{row.name}</th><td className="p-2 tabular-nums">{row.farmers}</td><td className="p-2 tabular-nums">{row.first}</td><td className="p-2 tabular-nums">{row.received}</td></tr>)}</tbody></table></div></details>
     </OfficePanel>
     <OfficePanel title="Farmers in order of need" subtitle="A suggestion only. The MAO makes the final decision." noPadding
-    rightContent={<button type="button" className="gov-btn gov-btn-secondary" disabled={!count('Suggested')} onClick={print}>Print the list for approval</button>}>
+    rightContent={<><button type="button" className="gov-btn gov-btn-secondary" disabled={!visible.length} onClick={exportList}>Export CSV</button><button type="button" className="gov-btn gov-btn-secondary" disabled={!count('Suggested')} onClick={print}>Print the list for approval</button></>}>
     <div className="space-y-4 border-b border-gov-line p-4">
       {error && <p role="alert" className="text-sm text-red-800">{error}</p>}
       <div className="flex flex-wrap gap-2" role="group" aria-label="Filter by status">
@@ -77,8 +106,9 @@ export function AidPriority({ program, picker, parcels, aid, ledgerError, onRele
             className={`gov-btn ${status === value ? 'gov-btn-primary' : 'gov-btn-secondary'}`}>{label} {value ? count(value) : rows.length}</button>)}
       </div>
       <p className="text-sm">{views.find(([value]) => value === status)?.[2]}</p>
-      <label className="block max-w-md text-sm font-semibold">Find a farmer
+      <div className="grid max-w-2xl gap-3 sm:grid-cols-2"><label className="block text-sm font-semibold">Find a farmer
         <input type="search" value={query} onChange={(event) => { setQuery(event.target.value); if (event.target.value) setStatus(''); }} className={`${OFFICE_INPUT_CLASS} mt-1 !text-sm`} /></label>
+        <label className="block text-sm font-semibold">Barangay<select value={barangay} onChange={(event) => setBarangay(event.target.value)} className={`${OFFICE_INPUT_CLASS} mt-1 !text-sm`}><option value="">All barangays</option>{byBarangay.map((row) => <option key={row.name}>{row.name}</option>)}</select></label></div>
       <details className="text-sm"><summary className="cursor-pointer font-semibold text-gov-green">How is the order decided?</summary>
         <div className="mt-2 overflow-x-auto"><table className="w-full min-w-[520px] text-left">
           <thead><tr>{['Rule', 'Up to', 'Points given'].map((label) => <th key={label} scope="col" className="p-2">{label}</th>)}</tr></thead>

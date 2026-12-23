@@ -2,6 +2,8 @@ import { useMemo, useState } from 'react';
 import { matchesWords } from '../data/aidPriority';
 import type { AidSources } from '../data/aidPriority';
 import { distributionBoard } from '../data/distributionBoard';
+import { suggestedAmount } from '../data/aidPriority';
+import { programUnit } from '../data/aidSummary';
 import type { FarmParcel, GovernmentSubsidyProgram } from '../types';
 import { printOfficeDocument } from '../utils/officeDistribution';
 import type { StockItem } from '../utils/officeDistribution';
@@ -24,11 +26,12 @@ export function DistributionBoard({ programs, program, onProgram, parcels, stock
   const [search, setSearch] = useState('');
   const [shown, setShown] = useState([PAGE, PAGE]);
   const [error, setError] = useState('');
+  const [barangay, setBarangay] = useState('');
   const board = useMemo(() => distributionBoard({ program, parcels, stock, ...sources }), [program, parcels, stock, sources.releases, sources.history, sources.claims]);
   // Field officers see only their own barangays and the signed ledger, so their list is by name, not by rank.
   const queue = useMemo(() => isAdmin ? board.next : [...board.next].sort((a, b) => a.parcel.raiserName.localeCompare(b.parcel.raiserName)), [board, isAdmin]);
-  const next = queue.map((row, index) => ({ ...row, place: index + 1 })).filter((row) => matchesWords(`${row.parcel.raiserName} ${row.parcel.barangay} ${row.parcel.swineNameOrId}`, search));
-  const received = board.received.filter((row) => matchesWords(`${row.name} ${row.barangay} ${row.items.map((item) => item.receipt).join(' ')}`, search));
+  const next = queue.map((row, index) => ({ ...row, place: index + 1 })).filter((row) => (!barangay || row.parcel.barangay === barangay) && matchesWords(`${row.parcel.raiserName} ${row.parcel.barangay} ${row.parcel.swineNameOrId}`, search));
+  const received = board.received.filter((row) => (!barangay || row.barangay === barangay) && matchesWords(`${row.name} ${row.barangay} ${row.items.map((item) => item.receipt).join(' ')}`, search));
   const kinds = stock.filter((item) => program.category === 'Farm Input Pack' || (item.category === 'Seed' ? 'Seedlings / Seeds' : 'Fertilizer') === program.category);
   const percent = board.farmers ? Math.round(board.served / board.farmers * 100) : 0;
   const waiting = board.next.filter((row) => row.status === 'Waiting').length;
@@ -42,6 +45,19 @@ export function DistributionBoard({ programs, program, onProgram, parcels, stock
       ], signatories: ['Prepared by', 'Verified by', 'Approved by the Municipal Agriculturist'] });
     } catch (reason) { setError(reason instanceof Error ? reason.message : 'The list could not be printed.'); }
   };
+  const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Manila' });
+  const givenToday = board.received.filter((row) => row.items.some((item) => item.date === today)).length;
+  const unit = programUnit(program.defaultQuantity);
+  // Only farmers with nothing left to check, and for the admin only as many as the stock can serve.
+  const signers = queue.map((row, index) => ({ ...row, place: index + 1 })).filter((row) => !row.hold && (!barangay || row.parcel.barangay === barangay) && (!isAdmin || board.reach === null || row.place <= board.reach));
+  const signingSheet = () => {
+    try {
+      printOfficeDocument({ title: 'Release Day Signing Sheet', landscape: true, sections: [{ title: [program.title, program.season, barangay || 'All barangays', program.distributionDate && 'Release day ' + program.distributionDate, program.venue].filter(Boolean).join(', '),
+        rows: [['No.', 'Farmer', 'Barangay', 'Area (ha)', 'Amount', 'Receipt number', 'Date received', 'Signature'], ...signers.map((row, index) => { const amount = unit ? suggestedAmount(program.defaultQuantity, row.areaHa, unit) : null;
+          return [index + 1, row.parcel.raiserName, row.parcel.barangay, row.areaHa.toFixed(2), amount === null ? program.defaultQuantity : `${amount} ${unit}`, '', '', '']; })] }],
+        signatories: ['Released by', 'Witnessed by', 'Approved by the Municipal Agriculturist'] });
+    } catch (reason) { setError(reason instanceof Error ? reason.message : 'The sheet could not be printed.'); }
+  };
   const more = (side: 0 | 1, total: number) => total > shown[side] && <button type="button" className="gov-btn gov-btn-secondary m-4" onClick={() => setShown((value) => value.map((count, index) => index === side ? count + 25 : count))}>Show more ({total - shown[side]} left)</button>;
 
   return <div className="space-y-6">
@@ -49,17 +65,21 @@ export function DistributionBoard({ programs, program, onProgram, parcels, stock
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
         <div className="space-y-4">
           <label className="block text-sm font-semibold">What are you giving?<select value={program.id} onChange={(event) => { onProgram(event.target.value); setShown([PAGE, PAGE]); }} className={field}>{programs.map((item) => <option key={item.id} value={item.id}>{item.title}, {item.season}</option>)}</select></label>
+          {(program.distributionDate || program.venue) && <p className="text-sm leading-relaxed"><strong>Release day:</strong> {[program.distributionDate, program.venue].filter(Boolean).join(', ')}</p>}
           <p className="text-sm leading-relaxed"><strong>In stock:</strong> {kinds.filter((item) => item.quantity > 0).map((item) => `${item.item}, ${item.quantity} ${item.unit}${item.quantity !== 1 && (item.unit === 'bag' || item.unit === 'pack') ? 's' : ''}`).join('; ') || 'nothing left'}.
             {isAdmin && board.reach !== null && waiting > 0 && (board.reach >= waiting ? ' Enough for every farmer still waiting.' : board.reach ? ` Enough for the next ${board.reach} ${board.reach === 1 ? 'farmer' : 'farmers'}.` : ' Not enough for the next farmer.')}</p>
         </div>
         <div><p><strong className="text-4xl font-extrabold tabular-nums">{board.served}</strong> <span className="text-lg">of {board.farmers} farmers{isAdmin ? '' : ' in your barangays'} have received</span></p>
           <div role="progressbar" aria-label="Farmers who have received" aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100} className="mt-3 h-3 overflow-hidden rounded bg-slate-200"><div className="h-full bg-gov-green" style={{ width: `${percent}%` }} /></div>
-          <button type="button" className="gov-btn gov-btn-secondary mt-4" onClick={print}>Print the full list</button></div>
+          <p className="mt-2 text-sm">{givenToday ? `${givenToday} ${givenToday === 1 ? 'farmer' : 'farmers'} received today.` : 'No one has received today.'}</p>
+          <div className="mt-3 flex flex-wrap gap-2"><button type="button" className="gov-btn gov-btn-secondary" disabled={!signers.length} onClick={signingSheet}>Print signing sheet ({signers.length})</button>
+            <button type="button" className="gov-btn gov-btn-secondary" onClick={print}>Print the full list</button></div></div>
       </div>
       {error && <p role="alert" className="mt-3 text-sm text-red-800">{error}</p>}
     </section>
 
-    <label className="block max-w-xl text-sm font-semibold">Find a farmer<input type="search" placeholder="Name, barangay or receipt number" value={search} onChange={(event) => setSearch(event.target.value)} className={field} /></label>
+    <div className="grid max-w-3xl gap-3 sm:grid-cols-2"><label className="block text-sm font-semibold">Find a farmer<input type="search" placeholder="Name, barangay or receipt number" value={search} onChange={(event) => setSearch(event.target.value)} className={field} /></label>
+      <label className="block text-sm font-semibold">Barangay<select value={barangay} onChange={(event) => { setBarangay(event.target.value); setShown([PAGE, PAGE]); }} className={field}><option value="">All barangays</option>{board.barangays.map((row) => <option key={row.name}>{row.name}</option>)}</select></label></div>
 
     <div className="grid items-start gap-6 lg:grid-cols-2">
       <section aria-labelledby="next-title" className="overflow-hidden rounded-lg border border-gov-line bg-white">

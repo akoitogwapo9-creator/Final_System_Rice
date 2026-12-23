@@ -199,6 +199,10 @@ export interface GovernmentSubsidyProgram {
   targetBarangay: string;
   distributionDate: string;
   status: 'Active' | 'Completed' | 'Upcoming';
+  venue?: string;
+  bring?: string;
+  /** Shown on the public landing page while open or coming soon. */
+  showPublic?: boolean;
   createdAt: string;
 }
 
@@ -363,6 +367,10 @@ export interface LandingPageConfig {
   // Dynamic Mandate / Partnership / Information Cards (Editable + Addable)
   mandateCards: MandateCardItem[];
   announcements?: import('./data/announcements').Announcement[];
+  sections?: import('./data/landingContent').LandingSections;
+  assistanceIntro?: string;
+  assistanceSteps?: import('./data/landingContent').LandingStep[];
+  priorityNote?: string;
 
   // Footer & Office Details
   footerOfficeName: string;
