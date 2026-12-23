@@ -1,15 +1,8 @@
-import { createRequire } from 'node:module';
-import { homedir } from 'node:os';
-import { join } from 'node:path';
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { build } from 'esbuild';
 import assert from 'node:assert/strict';
+import { chromium } from './playwright.mjs';
 
-const require = createRequire(import.meta.url);
-const root = join(process.env.CODEX_HOME || join(homedir(),'.codex'),'plugins/cache/local-studio/dev-studio');
-const versions = existsSync(root) ? readdirSync(root).sort((a,b)=>b.localeCompare(a,'en',{numeric:true})) : [];
-const runtime = versions.map(v=>join(root,v,'runtime/node_modules/playwright')).find(p=>existsSync(join(p,'package.json')));
-const { chromium } = require(process.env.PLAYWRIGHT_MODULE || runtime || 'playwright');
 const css = readFileSync('dist/index.html','utf8').match(/href="\/?(assets\/[^"]+\.css)"/)?.[1];
 assert.ok(css,'Build the app before running the browser check');
 const bundle = await build({

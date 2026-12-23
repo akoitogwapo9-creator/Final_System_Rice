@@ -1,0 +1,58 @@
+import { useMemo, useState } from 'react';
+import { harvestBoard, inputTotals, latestUpdates } from '../data/farmPlan';
+import { getParcelSeasonOptions, getShortSeasonName, matchesSeasonFilter, seasonOrder, ACTIVE_SEASON } from '../data/seasonalProduction';
+import { isEligibleHarvest } from '../data/seedAnalytics';
+import type { FarmParcel } from '../types';
+import { OfficePanel } from './OfficeFormPrimitives';
+
+type Props = { parcels: FarmParcel[]; onSelectParcel: (parcel: FarmParcel) => void };
+const link = 'text-left font-semibold text-emerald-800 hover:underline';
+
+export function HarvestWatch({ parcels, onSelectParcel }: Props) {
+  const [choice, setChoice] = useState('');
+  const board = useMemo(() => harvestBoard(parcels), [parcels]);
+  const seasons = useMemo(() => getParcelSeasonOptions(parcels).filter((season) => seasonOrder(season) <= seasonOrder(ACTIVE_SEASON)), [parcels]);
+  const season = seasons.includes(choice) ? choice : seasons.find((option) => matchesSeasonFilter(option, ACTIVE_SEASON)) || seasons[0] || '';
+  const records = parcels.filter((parcel) => !parcel.isArchived).flatMap((parcel) => parcel.seasonalRecords || [])
+    .filter((record) => matchesSeasonFilter(record.season, season));
+  const harvested = records.filter(isEligibleHarvest);
+  const inputs = inputTotals(records);
+  const number = (value: number) => value.toLocaleString('en-PH', { maximumFractionDigits: 2 });
+  const totals = [
+    ['Harvests logged', harvested.length], ['Harvest (MT)', number(harvested.reduce((sum, record) => sum + record.actualProductionVolumeMt, 0))],
+    ['Damaged crops', records.filter((record) => record.productionStatus === 'Crop Failure / Damaged').length],
+    ['Seedlings', number(inputs.seedlings)], ['Seed used (kg)', number(inputs.seedKg)], ['Fertilizer (kg)', number(inputs.fertilizerKg)]
+  ];
+  return <OfficePanel title="Harvest watch" subtitle="Fields at 70% maturity or later. Open a farm to log its harvest."
+    rightContent={<label className="flex items-center gap-2 text-xs font-semibold">Totals for
+      <select aria-label="Harvest totals season" value={season} onChange={(event) => setChoice(event.target.value)} className="rounded border border-gov-line bg-white px-2 py-1.5">
+        {seasons.map((option) => <option key={option} value={option}>{getShortSeasonName(option)}</option>)}
+      </select></label>}>
+    <dl className="mb-4 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">{totals.map(([label, value]) =>
+      <div key={label} className="rounded bg-gov-canvas p-2"><dt className="text-xs text-gov-muted">{label}</dt>
+        <dd className="mt-1 text-lg font-semibold tabular-nums">{value}</dd></div>)}</dl>
+    {!board.length ? <p className="text-sm text-gov-muted">No field is close to harvest.</p> :
+      <ul className="divide-y divide-gov-line text-sm">{board.slice(0, 12).map(({ parcel, status, daysLeft, date }) =>
+        <li key={parcel.tagNumber} className="flex flex-wrap items-center justify-between gap-2 py-2">
+          <span><button type="button" className={link} onClick={() => onSelectParcel(parcel)}>{parcel.raiserName}</button>
+            <span className="block text-xs text-gov-muted">{parcel.barangay} · {parcel.variety || parcel.breed || 'Variety not recorded'}</span></span>
+          <span className={`rounded px-2 py-1 text-xs font-semibold ${status === 'Overdue' ? 'bg-red-50 text-red-800' : status === 'Due' ? 'bg-amber-50 text-amber-900' : 'bg-emerald-50 text-emerald-800'}`}>
+            {status === 'Overdue' ? `${-daysLeft} days overdue` : daysLeft === 0 ? 'Due today' : `${daysLeft} days left`} · {date}</span>
+        </li>)}</ul>}
+    {board.length > 12 && <p className="mt-2 text-xs text-gov-muted">Showing 12 of {board.length} fields.</p>}
+  </OfficePanel>;
+}
+
+export function LatestUpdates({ parcels, onSelectParcel }: Props) {
+  const updates = useMemo(() => latestUpdates(parcels.filter((parcel) => !parcel.isArchived)), [parcels]);
+  return <OfficePanel title="Latest crop records" subtitle="Most recent planting and harvest entries, newest first">
+    {!updates.length ? <p className="text-sm text-gov-muted">No crop records yet.</p> :
+      <ul className="divide-y divide-gov-line text-sm">{updates.map(({ parcel, record, time }) =>
+        <li key={parcel.tagNumber + record.id} className="flex flex-wrap items-baseline justify-between gap-2 py-2">
+          <span><button type="button" className={link} onClick={() => onSelectParcel(parcel)}>{parcel.raiserName}</button>
+            <span className="block text-xs text-gov-muted">{parcel.barangay} · {record.seedVariety || 'Variety not recorded'} · {getShortSeasonName(record.season || '')} · {record.productionStatus}</span></span>
+          <span className="text-xs text-gov-muted">{new Date(time).toLocaleString('en-PH', { dateStyle: 'medium', timeStyle: 'short' })}
+            {record.lftOfficerName && ` · ${record.lftOfficerName}`}</span>
+        </li>)}</ul>}
+  </OfficePanel>;
+}

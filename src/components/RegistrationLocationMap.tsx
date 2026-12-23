@@ -20,6 +20,7 @@ export function RegistrationLocationMap({ required, latitude, longitude, onPick,
   const mapRef = useRef<L.Map | null>(null);
   const markerRef = useRef<L.Marker | null>(null);
   const [drawing, setDrawing] = useState(false);
+  const [expanded, setExpanded] = useState(false);
   const pickRef = useRef(onPick);
   const polygonRef = useRef<L.Polygon | null>(null);
   const disabledRef = useRef(disabled);
@@ -46,8 +47,17 @@ export function RegistrationLocationMap({ required, latitude, longitude, onPick,
     const imagery = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
       attribution: 'Esri World Imagery · Capture date varies', maxNativeZoom: 18, maxZoom: 20
     }).addTo(map);
-    L.control.layers({Satellite: imagery, Street: streets}, {}, {collapsed:false}).addTo(map);
-    imagery.once('tileerror',()=>{ if (map.hasLayer(imagery)) { map.removeLayer(imagery); streets.addTo(map); } });
+    const labels = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', {
+      maxNativeZoom: 18, maxZoom: 20
+    }).addTo(map);
+    L.control.layers({Satellite: imagery, Street: streets}, {'Place names': labels}, {collapsed:false}).addTo(map);
+    // Switch to streets only when satellite is unavailable, not when a single tile is missing.
+    let loaded = false;
+    let failed = 0;
+    imagery.on('tileload', () => { loaded = true; });
+    imagery.on('tileerror', () => {
+      if (!loaded && ++failed >= 4 && map.hasLayer(imagery)) { map.removeLayer(imagery); streets.addTo(map); }
+    });
 
     const pick = ({ lat, lng }: L.LatLng) => {
       if (!disabledRef.current) {
@@ -106,10 +116,13 @@ export function RegistrationLocationMap({ required, latitude, longitude, onPick,
     }
   }, [boundary]);
 
+  useEffect(() => { mapRef.current?.invalidateSize(); }, [expanded]);
+
   return (
     <div data-farm-field="boundary" tabIndex={-1} className="space-y-1">
       <p className={OFFICE_LABEL_CLASS}>Farm location map {required ? '· Boundary required *' : '(optional)'}</p>
       <p className="text-xs text-slate-600">{drawing ? 'Click each corner of the parcel in boundary order.' : 'Click the map or drag the pin to place the farm center.'}</p>
+      <button type="button" aria-pressed={expanded} onClick={() => setExpanded(!expanded)} className="text-xs font-semibold text-emerald-800 underline">{expanded ? 'Smaller map' : 'Larger map'}</button>
       {onBoundaryChange && <div className="flex flex-wrap gap-3 text-xs font-semibold text-emerald-800">
         <button type="button" disabled={disabled} onClick={() => {
           if (drawing && boundary && boundary.length >= 3) {
@@ -128,7 +141,7 @@ export function RegistrationLocationMap({ required, latitude, longitude, onPick,
         ref={containerRef}
         role="region"
         aria-label="Farm location map"
-        className="relative isolate z-0 h-56 overflow-hidden rounded-md border border-slate-300 bg-slate-100"
+        className={`relative isolate z-0 ${expanded ? 'h-[70vh]' : 'h-80'} overflow-hidden rounded-md border border-slate-300 bg-slate-100`}
       />
     </div>
   );

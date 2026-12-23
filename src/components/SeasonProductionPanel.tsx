@@ -21,15 +21,19 @@ export function SeasonProductionPanel({ parcels, onSelectParcel }: SeasonProduct
   const seasons = useMemo(() => getParcelSeasonOptions(parcels), [parcels]);
   const lastSeason = seasons.find((season) => seasonOrder(season) < seasonOrder(ACTIVE_SEASON)) || ACTIVE_SEASON;
   const season = seasons.includes(selection) ? selection : lastSeason;
-  const rows = parcels.flatMap((parcel) => {
-    const record = getSeasonRecord(parcel, season);
-    if (!record) return [];
+  const farmerOf = (parcel: FarmParcel) => {
     const reference = (parcel.rsbsa_no || parcel.swineNameOrId || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
     const farmer = reference && !['NORSBSA', 'NA', 'NONE'].includes(reference)
       ? reference
       : `${parcel.raiserName.trim().toLowerCase()}|${parcel.contactNumber || parcel.tagNumber}`;
-    return [{ parcel, record, farmer: parcel.farmerGroupId || farmer }];
+    return parcel.farmerGroupId || farmer;
+  };
+  const rows = parcels.flatMap((parcel) => {
+    const record = getSeasonRecord(parcel, season);
+    return record ? [{ parcel, record, farmer: farmerOf(parcel) }] : [];
   });
+  const history = parcels.flatMap((parcel) =>
+    (parcel.seasonalRecords || []).map((record) => ({ parcel, record, farmer: farmerOf(parcel) })));
 
   return (
     <OfficePanel
@@ -114,7 +118,7 @@ export function SeasonProductionPanel({ parcels, onSelectParcel }: SeasonProduct
           );
         })}
       </div>
-      <SeedAnalytics rows={rows} season={getShortSeasonName(season)} />
+      <SeedAnalytics rows={rows} history={history} season={getShortSeasonName(season)} />
     </OfficePanel>
   );
 }

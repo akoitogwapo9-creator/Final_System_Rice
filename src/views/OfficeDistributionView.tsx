@@ -3,7 +3,8 @@ import type { FormEvent } from 'react';
 import { useApp } from '../context/AppContext';
 import { farmLabel, farmerKey, groupFarmerParcels } from '../data/officeRegistry';
 import { isUserAuthorizedForBarangay } from '../data/barangays';
-import { getParcelSeasonOptions } from '../data/seasonalProduction';
+import { landConflicts } from '../data/landOverlap';
+import { getParcelSeasonOptions, matchesSeasonFilter } from '../data/seasonalProduction';
 import { supabaseClient } from '../utils/supabaseClient';
 import { OFFICE_INPUT_CLASS, OFFICE_SELECT_CLASS } from '../components/OfficeFormPrimitives';
 import {
@@ -49,8 +50,12 @@ export function OfficeDistributionView({ onOpenCrops,target }: { target?:{progra
   const prior = log.filter(e=>e.entry_type==='Release' && tags.has(e.parcel_id || ''));
   const duplicate = !!program && (prior.some(e=>e.program_id===program.id && e.category===item?.category) ||
     isAdmin && subsidyClaims.some(c=>c.claimed && tags.has(c.parcelTag) && c.programId===program.id));
-  const overlap = parcel && parcel.lat && parcel.lng && available.some(p=>!tags.has(p.tagNumber) &&
-    Math.abs(p.lat-parcel.lat)<0.00001 && Math.abs(p.lng-parcel.lng)<0.00001);
+  const sharedWith = parcel ? landConflicts(parcel, available) : [];
+  const sharedTags = new Set(sharedWith.flatMap(p=>available.filter(x=>farmerKey(x)===farmerKey(p)).map(x=>x.tagNumber)));
+  const sharedClaims = program ? log.filter(e=>e.entry_type==='Release' && sharedTags.has(e.parcel_id || '') &&
+    e.program_id===program.id && e.category===item?.category) : [];
+  const sameSeason = program && item ? prior.filter(e=>e.program_id!==program.id && e.category===item.category &&
+    matchesSeasonFilter(e.season, program.season)) : [];
   const requests = item && program ? new Set(log.filter(e=>e.entry_type==='Request' && e.item===item.item &&
     e.category===item.category && e.season===program.season && (program.targetBarangay==='All Barangays'||e.barangay===program.targetBarangay))
     .map(e=>available.find(p=>p.tagNumber===e.parcel_id)).filter((p):p is NonNullable<typeof p>=>!!p).map(farmerKey)).size : 0;
@@ -118,7 +123,9 @@ export function OfficeDistributionView({ onOpenCrops,target }: { target?:{progra
       program_id: release ? program?.id : undefined,
       received: release && data.has('verified'),
       recipient: String(data.get('recipient') || '').trim(),
-      allocation_reason: !release ? '' : String(data.get('basis') || '').trim() + ' · ' + String(data.get('reason') || '').trim(),
+      allocation_reason: !release ? '' : [String(data.get('basis') || '').trim(), String(data.get('reason') || '').trim(),
+        sharedWith.length && 'Shared land reviewed: ' + sharedWith.map(p=>p.raiserName).join(', '),
+        sameSeason.length && 'Prior ' + sameSeason[0].category.toLowerCase() + ' this season reviewed'].filter(Boolean).join(' · '),
       season: release ? program?.season || '' : String(data.get('season') || '').trim(),
       acknowledgment: String(data.get('acknowledgment') || '').trim(),
       item: stockItem?.item || String(data.get('item') || '').trim(),
@@ -252,7 +259,13 @@ export function OfficeDistributionView({ onOpenCrops,target }: { target?:{progra
           {program && <p>{program.targetBarangay} · {program.season} · Suggested quantity {program.defaultQuantity}</p>}
           {item && Number(amount)>0 && <p className="font-semibold">{item.quantity} {item.unit} available · Enough for {Math.floor(item.quantity/Number(amount))} equal allocations at this quantity.</p>}
           <p>For limited stock, compare verified need, crop timing and prior assistance against the approved program rules. Document why this request takes priority. Review owner and tenant overlap before releasing.</p>
-          {!!overlap && <label className="block rounded bg-amber-100 p-3"><input required type="checkbox"/> Another farmer has the same GPS point. I verified the actual cultivator and checked prior owner and tenant claims.</label>}
+          {sharedWith.length>0 && <div className="rounded bg-amber-100 p-3 text-amber-950">
+            <p className="font-semibold">Possible owner and tenant duplicate on the same land</p>
+            <ul className="my-1 list-disc pl-5">{sharedWith.map(p=><li key={p.tagNumber}>{p.raiserName} · {p.tenure || p.sex || 'Tenure not recorded'} · {p.tagNumber}</li>)}</ul>
+            {sharedClaims.length>0 && <p role="alert" className="font-bold text-red-800">{Array.from(new Set(sharedClaims.map(e=>e.farmer_name))).join(', ')} already claimed this input under this program.</p>}
+            <label className="block"><input required type="checkbox"/> I verified who cultivates this land and that the owner and tenant are not both claiming for it.</label>
+          </div>}
+          {sameSeason.length>0 && <label className="block rounded bg-amber-100 p-3 text-amber-950"><input required type="checkbox"/> This farmer already received {sameSeason.map(e=>e.item+' ('+e.quantity+' '+e.unit+')').join(', ')} this season from another program. I confirmed that a second release is allowed.</label>}
           {item && program && <p>{requests} farmers requested this item for the same season in your scope. Counts include requests already served.</p>}
           {prior.length>0 && <details><summary className="cursor-pointer">Prior assistance across linked parcels</summary>
             {prior.map(r=><p key={r.id}>{r.season} · {r.item} · {r.quantity} {r.unit} · {r.acknowledgment}</p>)}</details>}

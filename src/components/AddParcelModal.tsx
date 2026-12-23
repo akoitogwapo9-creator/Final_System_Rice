@@ -17,6 +17,7 @@ import {
 import { RegistrationLocationMap } from './RegistrationLocationMap';
 import { SafeImage } from './SafeImage';
 import { useApp } from '../context/AppContext';
+import { sharesLand } from '../data/landOverlap';
 import { uploadFarmPhoto, supabaseClient, parseFarmerName, checkDuplicateRsbsa, checkDuplicateFarmerName } from '../utils/supabaseClient';
 import {
   getParcelCustomFields,
@@ -1801,8 +1802,8 @@ export const AddParcelModal: React.FC<AddParcelModalProps> = ({
 
                     <p className="text-xs text-slate-600">Tap the map to mark the farm location, then draw the boundary using at least three points.</p>
                     {formData.lat && formData.lng && accessible.some(p=>!p.isArchived && p.tagNumber!==editingParcel?.tagNumber &&
-                      Math.abs(p.lat-Number(formData.lat))<0.00001 && Math.abs(p.lng-Number(formData.lng))<0.00001) ?
-                      <p role="alert" className="bg-amber-50 text-amber-900 p-3 text-sm">A registered parcel shares this GPS point. Check the boundary, owner and tenant. Link an existing farmer if this is the same person.</p> : null}
+                      sharesLand({tagNumber:'',lat:Number(formData.lat),lng:Number(formData.lng),boundaryCoords:formData.boundaryCoords},p)) ?
+                      <p role="alert" className="bg-amber-50 text-amber-900 p-3 text-sm">A registered parcel overlaps this land. Check the boundary, owner and tenant. Link an existing farmer if this is the same person.</p> : null}
                     <RegistrationLocationMap required={!editingParcel}
                       latitude={formData.lat}
                       longitude={formData.lng}

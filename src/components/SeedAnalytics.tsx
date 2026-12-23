@@ -1,12 +1,14 @@
 import React, {useState} from 'react';
 import type { FarmParcel, SeasonalProductionRecord } from '../types';
+import { seedRecommendations } from '../data/farmPlan';
 import { forecastVarieties, rankSeeds } from '../data/seedAnalytics';
+import { SeedPicks } from './FarmPlan';
 
 type Row = {parcel:FarmParcel; farmer:string; record:SeasonalProductionRecord};
 const metrics = {farmers:'Farmers',lots:'Farm lots',yieldRate:'Yield (MT/ha)',volume:'Harvest (MT)'};
 type Metric = keyof typeof metrics;
 
-export function SeedAnalytics({rows,season}:{rows:Row[];season:string}) {
+export function SeedAnalytics({rows,season,history=rows}:{rows:Row[];season:string;history?:Row[]}) {
   const [byType,setType]=useState(false);
   const [place,setPlace]=useState('');
   const [ecosystem,setEcosystem]=useState('');
@@ -20,6 +22,8 @@ export function SeedAnalytics({rows,season}:{rows:Row[];season:string}) {
   groups.sort((a,b)=>(b[metric]??-1)-(a[metric]??-1)||a.name.localeCompare(b.name));
   const estimates=React.useMemo(()=>selected && ecosystems.includes(ecosystem) && ecosystem!=='Unknown' ?
     forecastVarieties(scope):[],[rows,selected,ecosystem]);
+  const picks=React.useMemo(()=>seedRecommendations(history.map(r=>({farmer:r.farmer,barangay:r.parcel.barangay,ecosystem:ecosystemOf(r),record:r.record})),
+    {barangay:selected,ecosystem:ecosystems.includes(ecosystem)&&ecosystem!=='Unknown'?ecosystem:''}),[history,selected,ecosystem]);
   const max=Math.max(0,...groups.map(g=>g[metric]??0));
   const control="rounded-md border border-gov-line bg-white px-2 py-2 text-xs";
   return <section className="mt-5 border-t border-gov-line pt-5 text-gov-ink">
@@ -40,6 +44,10 @@ export function SeedAnalytics({rows,season}:{rows:Row[];season:string}) {
           {Object.entries(metrics).map(([key,label])=><option key={key} value={key}>Rank by {label}</option>)}
         </select>
       </div>
+    </div>
+    <div className="mt-4 rounded-lg border border-emerald-100 bg-emerald-50 p-4">
+      <h4 className="mb-1 font-bold">Suggested seed and why</h4>
+      <SeedPicks {...picks}/>
     </div>
     {!groups.length ? <p className="mt-4 rounded-lg bg-gov-canvas p-4 text-sm">No recorded {byType?'seed types':'varieties'} for this selection. Try another season or grouping.</p> : <>
       <div className="my-4 grid gap-3 md:grid-cols-2">

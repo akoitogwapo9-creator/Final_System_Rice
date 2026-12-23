@@ -1,4 +1,6 @@
 import {outlook,weatherFlags} from '../data/outlook';
+import {seedRecommendations} from '../data/farmPlan';
+import {harvestRows} from './FarmPlan';
 import {BARANGAYS as forecastPlaces} from '../data/barangays';
 import {guide, intent, hasPoint, areaOf} from '../utils/farmerGuide';
 import {farmerSearch,indexFarmers} from '../utils/farmerSearch';
@@ -2624,7 +2626,17 @@ export const AgriGisChatbot: React.FC<AgriGisChatbotProps> = ({
     if(!isOutOfScopeQuery(raw) && /\b(abono|fertilizer|binhi|seed)\b/i.test(raw) && /claim|distribution|limited|makadawat|mabibigyan/i.test(raw))
       return simulateSmoothStreaming('Check the active program and barangay with MAO. Compare need, planting window and prior assistance. Record the approval reason and signed receipt. A request alone does not reserve stock.');
     if(!isOutOfScopeQuery(raw) && /\b(seed|binhi|variety|barayti|buto)\b/i.test(raw) && /predict|best|maganda|maayo|recommend/i.test(raw))
-      return simulateSmoothStreaming('In Seed analytics, select a season, barangay and ecosystem. Open Experimental seed outlook. Compare MT/ha, error and damaged lots. Sparse records cannot establish which variety will perform best.');
+{
+      const place=forecastPlaces.find(b=>raw.toLowerCase().includes(b.name.toLowerCase()));
+      const {scope,items}=seedRecommendations(harvestRows(parcels),{barangay:place?.name});
+      if(!items.length)return simulateSmoothStreaming(local(
+        'There are not enough harvest records to suggest a seed yet. At least two varieties need completed harvests from two growers each.',
+        'Kulang pa ang harvest records para magmungkahi ng binhi. Kailangan ng dalawang barayti na may tig-dalawang magsasakang nakapag-ani na.',
+        'Kulang pa ang harvest records aron makatambag og binhi. Kinahanglan og duha ka klase nga adunay tag-duha ka mag-uuma nga naka-ani na.'));
+      return simulateSmoothStreaming(local('Suggested seed, based on ','Mungkahing binhi, batay sa ','Tambag nga binhi, base sa ')+scope+':\n'+
+        items.slice(0,3).map((x,i)=>(i+1)+'. '+x.name+' · '+x.expected.toFixed(2)+' MT/ha · '+x.evidence+'\n'+x.reasons.join('. ')+'.').join('\n')+'\n'+
+        local('This is an estimate from past harvests. Confirm with the LFT before planting.','Tantiya lang ito mula sa mga nakaraang ani. Kumpirmahin sa LFT bago magtanim.','Banabana ra ni gikan sa miaging ani. Kumpirmaha sa LFT una magtanom.'));
+    }
     if(!isOutOfScopeQuery(raw) && /\b(abono|fertilizer|pest|peste)\b/i.test(raw))
       return simulateSmoothStreaming('Check crop stage and the barangay forecast. Log fertilizer product, kg and damage in Log Harvest. Ask the LFT to verify symptoms and soil results before choosing a treatment or dose.');
     if(!ok||isOutOfScopeQuery(raw)||isOutOfScopeQuery(query)){

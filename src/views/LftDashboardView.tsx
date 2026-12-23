@@ -1,4 +1,5 @@
 import { farmerKey } from '../data/officeRegistry';
+import { HarvestWatch, LatestUpdates } from '../components/FieldActivity';
 import { isUserAuthorizedForBarangay } from '../data/barangays';
 import React, { useMemo, useState } from 'react';
 import { useApp } from '../context/AppContext';
@@ -146,6 +147,9 @@ export const LftDashboardView: React.FC<LftDashboardViewProps> = ({
 
       {/* 4-Column LFT Summary Strip */}
       <OfficeKpiStrip items={kpiItems} />
+
+      <HarvestWatch parcels={lftParcels} onSelectParcel={onSelectParcel} />
+      <LatestUpdates parcels={lftParcels} onSelectParcel={onSelectParcel} />
 
       <div className="min-w-0">
 

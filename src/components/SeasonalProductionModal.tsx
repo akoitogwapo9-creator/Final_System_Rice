@@ -382,7 +382,7 @@ export const SeasonalProductionModal: React.FC<SeasonalProductionModalProps> = (
                   <input
                     type="number"
                     step="0.01"
-                    min="0"
+                    min={productionStatus==='Harvest Completed' ? '0.01' : '0'}
                     required
                     value={actualVolumeMt}
                     onChange={(e) => setActualVolumeMt(Number(e.target.value))}
@@ -410,6 +410,7 @@ export const SeasonalProductionModal: React.FC<SeasonalProductionModalProps> = (
                   <div className="w-full px-3 py-2 bg-emerald-100/70 border border-emerald-300 rounded-xl text-xs text-emerald-950 font-black font-mono">
                     {computedYield} MT / ha
                   </div>
+                  {computedYield > 12 && <p role="alert" className="text-[11px] text-amber-800">Unusually high. Check that the volume is in metric tons and the area is right.</p>}
                 </div>
                 <div className="col-span-full flex flex-wrap items-center justify-between gap-2 border-t border-amber-200 pt-3">
                   <label className="text-xs font-bold text-slate-800">
@@ -449,6 +450,8 @@ export const SeasonalProductionModal: React.FC<SeasonalProductionModalProps> = (
                 </label>
                 <input
                   type="date"
+                  required={productionStatus==='Harvest Completed'}
+                  min={plantingDate || undefined}
                   value={actualHarvestDate}
                   onChange={(e) => setActualHarvestDate(e.target.value)}
                   className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs text-slate-900 focus:ring-2 focus:ring-emerald-600"
@@ -458,10 +461,10 @@ export const SeasonalProductionModal: React.FC<SeasonalProductionModalProps> = (
 
             <fieldset className="grid gap-3 sm:grid-cols-2">
               <legend className="font-bold text-sm mb-2">Field observations and inputs</legend>
-              {['Seedlings (count)','Seed used (kg)','Fertilizer product','Fertilizer (kg)','Before harvest','After harvest','Damage or yield explanation'].map((label,i)=>
+              {['Seedlings (count)','Seed used (kg)','Fertilizer product','Fertilizer (kg)','Before harvest','After harvest','Damage or yield explanation','Golden kuhol damage (%)'].map((label,i)=>
                 <label key={label} className="text-xs font-semibold">{label}
-                  <input className="block w-full rounded-lg border border-slate-300 p-2 mt-1" type={[0,1,3].includes(i)?'number':'text'}
-                    min="0" step={i===0?1:'any'} maxLength={250} value={notes[label]??''}
+                  <input className="block w-full rounded-lg border border-slate-300 p-2 mt-1" type={[0,1,3,7].includes(i)?'number':'text'}
+                    min="0" max={i===7?100:undefined} step={i===0?1:'any'} maxLength={250} value={notes[label]??''}
                     required={i===6 && productionStatus==='Crop Failure / Damaged'}
                     onChange={e=>setNotes({...notes,[label]:e.target.value})}/>
                 </label>)}

@@ -44,6 +44,7 @@ import {
 } from '../data/formSchema';
 import { setReportCustomLogoCache } from '../utils/reportExportUtils';
 import { getTranslation } from '../locales/translations';
+import { claimForFarmer, mergeFarmerClaim } from '../data/claims';
 import {
   clearSessionUserKeys,
   readSessionActiveTab,
@@ -2074,6 +2075,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode; syncPortalNaviga
       : [entry, ...currentHistory];
   };
 
+  // A farmer may own several parcels, so claims are matched across all of them.
+  const farmerTags = (parcel: FarmParcel) => new Set([parcel.tagNumber,
+    ...parcels.filter((item) => farmerKey(item) === farmerKey(parcel)).map((item) => item.tagNumber)]);
+  const withoutHistory = (history: SubsidyHistoryEntry[], claimIds: string[]) =>
+    history.filter((entry) => !claimIds.some((id) => entry.id === `hist::${id}`));
+
   const setOwnerSubsidyClaim = (
     programId: string,
     parcel: FarmParcel,
@@ -2090,14 +2097,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode; syncPortalNaviga
     }
   ) => {
     if (!currentUser || !isUserAuthorizedForBarangay(currentUser, parcel.barangay)) return;
-    const claimId = `${programId}::${parcel.tagNumber}`;
-    const existing = subsidyClaims.find((c) => c.id === claimId);
+    const tags = farmerTags(parcel);
+    const existing = claimForFarmer(subsidyClaims, programId, tags);
     const updatedRecord = buildClaimRecord(programId, parcel, data, existing);
-    const nextClaims = existing
-      ? subsidyClaims.map((c) => (c.id === claimId ? updatedRecord : c))
-      : [updatedRecord, ...subsidyClaims];
-    persistSubsidyClaims(nextClaims);
-    persistSubsidyHistory(syncHistoryForClaim(updatedRecord, subsidyHistory));
+    const { claims, removed } = mergeFarmerClaim(subsidyClaims, updatedRecord, tags);
+    persistSubsidyClaims(claims);
+    persistSubsidyHistory(syncHistoryForClaim(updatedRecord, withoutHistory(subsidyHistory, removed)));
   };
 
   const bulkMarkSubsidyClaims = (
@@ -2112,11 +2117,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode; syncPortalNaviga
     if (!currentUser || targetParcels.length === 0) return;
     const authorized = targetParcels.filter((p) => isUserAuthorizedForBarangay(currentUser, p.barangay));
     if (authorized.length === 0) return;
-    const claimMap = new Map<string, SubsidyClaimRecord>(subsidyClaims.map((c) => [c.id, c]));
+    let nextClaims = subsidyClaims;
     let nextHistory = [...subsidyHistory];
     for (const parcel of authorized) {
-      const claimId = `${programId}::${parcel.tagNumber}`;
-      const existing = claimMap.get(claimId);
+      const tags = farmerTags(parcel);
+      const existing = claimForFarmer(nextClaims, programId, tags);
+      if (claimed && existing?.claimed) continue; // Keep the original claim date and receipt.
       const updated = buildClaimRecord(
         programId,
         parcel,
@@ -2129,10 +2135,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode; syncPortalNaviga
         },
         existing
       );
-      claimMap.set(claimId, updated);
-      nextHistory = syncHistoryForClaim(updated, nextHistory);
+      const merged = mergeFarmerClaim(nextClaims, updated, tags);
+      nextClaims = merged.claims;
+      nextHistory = syncHistoryForClaim(updated, withoutHistory(nextHistory, merged.removed));
     }
-    persistSubsidyClaims(Array.from(claimMap.values()));
+    persistSubsidyClaims(nextClaims);
     persistSubsidyHistory(nextHistory);
   };
 

@@ -1,8 +1,10 @@
 import { formatRegistryName } from '../data/registryPreferences';
 import { SeasonProductionPanel } from '../components/SeasonProductionPanel';
+import { LatestUpdates } from '../components/FieldActivity';
+import { farmerKey } from '../data/officeRegistry';
 import React, { useMemo, useState } from 'react';
 import { useApp } from '../context/AppContext';
-import { BARANGAYS, getBarangayLabel, getBarangayZone, getBarangayClassifications, matchBarangay } from '../data/barangays';
+import { BARANGAYS, getBarangayLabel, getBarangayZone, getBarangayClassifications, getBarangayPublicSector, getPublicSectorLabel, matchBarangay } from '../data/barangays';
 import { calculateCropGrowthStage, harvestInfo } from '../data/riceVarieties';
 import { FarmParcel, Barangay, PortalTab } from '../types';
 import { OfficeKpiStrip, OfficePanel } from '../components/OfficeFormPrimitives';
@@ -161,7 +163,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   onOpenCropPlanting,
   onSelectBarangay
 }) => {
-  const { parcels, lftAccounts, permissions, barangayProfiles, registryPreferences } = useApp();
+  const { parcels, lftAccounts, permissions, barangayProfiles, registryPreferences, landingPageConfig } = useApp();
   const [selectedBarangay, setSelectedBarangay] = useState('ALL');
   const [metric, setMetric] = useState<DashboardMetric>('ecosystem');
   const [chartStyle, setChartStyle] = useState<ChartStyle>('bar');
@@ -170,8 +172,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     () =>
       selectedBarangay === 'ALL'
         ? parcels
+        : selectedBarangay.startsWith('SECTOR:')
+        ? parcels.filter((parcel) => getBarangayPublicSector(parcel.barangay, barangayProfiles) === selectedBarangay.slice(7))
         : parcels.filter((parcel) => matchBarangay(parcel.barangay, selectedBarangay)),
-    [parcels, selectedBarangay]
+    [parcels, selectedBarangay, barangayProfiles]
   );
 
   const segments = useMemo(() => getSegments(metric, visibleParcels), [metric, visibleParcels]);
@@ -179,9 +183,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   const totalArea = visibleParcels.reduce((sum, parcel) => sum + areaOf(parcel), 0);
   const totalYield = visibleParcels.reduce((sum, parcel) => sum + Number(parcel.targetYieldMt || 0), 0);
   const mappedCount = visibleParcels.filter(validGps).length;
-  const farmerCount = new Set(
-    visibleParcels.map((parcel) => parcel.raiserName.trim().toLowerCase()).filter(Boolean)
-  ).size;
+  const farmerCount = new Set(visibleParcels.map(farmerKey)).size;
   const today = new Date();
   const todayCount = visibleParcels.filter((parcel) => {
     const date = parseDate(parcel.registrationDate);
@@ -267,7 +269,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     { key: 'line', label: 'Line' }
   ];
 
-  const selectedName = selectedBarangay === 'ALL' ? 'All 15 Barangays' : `Brgy. ${selectedBarangay}`;
+  const selectedName = selectedBarangay === 'ALL' ? 'All 15 Barangays' : selectedBarangay.startsWith('SECTOR:') ?
+    getPublicSectorLabel(selectedBarangay === 'SECTOR:coastal' ? 'coastal' : 'inland', landingPageConfig) : `Brgy. ${selectedBarangay}`;
 
   const exportMasterlist = () => {
     const headers = [
@@ -335,6 +338,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 style={{ minHeight: 'unset' }}
               >
                 <option value="ALL">All 15 Barangays</option>
+                {(['coastal', 'inland'] as const).map((sector) => <option key={sector} value={'SECTOR:' + sector}>{getPublicSectorLabel(sector, landingPageConfig)}</option>)}
                 {getBarangayClassifications(barangayProfiles).map((zone) => (
                   <optgroup key={zone} label={zone}>
                     {BARANGAYS.filter((barangay) => getBarangayZone(barangay.name, barangayProfiles) === zone).map((barangay) => (
@@ -431,6 +435,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       </section>
 
       <SeasonProductionPanel parcels={visibleParcels} onSelectParcel={onSelectParcel} />
+      <LatestUpdates parcels={visibleParcels} onSelectParcel={onSelectParcel} />
 
       {/* Registry Analytics & Distribution Panel */}
       <OfficePanel

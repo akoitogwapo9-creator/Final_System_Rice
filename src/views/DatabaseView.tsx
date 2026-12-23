@@ -9,6 +9,8 @@ import {
   matchBarangay,
   getDisplayBarangay,
   getBarangayLabel,
+  getBarangayPublicSector,
+  getPublicSectorLabel,
   getUserAssignedBarangays,
   isUserAuthorizedForBarangay,
 } from '../data/barangays';
@@ -98,6 +100,7 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
     updateParcel,
     currentUser,
     barangayProfiles,
+    landingPageConfig,
     activeSeason,
     permissions,
     realtimeStatus,
@@ -360,6 +363,8 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
         matchesBrgy = userAssigned
           ? userAssigned.some((b) => matchBarangay(p.barangay, b))
           : true;
+      } else if (selectedBarangay.startsWith('SECTOR:')) {
+        matchesBrgy = getBarangayPublicSector(p.barangay, barangayProfiles) === selectedBarangay.slice(7);
       } else if (selectedBarangay === 'ASSIGNED_10') {
         matchesBrgy = ASSIGNED_10_BARANGAYS.some((b) => matchBarangay(p.barangay, b));
       } else {
@@ -427,7 +432,7 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
     });
 
     return filtered;
-  }, [parcels, searchQuery, searchScope, statusFilter, selectedBarangay, selectedSeason, selectedEcosystem, selectedVariety, userAssigned, showArchived, sortBy, sortOrder]);
+  }, [parcels, searchQuery, searchScope, statusFilter, selectedBarangay, selectedSeason, selectedEcosystem, selectedVariety, userAssigned, showArchived, sortBy, sortOrder, barangayProfiles]);
 
   const archivedCount = useMemo(() => {
     return parcels.filter((p) => Boolean(p.isArchived || p.is_archived)).length;
@@ -1126,6 +1131,7 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
               {userAssigned && (
                 <option value="MY_ASSIGNED">📍 My Assigned ({userAssigned.join(', ')})</option>
               )}
+              {(['coastal', 'inland'] as const).map((sector) => <option key={sector} value={'SECTOR:' + sector}>{getPublicSectorLabel(sector, landingPageConfig)}</option>)}
               <option value="ASSIGNED_10">Official barangays (consolidated)</option>
               <optgroup label="Silago Barangays">
                 {BARANGAYS.map((b) => (
