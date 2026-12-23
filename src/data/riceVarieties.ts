@@ -1,3 +1,4 @@
+import type { FarmParcel } from '../types';
 export interface RiceVariety {
   name: string;
   code: string;
@@ -442,41 +443,32 @@ export function calculateCropGrowthStage(
   const variety =
     RICE_VARIETIES.find((v) => v.name.toLowerCase() === cleaned) ||
     RICE_VARIETIES.find((v) => cleaned.includes(v.code.toLowerCase())) ||
-    RICE_VARIETIES.find((v) => v.name.toLowerCase().includes(cleaned)) ||
-    RICE_VARIETIES[0];
+    (cleaned && RICE_VARIETIES.find((v) => v.name.toLowerCase().includes(cleaned))) ||
+    RICE_VARIETIES.find(v => v.code === 'UNKNOWN')!;
 
   const maturity = variety.maturityDays;
   const vegNet = variety.vegetativeMaturityNet;
   const repDas = variety.reproductiveMaturityDas;
   const newlyPlanted = variety.newlyPlantedDays || 7;
 
-  // If no date provided
-  if (!plantingDateStr) {
-    const defaultHarvest = new Date(refDate);
-    defaultHarvest.setDate(defaultHarvest.getDate() + maturity);
+  const day = 86400000;
+  const today = Math.floor((refDate.getTime() + 8 * 3600000) / day); // Philippine calendar day
+  const date = plantingDateStr || '';
+  const start = Date.parse(date + 'T00:00:00Z');
+  const valid = Number.isFinite(start) && new Date(start).toISOString().slice(0,10) === date;
+  const estimatedHarvestDate = valid ? new Date(start + maturity * day).toISOString().slice(0,10) : '';
+  const dap = today - start / day;
+  if (!valid || dap < 0) {
     return {
-      stage: 'Newly Planted',
-      phase: 'Seedling Establishment',
-      dap: 5,
-      newlyPlantedDays: newlyPlanted,
-      vegetativeNet: vegNet,
-      reproductiveDas: repDas,
-      maturityDays: maturity,
-      description: `Newly planted crop (${variety.seedType}). Seedlings acclimatizing to field conditions.`,
-      percentageMaturity: Math.round((5 / maturity) * 100),
-      colorClass: 'bg-lime-100 text-lime-800 border-lime-300',
-      estimatedHarvestDate: defaultHarvest.toISOString().split('T')[0],
-      seedType: variety.seedType
+      stage: valid ? 'Scheduled' : 'N/A',
+      phase: valid ? 'Before planting' : 'Planting date unavailable',
+      dap: 0, percentageMaturity: 0, newlyPlantedDays: newlyPlanted,
+      vegetativeNet: vegNet, reproductiveDas: repDas, maturityDays: maturity,
+      description: valid ? 'Planting date is in the future.' : 'Enter a valid planting date.',
+      colorClass: 'bg-slate-100 text-slate-800 border-slate-300',
+      estimatedHarvestDate, seedType: variety.seedType
     };
   }
-
-  const pDate = new Date(plantingDateStr);
-  const diffTime = refDate.getTime() - pDate.getTime();
-  const dap = Math.max(0, Math.floor(diffTime / (1000 * 60 * 60 * 24)));
-
-  const harvestDate = new Date(pDate);
-  harvestDate.setDate(harvestDate.getDate() + maturity);
-  const estimatedHarvestDate = harvestDate.toISOString().split('T')[0];
 
   const pct = Math.max(0, Math.min(100, Math.round((dap / maturity) * 100)));
 
@@ -567,4 +559,17 @@ export function calculateCropGrowthStage(
     estimatedHarvestDate,
     seedType: variety.seedType
   };
+}
+
+export function harvestInfo(parcel: FarmParcel, referenceDate?: Date) {
+  if (!parcel.plantingDate) return null;
+  const records = parcel.seasonalRecords?.filter(r => r.plantingDate === parcel.plantingDate) ?? [];
+  if (records.some(r => r.actualHarvestDate || r.productionStatus !== 'Standing Crop')) return null;
+  if (/harvested|post.harvest|harvest completed|damaged|crop failure/i.test(
+    [parcel.standingCropStage, parcel.healthStatus].join(' ')
+  )) return null;
+  const growth = calculateCropGrowthStage(parcel.plantingDate,
+    records[0]?.seedVariety || parcel.variety || parcel.breed, referenceDate);
+  if (growth.dap * 100 < 70 * growth.maturityDays) return null;
+  return { maturity: growth.percentageMaturity, estimatedDate: growth.estimatedHarvestDate, stage: growth.stage };
 }

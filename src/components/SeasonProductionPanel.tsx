@@ -1,3 +1,4 @@
+import { isEligibleHarvest } from '../data/seedAnalytics';
 import { SeedAnalytics } from './SeedAnalytics';
 import React, { useMemo, useState } from 'react';
 import { FarmParcel } from '../types';
@@ -6,7 +7,6 @@ import {
   getParcelSeasonOptions,
   getSeasonRecord,
   getShortSeasonName,
-  hasActualProduction,
   seasonOrder
 } from '../data/seasonalProduction';
 import { OfficePanel } from './OfficeFormPrimitives';
@@ -54,10 +54,10 @@ export function SeasonProductionPanel({ parcels, onSelectParcel }: SeasonProduct
       <div className="grid gap-4 lg:grid-cols-2">
         {(['HYBRID', 'INBRED'] as const).map((type) => {
           const group = rows.filter(({ record }) => record.seedType === type);
-          const harvested = group.filter(({ record }) => hasActualProduction(record));
+          const harvested = group.filter(({ record }) => isEligibleHarvest(record));
           const volume = harvested.reduce((sum, { record }) => sum + record.actualProductionVolumeMt, 0);
-          const area = harvested.reduce((sum, { parcel, record }) =>
-            sum + (record.harvestedAreaHa ?? parcel.areaHa ?? parcel.weightKg ?? 0), 0);
+          const area = harvested.reduce((sum, { record }) =>
+            sum + Number(record.harvestedAreaHa), 0);
           const metrics = [
             ['No. of Farmers', new Set(group.map(({ farmer }) => farmer)).size],
             ['Average Volume of Production per Hectare (ha)', area > 0 ? `${(volume / area).toFixed(2)} MT/ha` : '—'],
@@ -69,6 +69,7 @@ export function SeasonProductionPanel({ parcels, onSelectParcel }: SeasonProduct
               <h3 className="mb-3 font-semibold text-gov-ink">
                 {type === 'HYBRID' ? 'Hybrid Production' : 'Inbred Production'}
               </h3>
+              <p className="mb-2 text-xs text-gov-muted">{harvested.length} completed harvests with recorded area and volume</p>
               <dl className="grid grid-cols-3 gap-2">
                 {metrics.map(([label, value]) => (
                   <div key={label} className="rounded bg-gov-canvas p-2">
@@ -100,7 +101,7 @@ export function SeasonProductionPanel({ parcels, onSelectParcel }: SeasonProduct
                             </td>
                             <td className="p-2">{record.seedVariety}</td>
                             <td className="p-2 text-right tabular-nums">
-                              {hasActualProduction(record) ? record.actualProductionVolumeMt.toFixed(2) : '—'}
+                              {isEligibleHarvest(record) ? record.actualProductionVolumeMt.toFixed(2) : '—'}
                             </td>
                           </tr>
                         ))}

@@ -3,7 +3,7 @@ import { SeasonProductionPanel } from '../components/SeasonProductionPanel';
 import React, { useMemo, useState } from 'react';
 import { useApp } from '../context/AppContext';
 import { BARANGAYS, getBarangayLabel, getBarangayZone, getBarangayClassifications, matchBarangay } from '../data/barangays';
-import { calculateCropGrowthStage } from '../data/riceVarieties';
+import { calculateCropGrowthStage, harvestInfo } from '../data/riceVarieties';
 import { FarmParcel, Barangay, PortalTab } from '../types';
 import { OfficeKpiStrip, OfficePanel } from '../components/OfficeFormPrimitives';
 import {
@@ -48,34 +48,6 @@ function cropStage(parcel: FarmParcel) {
     return calculateCropGrowthStage(parcel.plantingDate, parcel.variety || parcel.breed).stage;
   }
   return parcel.standingCropStage || parcel.healthStatus || '';
-}
-
-function harvestInfo(parcel: FarmParcel) {
-  const stageText = `${parcel.standingCropStage || ''} ${parcel.healthStatus || ''}`.toLowerCase();
-  if (/harvested|post.harvest|harvest completed/.test(stageText)) return null;
-  const growth = parcel.plantingDate
-    ? calculateCropGrowthStage(parcel.plantingDate, parcel.variety || parcel.breed)
-    : null;
-  const explicitReady = /harvest ready|ripening|maturity|harvesting/.test(stageText);
-  const scheduledDate = parseDate(parcel.harvestDate || '');
-  const daysUntilScheduledHarvest = scheduledDate
-    ? Math.ceil((scheduledDate.getTime() - Date.now()) / 86400000)
-    : null;
-  const withinHarvestWindow =
-    daysUntilScheduledHarvest !== null &&
-    daysUntilScheduledHarvest >= -14 &&
-    daysUntilScheduledHarvest <= 45;
-  const maturity = Math.max(
-    growth?.percentageMaturity || 0,
-    explicitReady ? 90 : 0,
-    withinHarvestWindow ? 85 : 0
-  );
-  if (maturity < 70) return null;
-  return {
-    maturity: Math.min(100, maturity),
-    estimatedDate: parcel.harvestDate || growth?.estimatedHarvestDate || '',
-    stage: growth?.stage || cropStage(parcel) || 'Approaching maturity'
-  };
 }
 
 function getSegments(metric: DashboardMetric, parcels: FarmParcel[]): Segment[] {

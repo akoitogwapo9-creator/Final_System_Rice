@@ -1,6 +1,6 @@
 import { grossForBags } from './harvestPrice';
 import { FarmParcel, SeasonalProductionRecord } from '../types';
-import { RICE_VARIETIES } from './riceVarieties';
+import { RICE_VARIETIES, calculateCropGrowthStage } from './riceVarieties';
 
 export function getSeasonIdentity(value = '') {
   const period = value.match(/(?:^|\W)(wet|dry|ws|ds)(?=\W|\d|$)|(?:19|20)\d{2}(ws|ds)\b/i);
@@ -84,13 +84,7 @@ export function hasActualProduction(record: Pick<SeasonalProductionRecord, 'prod
  * Calculates estimated harvest date based on planting date and variety maturity days
  */
 export function computeEstimatedHarvestDate(plantingDate: string, varietyName: string): string {
-  if (!plantingDate) return '';
-  const matched = RICE_VARIETIES.find((v) => v.name.toLowerCase() === varietyName.toLowerCase());
-  const maturityDays = matched ? matched.maturityDays : 115;
-  const plantTime = new Date(plantingDate).getTime();
-  if (isNaN(plantTime)) return '';
-  const harvestTime = plantTime + maturityDays * 24 * 60 * 60 * 1000;
-  return new Date(harvestTime).toISOString().split('T')[0];
+  return calculateCropGrowthStage(plantingDate, varietyName).estimatedHarvestDate;
 }
 
 /**

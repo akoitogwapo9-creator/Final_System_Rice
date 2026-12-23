@@ -338,7 +338,7 @@ export const SeasonalProductionModal: React.FC<SeasonalProductionModalProps> = (
                 </div>
                 <input
                   type="date"
-                  value={estimatedHarvestDate}
+                  value={growth.estimatedHarvestDate ? estimatedHarvestDate : ''}
                   onChange={(e) => setEstimatedHarvestDate(e.target.value)}
                   className="w-full px-3 py-2 bg-emerald-50/40 border border-emerald-200 rounded-xl text-xs text-emerald-950 font-bold focus:ring-2 focus:ring-emerald-600"
                 />
@@ -355,7 +355,7 @@ export const SeasonalProductionModal: React.FC<SeasonalProductionModalProps> = (
                 </div>
               </div>
               <div className="font-mono text-[11px] text-slate-600">
-                <strong>{growth.dap} DAS</strong> ({growth.percentageMaturity}% Maturity)
+                {growth.dap === 0 && growth.stage !== 'Newly Planted' ? growth.description : <><strong>{growth.dap} DAS</strong> ({growth.percentageMaturity}% Maturity)</>}
               </div>
             </div>
 

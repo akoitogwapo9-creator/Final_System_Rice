@@ -2,6 +2,13 @@ import type { SeasonalProductionRecord } from '../types';
 
 type Entry = { farmer:string; record: SeasonalProductionRecord };
 
+export function isEligibleHarvest(r: SeasonalProductionRecord) {
+  const area = Number(r.harvestedAreaHa);
+  const volume = r.actualProductionVolumeMt;
+  return r.productionStatus === 'Harvest Completed' && Number.isFinite(area) && area > 0 &&
+    Number.isFinite(volume) && volume >= 0;
+}
+
 export function rankSeeds(rows: Entry[], byType = false) {
   const groups = new Map<string, {
     name:string; type:string; users:Set<string>; lots:number; area:number;
@@ -23,7 +30,7 @@ export function rankSeeds(rows: Entry[], byType = false) {
     if (r.productionStatus==='Crop Failure / Damaged') g.damaged++;
     const area = Number(r.harvestedAreaHa);
     const volume = r.actualProductionVolumeMt;
-    if (r.productionStatus==='Harvest Completed' && Number.isFinite(area) && area>0 && Number.isFinite(volume) && volume>=0) {
+    if (isEligibleHarvest(r)) {
       g.area+=area;
       g.volume+=volume;
       g.harvests++;
