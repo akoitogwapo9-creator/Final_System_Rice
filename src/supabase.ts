@@ -49,3 +49,10 @@ export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
   },
 });
 export default supabase;
+
+export async function googleEnabled(){
+  try {
+    const res=await fetch(supabaseUrl+'/auth/v1/settings',{headers:{apikey:supabaseAnonKey}});
+    return res.ok && (await res.json()).external?.google===true;
+  } catch { return false; }
+}

@@ -39,10 +39,15 @@ export function RegistrationLocationMap({ required, latitude, longitude, onPick,
     const { lat, lng } = TOTAL_SILAGO_STATS.centerCoordinates;
     const map = L.map(containerRef.current, { scrollWheelZoom: false }).setView([lat, lng], 14);
     mapRef.current = map;
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    const streets = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
       attribution: '&copy; OpenStreetMap contributors',
       maxZoom: 19
+    });
+    const imagery = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+      attribution: 'Esri World Imagery · Capture date varies', maxNativeZoom: 18, maxZoom: 20
     }).addTo(map);
+    L.control.layers({Satellite: imagery, Street: streets}, {}, {collapsed:false}).addTo(map);
+    imagery.once('tileerror',()=>{ if (map.hasLayer(imagery)) { map.removeLayer(imagery); streets.addTo(map); } });
 
     const pick = ({ lat, lng }: L.LatLng) => {
       if (!disabledRef.current) {

@@ -1,3 +1,4 @@
+import {GoogleLogin,pendingFactor} from './StaffSecurity';
 import React, { useState, useEffect, useId } from 'react';
 import { useApp } from '../context/AppContext';
 import { User, isAccountActive } from '../types';
@@ -88,6 +89,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({ isOpen, onClose, onSucce
         }
         return;
       }
+      if(await pendingFactor()){location.reload();return;}
       let staff: User | null;
       try {
         staff = await supabaseDb.getStaffAccount();
@@ -215,6 +217,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({ isOpen, onClose, onSucce
               <span>{isSubmittingLogin ? 'Signing In...' : 'Sign In'}</span>
             </button>
           </form>
+          <GoogleLogin/>
         </div>
       </div>
     </div>

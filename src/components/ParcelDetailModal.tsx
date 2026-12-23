@@ -340,7 +340,12 @@ export const ParcelDetailModal: React.FC<ParcelDetailModalProps> = ({
                               <td className="px-4 py-2 text-right tabular-nums">
                                 {actual && record.grossIncome != null ? `₱${record.grossIncome.toLocaleString()}` : 'N/A'}
                               </td>
-                              <td className="px-4 py-2">{getRecordedCropValue(record.productionStatus) || 'N/A'}</td>
+                              <td className="px-4 py-2">{getRecordedCropValue(record.productionStatus) || 'N/A'}
+                                <details><summary className="cursor-pointer text-emerald-800">Field log</summary>
+                                  <p>{record.lftOfficerName} · {record.recordedAt && new Date(record.recordedAt).toLocaleString()}</p>
+                                  {Object.entries(record.fieldNotes || {}).filter(([,v])=>v).map(([k,v])=><p key={k}>{k} · {v}</p>)}
+                                  <p>{record.remarks}</p>
+                                </details></td>
                               {canRecordHarvest && (
                                 <td className="px-4 py-2">
                                   <button type="button" onClick={() => {

@@ -1,3 +1,5 @@
+import {outlook,weatherFlags} from '../data/outlook';
+import {BARANGAYS as forecastPlaces} from '../data/barangays';
 import {guide, intent, hasPoint, areaOf} from '../utils/farmerGuide';
 import {farmerSearch,indexFarmers} from '../utils/farmerSearch';
 import {interpret} from '../utils/riceInput';
@@ -2611,6 +2613,20 @@ export const AgriGisChatbot: React.FC<AgriGisChatbotProps> = ({
     }
 
     const local=(en:string,tl:string,ce:string)=>currentLang==='bisaya'?ce:currentLang==='tagalog'?tl:en;
+    if(!isOutOfScopeQuery(raw) && /\b(weather|forecast|ulan|panahon|rainfall|bagyo)\b/i.test(raw)){
+      const place=forecastPlaces.find(b=>raw.toLowerCase().includes(b.name.toLowerCase()));
+      if(!place)return simulateSmoothStreaming('Which Silago barangay? Try “weather in Catmon” for seven days of rain, heat and wind estimates.');
+      try {
+        const days=await outlook(place.lat,place.lng);
+        return simulateSmoothStreaming('Open-Meteo · '+place.name+' · Daily estimates, not official warnings.\n'+days.map(d=>d.date+' · '+d.rain+' mm · '+d.heat+'°C · '+d.wind+' km/h '+weatherFlags(d)).join('\n'));
+      } catch {return simulateSmoothStreaming('Forecast unavailable. Check PAGASA or try again later.');}
+    }
+    if(!isOutOfScopeQuery(raw) && /\b(abono|fertilizer|binhi|seed)\b/i.test(raw) && /claim|distribution|limited|makadawat|mabibigyan/i.test(raw))
+      return simulateSmoothStreaming('Check the active program and barangay with MAO. Compare need, planting window and prior assistance. Record the approval reason and signed receipt. A request alone does not reserve stock.');
+    if(!isOutOfScopeQuery(raw) && /\b(seed|binhi|variety|barayti|buto)\b/i.test(raw) && /predict|best|maganda|maayo|recommend/i.test(raw))
+      return simulateSmoothStreaming('In Seed analytics, select a season, barangay and ecosystem. Open Experimental seed outlook. Compare MT/ha, error and damaged lots. Sparse records cannot establish which variety will perform best.');
+    if(!isOutOfScopeQuery(raw) && /\b(abono|fertilizer|pest|peste)\b/i.test(raw))
+      return simulateSmoothStreaming('Check crop stage and the barangay forecast. Log fertilizer product, kg and damage in Log Harvest. Ask the LFT to verify symptoms and soil results before choosing a treatment or dose.');
     if(!ok||isOutOfScopeQuery(raw)||isOutOfScopeQuery(query)){
       thread.current={choices:['GIS Map','Rice Farm Records','Print reports']};
       return simulateSmoothStreaming(local(

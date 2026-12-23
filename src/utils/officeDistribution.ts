@@ -14,6 +14,10 @@ export interface DistributionDraft extends StockItem {
   parcel_id: string | null;
   season: string;
   acknowledgment: string;
+  program_id?: string;
+  allocation_reason?: string;
+  received?: boolean;
+  recipient?: string;
 }
 
 export interface DistributionEntry extends DistributionDraft {
@@ -84,6 +88,7 @@ export async function submitDistribution(entry: DistributionDraft) {
   if (error?.code === '23505') {
     const existing = await supabaseClient.from('registry_distribution').select('id').eq('id', entry.id).maybeSingle();
     if (existing.data) return;
+    throw Object.assign(new Error('Already claimed for this program and input category, or receipt already used. Check the log.'),{code:'23505'});
   }
   if (error) throw error;
 }

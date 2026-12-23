@@ -976,6 +976,7 @@ export function sanitizeFarmerPayload(parcel: FarmParcel) {
       maturityPercentage: r.maturityPercentage,
       lftOfficerName: r.lftOfficerName,
       recordedAt: r.recordedAt,
+      fieldNotes: r.fieldNotes,
       remarks: r.remarks
     }))
   };

@@ -47,6 +47,7 @@ export interface SeasonalProductionRecord {
   maturityPercentage?: number; // % maturity
   lftOfficerName: string; // LFT Technician who recorded/updated
   recordedAt: string; // ISO date timestamp
+  fieldNotes?: Record<string,string>;
   remarks?: string; // Irrigation condition, fertilizer, pest advisory
 }
 

@@ -71,6 +71,7 @@ export const SeasonalProductionModal: React.FC<SeasonalProductionModalProps> = (
   const [productionStatus, setProductionStatus] = useState<
     'Standing Crop' | 'Harvest Completed' | 'Crop Failure / Damaged' | 'Not recorded'
   >(existingRecord?.productionStatus || 'Standing Crop');
+  const [notes,setNotes] = useState<Record<string,string>>({});
   const [remarks, setRemarks] = useState<string>(
     existingRecord?.remarks || ''
   );
@@ -133,6 +134,7 @@ export const SeasonalProductionModal: React.FC<SeasonalProductionModalProps> = (
     setActualVolumeMt(record?.actualProductionVolumeMt ?? 0);
     setHarvestedAreaHa(record?.harvestedAreaHa ?? farmer.areaHa ?? farmer.weightKg);
     setProductionStatus(record?.productionStatus || 'Standing Crop');
+    setNotes(record?.fieldNotes || {});
     setRemarks(record?.remarks || '');
   }, [selectedSeason, seasonRecord, existingRecord, isOpen, farmer, currentUser, varieties]);
 
@@ -159,7 +161,8 @@ export const SeasonalProductionModal: React.FC<SeasonalProductionModalProps> = (
       growthStage: growth.stage,
       elapsedDas: growth.dap,
       maturityPercentage: growth.percentageMaturity,
-      lftOfficerName: existingRecord?.lftOfficerName || seasonRecord?.lftOfficerName || currentUser?.name || '',
+      lftOfficerName: currentUser?.name || seasonRecord?.lftOfficerName || '',
+      fieldNotes: notes,
       remarks
     };
 
@@ -453,6 +456,16 @@ export const SeasonalProductionModal: React.FC<SeasonalProductionModalProps> = (
               </div>
             </div>
 
+            <fieldset className="grid gap-3 sm:grid-cols-2">
+              <legend className="font-bold text-sm mb-2">Field observations and inputs</legend>
+              {['Seedlings (count)','Seed used (kg)','Fertilizer product','Fertilizer (kg)','Before harvest','After harvest','Damage or yield explanation'].map((label,i)=>
+                <label key={label} className="text-xs font-semibold">{label}
+                  <input className="block w-full rounded-lg border border-slate-300 p-2 mt-1" type={[0,1,3].includes(i)?'number':'text'}
+                    min="0" step={i===0?1:'any'} maxLength={250} value={notes[label]??''}
+                    required={i===6 && productionStatus==='Crop Failure / Damaged'}
+                    onChange={e=>setNotes({...notes,[label]:e.target.value})}/>
+                </label>)}
+            </fieldset>
             <div>
               <div className="space-y-1">
                 <label className="text-[11px] font-bold text-slate-700">

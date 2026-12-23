@@ -1,3 +1,5 @@
+import {StaffSecurity} from './components/StaffSecurity';
+import { OfficeAuditView } from './views/OfficeAuditView';
 import { pageNames, useLivePage, VisitorPresence } from './components/LivePage';
 import { LandingPage } from './components/LandingPage';
 import { groupRegistryRows } from './data/officeRegistry';
@@ -176,6 +178,7 @@ const AppContent: React.FC = () => {
   const [existingTag, setExistingTag] = useState<string>();
   const [isAddParcelOpen, setIsAddParcelOpen] = useState(false);
   const [editingParcel, setEditingParcel] = useState<FarmParcel | null>(null);
+  const [releaseTarget,setReleaseTarget]=useState<{program:string;parcel:string}>();
   const [distributionView, setDistributionView] = useState<'inventory' | 'programs'>('inventory');
   const [isCropPlantingOpen, setIsCropPlantingOpen] = useState(false);
   const [cropTargetParcel, setCropTargetParcel] = useState<FarmParcel | null>(null);
@@ -1053,21 +1056,21 @@ const AppContent: React.FC = () => {
                 <div className="space-y-4">
                   <div className="flex flex-wrap gap-2" aria-label="Distribution sections">
                     {(isCentralAdmin ? ['inventory', 'programs'] as const : ['inventory'] as const).map(view => <button key={view} type="button"
-                      aria-pressed={distributionView === view} onClick={() => setDistributionView(view)}
+                      aria-pressed={distributionView === view} onClick={() => {setReleaseTarget(undefined);setDistributionView(view)}}
                       className={`rounded-lg border border-slate-200 px-3 py-2 text-sm font-semibold ${distributionView === view ? 'bg-emerald-800 text-white' : 'bg-white text-slate-800'}`}>
-                      {view === 'inventory' ? 'Inventory & distribution log' : 'Subsidy programs'}
+                      {view === 'inventory' ? 'Stock, requests & releases' : 'Programs & history'}
                     </button>)}
                   </div>
-                  {distributionView === 'inventory' || !isCentralAdmin ? <OfficeDistributionView key={currentUser.id || currentUser.username} onOpenCrops={() => {
+                  {distributionView === 'inventory' || !isCentralAdmin ? <OfficeDistributionView target={releaseTarget} key={currentUser.id || currentUser.username} onOpenCrops={() => {
                     setCropTargetParcel(null);
                     setIsCropPlantingOpen(true);
-                  }} /> : <SubsidiesView />}
+                  }} /> : <SubsidiesView onRelease={(program,parcel)=>{setReleaseTarget({program,parcel});setDistributionView('inventory')}} />}
                 </div>
               )}
 
               {activeTab === 'reports' && <ReportsView initialBarangay={reportBarangayFilter} />}
 
-              {activeTab === 'accounts' && isCentralAdmin && <AccountsView />}
+              {activeTab === 'accounts' && isCentralAdmin && <><AccountsView /><OfficeAuditView /></>}
 
               {activeTab === 'evaluation' && evaluationAvailable && <EvaluationView key={explorationKey} onCompleted={submitted=>{
                 setRatingStatus({key:explorationKey,done:true,submitted});
@@ -1107,7 +1110,7 @@ const AppContent: React.FC = () => {
                 setActiveTab('gis_measure');
                 setViewMode('portal');
               }} />}
-              {activeTab === 'account' && currentUser && <AccountProfileView onSignOut={handleSignOut} />}
+              {activeTab === 'account' && currentUser && <><AccountProfileView onSignOut={handleSignOut} />{(import.meta as any).env.VITE_STAFF_MFA==='true' && <StaffSecurity/>}</>}
               {activeTab === 'registry_form' && isCentralAdmin && <RegistryFormCustomizationView />}
             </main>
           </div>

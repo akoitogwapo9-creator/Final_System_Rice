@@ -1,3 +1,4 @@
+import { FarmerBoard } from './FarmerBoard';
 import {officeFields,facebookUrl,useHeroImage} from './PublicOffice';
 import React, { useState, useMemo } from 'react';
 import type { User, Language } from '../types';
@@ -585,6 +586,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
       </section>
 
       {/* Section: "FULL MUNICIPALITY COVERAGE" - All 15 Barangays */}
+      <FarmerBoard />
       {registryPreferences.showBarangayDirectory && (
       <section id="barangays-section" className="py-10 px-4 sm:px-6 max-w-7xl mx-auto w-full">
         {/* Header Row */}

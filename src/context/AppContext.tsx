@@ -1,3 +1,4 @@
+import {StaffSecurity,pendingFactor} from '../components/StaffSecurity';
 import { changeStaffPassword } from '../utils/staffAccounts';
 import { distributionQueueKey, readDistributionQueue, syncDistributionQueue } from '../utils/officeDistribution';
 import { boundaryKey, farmerKey, farmLabel } from '../data/officeRegistry';
@@ -661,6 +662,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode; syncPortalNaviga
   // Track initial auth check loading status
   const [isAuthLoading, setIsAuthLoading] = useState<boolean>(true);
 
+  const [secondFactor,setSecondFactor]=useState('');
   // Check supabase.auth.getSession() on app initial load before declaring user unauthenticated
   useEffect(() => {
     let isMounted = true;
@@ -669,6 +671,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode; syncPortalNaviga
     const resolveAuthorizedSessionUser = async (accessToken: string): Promise<User | null> => {
       const { data: { user }, error } = await supabase.auth.getUser(accessToken);
       if (error || !user || user.is_anonymous) return null;
+      const factor=await pendingFactor();
+      if(factor){setSecondFactor(factor);return null}
       const staff = await supabaseDb.getStaffAccount();
       if (!staff) {
         await supabase.auth.signOut({ scope: 'local' }).catch(() => {});
@@ -733,6 +737,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode; syncPortalNaviga
       if (!isMounted) return;
       if (event === 'SIGNED_OUT') {
         authChange++;
+        setSecondFactor('');
         resolvedStaffId = undefined;
         setCurrentUser(null);
       } else if (!initializing && (event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED') && session?.access_token) {
@@ -2767,7 +2772,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode; syncPortalNaviga
         isAuthLoading
       }}
     >
-      {children}
+      {secondFactor?<StaffSecurity factor={secondFactor}/>:children}
     </AppContext.Provider>
   );
 };

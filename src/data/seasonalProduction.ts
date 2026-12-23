@@ -151,6 +151,7 @@ export function normalizeSeasonalRecord(
     maturityPercentage: rec.maturityPercentage,
     lftOfficerName: rec.lftOfficerName,
     recordedAt: rec.recordedAt || new Date().toISOString(),
+    fieldNotes: rec.fieldNotes,
     remarks: rec.remarks
   };
 }
