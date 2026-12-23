@@ -4,6 +4,7 @@ import { PasswordFields, usePasswordFields } from '../components/PasswordFields'
 import { DEFAULT_REGISTRY_PREFERENCES, MAP_LAYER_OPTIONS, normalizeRegistryPreferences, RegistryPreferences } from '../data/registryPreferences';
 import React, { useState, useRef, useEffect } from 'react';
 import { InterfaceEditor } from '../components/InterfaceEditor';
+import { AnnouncementsEditor } from '../components/AnnouncementsEditor';
 import { DEFAULT_LANDING_PAGE_CONFIG, DEFAULT_MUNICIPAL_BRANDING, DEFAULT_OFFICE_CONTACT_INFO, useApp } from '../context/AppContext';
 import { SilagoSeal, DaLogo, BagOngSilagoLogo, SlsuBadge, OfficialSealsTrio } from '../components/Seals';
 import { MediaSettingsActions, PhotosView } from './PhotosView';
@@ -1164,6 +1165,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onNavigateToLanding,
         </div>
       </section>}
 
+      {activeSubTab === 'landing' && <AnnouncementsEditor />}
       {activeSubTab === 'landing' && <section className={panelStyle} aria-label="Landing Page & Public Portal">
         <div className="space-y-2"><LogoRow logos={landingPageConfig.publicLogos}/><button type="button" className="text-sm font-semibold text-emerald-800 underline" onClick={()=>setActiveSubTab('appearance')}>Manage shared logos in Logos &amp; Interface</button></div>
         <LandingBarangays/>

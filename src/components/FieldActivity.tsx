@@ -1,12 +1,32 @@
 import { useMemo, useState } from 'react';
 import { harvestBoard, inputTotals, latestUpdates } from '../data/farmPlan';
 import { getParcelSeasonOptions, getShortSeasonName, matchesSeasonFilter, seasonOrder, ACTIVE_SEASON } from '../data/seasonalProduction';
+import { landConflicts } from '../data/landOverlap';
+import { farmerKey } from '../data/officeRegistry';
 import { isEligibleHarvest } from '../data/seedAnalytics';
-import type { FarmParcel } from '../types';
+import type { FarmParcel, GovernmentSubsidyProgram, PortalTab } from '../types';
 import { OfficePanel } from './OfficeFormPrimitives';
 
 type Props = { parcels: FarmParcel[]; onSelectParcel: (parcel: FarmParcel) => void };
 const link = 'text-left font-semibold text-emerald-800 hover:underline';
+
+/** Work waiting for the office, each linked to the page where it is done. */
+export function OfficeTasks({ parcels, programs, onNavigate }: { parcels: FarmParcel[]; programs: GovernmentSubsidyProgram[]; onNavigate: (tab: PortalTab) => void }) {
+  const tasks = useMemo(() => {
+    const active = parcels.filter((parcel) => !parcel.isArchived);
+    return [
+      { count: new Set(active.filter((parcel) => parcel.farmerVerificationStatus !== 'Verified by MAO').map(farmerKey)).size, one: 'farmer to verify', many: 'farmers to verify', tab: 'eartags' },
+      { count: harvestBoard(active).filter((row) => row.status === 'Overdue').length, one: 'harvest past its date', many: 'harvests past their date', tab: 'eartags' },
+      { count: active.filter((parcel) => landConflicts(parcel, active).length > 0).length, one: 'lot shared by two farmers', many: 'lots shared by more than one farmer', tab: 'map' },
+      { count: programs.filter((program) => program.status === 'Active').length, one: 'assistance program open', many: 'assistance programs open', tab: 'subsidies' }
+    ] as { count: number; one: string; many: string; tab: PortalTab }[];
+  }, [parcels, programs]);
+  return <section aria-label="Office tasks" className="grid gap-px overflow-hidden rounded-lg border border-gov-line bg-gov-line sm:grid-cols-2 xl:grid-cols-4">
+    {tasks.map((task) => <button type="button" key={task.many} onClick={() => onNavigate(task.tab)} className="flex items-baseline gap-3 bg-white px-4 py-3 text-left hover:bg-gov-green-soft">
+      <strong className={`text-2xl tabular-nums ${task.count ? 'text-gov-green' : 'text-gov-muted'}`}>{task.count}</strong>
+      <span className="text-sm">{task.count === 1 ? task.one : task.many}</span></button>)}
+  </section>;
+}
 
 export function HarvestWatch({ parcels, onSelectParcel }: Props) {
   const [choice, setChoice] = useState('');

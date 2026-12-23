@@ -572,42 +572,6 @@ const AppContent: React.FC = () => {
                   </p>
                 </div>
 
-                {/* User Profile Card */}
-                <div className="bg-white/[0.05] border border-white/12 rounded p-2 flex items-center gap-2.5">
-                  <div className="relative shrink-0">
-                    <div className="w-8 h-8 rounded bg-gov-green text-white font-bold flex items-center justify-center text-xs overflow-hidden border border-white/20">
-                      {(currentUser?.photoUrl || (isCentralAdmin && adminProfile.photoUrl)) ? (
-                        <SafeImage
-                          src={currentUser?.photoUrl || (isCentralAdmin ? adminProfile.photoUrl : '')}
-                          alt="User Avatar"
-                          fallbackType="farmer"
-                          className="w-full h-full object-cover"
-                        />
-                      ) : (
-                        <span>{currentUser?.name ? currentUser.name.charAt(0) : (isCentralAdmin ? 'A' : permissions.isLftOfficer ? 'L' : 'P')}</span>
-                      )}
-                    </div>
-                    <span className={`absolute -bottom-0.5 -right-0.5 w-2 h-2 rounded-full border border-gov-forest ${currentUser ? 'bg-emerald-400' : 'bg-slate-400'}`} />
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <span className="text-xs font-semibold text-white block truncate leading-tight">
-                      {currentUser?.name || (isCentralAdmin ? adminProfile.name : 'Staff')}
-                    </span>
-                    <span className="text-[10px] text-white/65 block truncate leading-tight mt-0.5">
-                      {currentUser?.title || (isCentralAdmin ? adminProfile.title : 'View-Only Mode (Sign in to edit)')}
-                    </span>
-                  </div>
-                  {!currentUser && (
-                    <button
-                      type="button"
-                      onClick={() => setIsLoginModalOpen(true)}
-                      className="px-2 py-1 bg-gov-green hover:bg-emerald-800 text-white rounded text-[10px] font-semibold transition cursor-pointer shrink-0"
-                    >
-                      Sign In
-                    </button>
-                  )}
-                </div>
-
                 {/* Action Button 1: + Register Farmer & Farm */}
                 {permissions.canAddParcels && <button
                   type="button"
@@ -623,7 +587,7 @@ const AppContent: React.FC = () => {
                   className="w-full py-2 px-3 rounded border border-white/20 bg-gov-green hover:bg-emerald-800 text-white font-semibold text-xs flex items-center justify-center gap-2 transition cursor-pointer"
                 >
                   <PlusCircle className="w-3.5 h-3.5 text-emerald-200" />
-                  <span>{permissions.isPublicVisitor ? '+ Register (Login Required)' : '+ Register Farmer & Farm'}</span>
+                  <span>{permissions.isPublicVisitor ? 'Register (sign in first)' : 'Register farmer and farm'}</span>
                 </button>}
 
                 {/* Action Button 2: Separate Crop & Planting Form */}
@@ -638,7 +602,7 @@ const AppContent: React.FC = () => {
                     className="w-full py-1.5 px-3 rounded border border-white/15 bg-white/[0.06] hover:bg-white/12 text-white/95 font-semibold text-xs flex items-center justify-center gap-2 transition cursor-pointer"
                   >
                     <Wheat className="w-3.5 h-3.5 text-amber-300" />
-                    <span>Crop &amp; Planting Form</span>
+                    <span>Record planting</span>
                   </button>
                 )}
               </div>
@@ -773,15 +737,6 @@ const AppContent: React.FC = () => {
                   </div>
                 </div>
 
-                {/* Status Row */}
-                <div className="flex items-center justify-between text-[10px] text-slate-400">
-                  <div className="flex items-center gap-1.5">
-                    <span className={`w-2 h-2 rounded-full inline-block ${isOnline ? 'bg-emerald-500 animate-pulse' : 'bg-amber-500'}`} />
-                    <span className="text-white font-medium">{isOnline ? 'Online' : 'Offline'}</span>
-                  </div>
-                  <span className="text-slate-400 font-medium">GIS Synced</span>
-                </div>
-
                 <button type="button" onClick={()=>{setMobileSidebarOpen(false); setViewMode('landing'); window.scrollTo(0,0);}} className="w-full block rounded border border-white/20 p-2 text-center text-xs text-white hover:bg-white/10">View landing page</button>
                 {/* Sign Out Button */}
                 <button
@@ -846,27 +801,9 @@ const AppContent: React.FC = () => {
                   )}
                 </button>
 
-                <RegistryLogos compact value={municipalBranding.appearance}/>
-
                 <div className="min-w-0">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <span className="font-serif font-bold text-[15px] text-gov-ink tracking-tight truncate">
-                      {municipalBranding?.municipalityName ? municipalBranding.municipalityName.toUpperCase() : 'MUNICIPALITY OF SILAGO'}
-                    </span>
-                    <span className="gov-badge gov-badge-green">
-                      {isCentralAdmin ? 'Admin' : permissions.isLftOfficer ? 'LFT Officer' : 'Staff'}
-                    </span>
-                    <span className="hidden md:inline text-[10.5px] font-semibold uppercase tracking-widest text-gov-muted truncate">
-                      {municipalBranding?.registryTitle ? municipalBranding.registryTitle.toUpperCase() : 'MUNICIPAL RICE REGISTRY & GEOREFERENCING'}
-                    </span>
-                  </div>
-                  <div className="flex items-center gap-1.5 text-[11px] text-gov-muted mt-0.5">
-                    <span>Workspace</span>
-                    <span>&rsaquo;</span>
-                    <span className="font-semibold text-gov-ink">
-                      {activeTab === 'eartags' ? 'Rice Records' : getHeaderTitle()}
-                    </span>
-                  </div>
+                  <h1 className="truncate text-lg font-bold leading-tight text-gov-ink">{activeTab === 'eartags' ? 'Rice farm records' : getHeaderTitle()}</h1>
+                  <p className="truncate text-xs text-gov-muted">{municipalBranding?.officeName || 'Municipal Agriculture Office'}, {new Date().toLocaleDateString('en-PH', { weekday: 'long', month: 'long', day: 'numeric' })}</p>
                 </div>
               </div>
 
@@ -880,14 +817,14 @@ const AppContent: React.FC = () => {
                 <PWAInstallButton compact className="hidden sm:inline-flex" />
 
                 {/* Clean Rectangular Office User Menu */}
-                <div
+                <button type="button" aria-label="Open my account"
                   onClick={() => {
                     if (!currentUser) setIsLoginModalOpen(true);
                     else if (isCentralAdmin) setIsAdminProfileOpen(true);
                     else setIsLftAccountModalOpen(true);
                   }}
                   className="flex items-center gap-2 px-2.5 py-1 rounded border border-gov-line bg-white hover:bg-gov-canvas transition cursor-pointer ml-1"
-                  title="User Account & Settings"
+                  title="My account"
                 >
                   <div className="w-7 h-7 rounded-sm bg-gov-forest text-white font-semibold flex items-center justify-center text-xs overflow-hidden">
                     {currentUser?.photoUrl || (isCentralAdmin && adminProfile.photoUrl) ? (
@@ -909,12 +846,12 @@ const AppContent: React.FC = () => {
                       {currentUser?.title || 'View-Only Mode · Sign In to Edit'}
                     </span>
                   </div>
-                </div>
+                </button>
               </div>
             </header>
 
             {/* Body View Area */}
-            <main className={`portal-content min-h-0 flex-1 ${activeTab === 'registry_form' ? 'overflow-hidden p-2 sm:p-3' : 'p-4 sm:p-5 lg:p-6'} ${bgActive && bgPhotoUrl ? 'bg-transparent' : 'bg-gov-canvas'}`}>
+            <main data-tab={activeTab} className={`portal-content min-h-0 flex-1 ${activeTab === 'registry_form' ? 'overflow-hidden p-2 sm:p-3' : 'p-4 sm:p-5 lg:p-6'} ${bgActive && bgPhotoUrl ? 'bg-transparent' : 'bg-gov-canvas'}`}>
               {activeTab === 'dashboard' && isCentralAdmin && (
                 <DashboardView
                   onNavigateToTab={(tab) => setActiveTab(tab)}
@@ -1058,7 +995,7 @@ const AppContent: React.FC = () => {
                     {(isCentralAdmin ? ['inventory', 'programs'] as const : ['inventory'] as const).map(view => <button key={view} type="button"
                       aria-pressed={distributionView === view} onClick={() => {setReleaseTarget(undefined);setDistributionView(view)}}
                       className={`rounded-lg border border-slate-200 px-3 py-2 text-sm font-semibold ${distributionView === view ? 'bg-emerald-800 text-white' : 'bg-white text-slate-800'}`}>
-                      {view === 'inventory' ? 'Stock, requests & releases' : 'Programs & history'}
+                      {view === 'inventory' ? 'Stock and releases' : 'Programs & history'}
                     </button>)}
                   </div>
                   {distributionView === 'inventory' || !isCentralAdmin ? <OfficeDistributionView target={releaseTarget} key={currentUser.id || currentUser.username} onOpenCrops={() => {

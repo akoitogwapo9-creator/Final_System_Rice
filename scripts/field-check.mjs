@@ -55,7 +55,7 @@ const bundle = await build({
       parcel(3, 'Test Farmer Three', -10, [record('r4', 'NSIC Rc 160', 4.2, -260)]),
     ];
     const program = { id: 'P', title: 'Test seed program', category: 'Seedlings / Seeds', season: ACTIVE_SEASON, targetBarangay: 'All Barangays', status: 'Active', defaultQuantity: '1 bag' };
-    window.app = { parcels, currentUser: { id: 'u', username: 'admin', role: 'Central Admin', name: 'Test Admin' }, subsidyPrograms: [program], subsidyClaims: [], barangayProfiles: {} };
+    window.app = { parcels, currentUser: { id: 'u', username: 'admin', role: 'Central Admin', name: 'Test Admin' }, subsidyPrograms: [program], subsidyClaims: [], subsidyHistory: [], barangayProfiles: {} };
     const release = (id, parcel_id, farmer_name, program_id) => ({ id, entry_type: 'Release', parcel_id, farmer_name, program_id, category: 'Seed', item: 'TEST SEED', unit: 'bag', quantity: 1,
       season: ACTIVE_SEASON, received: true, recorded_at: day(-2) + 'T00:00:00Z', barangay: 'Catmon' });
     window.log = [release('a', 'TEST-2', 'Test Tenant', 'P'), release('b', 'TEST-1', 'Test Owner', 'OTHER')];

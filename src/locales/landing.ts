@@ -43,6 +43,34 @@ export const CEBUANO: Record<string, string> = {
   'The Municipal Agriculture Office registry brings farmer records, georeferenced parcels, and field services together in one place.':
     'Gitigom sa rehistro sa Municipal Agriculture Office ang rekord sa mga mag-uuma, namapa nga mga luna, ug serbisyo sa uma sa usa ka lugar.',
 
+  // Updates and assistance
+  'Updates for farmers': 'Pahibalo alang sa mga mag-uuma',
+  'Assistance': 'Ayuda',
+  'Meeting': 'Miting',
+  'Weather': 'Panahon',
+  'Heavy rain is expected': 'Gilauman ang kusog nga ulan',
+  'Strong wind is expected': 'Gilauman ang kusog nga hangin',
+  'No heavy rain expected this week': 'Walay kusog nga ulan nga gilauman karong semanaha',
+  'Clear the drainage and wait before applying fertilizer.': 'Limpyohi ang kanal ug ayaw una pag-abono.',
+  'Check the crop and delay spraying.': 'Susiha ang tanom ug ayaw una pag-spray.',
+  'A good week for fieldwork. Check the daily forecast for your barangay.': 'Maayong semana sa pagtrabaho sa uma. Tan-awa ang adlaw-adlaw nga panahon sa inyong barangay.',
+  'Seed, fertilizer and meeting schedules from the Municipal Agriculture Office will be posted here.':
+    'Dinhi ipaskil sa Municipal Agriculture Office ang iskedyul sa binhi, abono ug miting.',
+  'How to get seed and fertilizer': 'Unsaon pagkuha og binhi ug abono',
+  'See the weather': 'Tan-awa ang panahon',
+  'Estimate my harvest': 'Banabanaa ang akong ani',
+  'Supplies are limited. The office reviews every registered farmer with the same rules, so please keep your record up to date.':
+    'Limitado ang suplay. Parehas nga lagda ang gigamit sa opisina sa tanang rehistradong mag-uuma, busa siguroha nga husto ang inyong rekord.',
+  'Check your registration': 'Susiha ang imong rehistro',
+  'Ask your LFT if your name, farm lots and area are correct in the rice registry.': 'Pangutan-a ang inyong LFT kon husto ang imong ngalan, mga luna ug gidak-on sa uma sa rehistro.',
+  'Watch for the schedule': 'Paabota ang iskedyul',
+  'Dates and places are posted under Updates for farmers and by your barangay.': 'Ipaskil ang petsa ug lugar sa Pahibalo alang sa mga mag-uuma ug sa inyong barangay.',
+  'Claim and sign': 'Kuhaa ug pirmahi',
+  'Bring a valid ID and your RSBSA number. Sign the receipt only after you get your items.': 'Dad-a ang valid ID ug ang imong RSBSA number. Pirmahi lang ang resibo human nimo madawat ang imong ayuda.',
+  'Who goes first?': 'Kinsa ang unahon?',
+  'Farmers who have not received the same help, who have small farms, or who recently lost a crop are considered first. Those already served wait so others get a turn. The Municipal Agriculture Office makes the final decision.':
+    'Unahon ang mga mag-uuma nga wala pa makadawat sa samang ayuda, gamay og uma, o bag-o lang nadaotan og tanom. Ang nakadawat na maghulat aron makadawat usab ang uban. Ang Municipal Agriculture Office ang mohukom sa kataposan.',
+
   // Farmer board
   'Our rice fields': 'Ang atong mga basakan',
   'Farmers': 'Mga mag-uuma',

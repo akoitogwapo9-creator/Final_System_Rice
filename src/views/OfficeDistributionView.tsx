@@ -17,7 +17,7 @@ const card = 'rounded-xl border border-slate-200 bg-white p-4 sm:p-5 shadow-sm';
 const action = 'rounded-lg bg-emerald-800 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50';
 
 export function OfficeDistributionView({ onOpenCrops,target }: { target?:{program:string;parcel:string};onOpenCrops: () => void }) {
-  const { parcels, currentUser, subsidyPrograms:adminPrograms, subsidyClaims } = useApp();
+  const { parcels, currentUser, subsidyPrograms:adminPrograms, subsidyClaims, subsidyHistory } = useApp();
   const isAdmin = currentUser?.role === 'Central Admin';
   const [staffPrograms,setStaffPrograms]=useState<typeof adminPrograms>([]);
   const subsidyPrograms=isAdmin ? adminPrograms : staffPrograms;
@@ -59,6 +59,10 @@ export function OfficeDistributionView({ onOpenCrops,target }: { target?:{progra
   const requests = item && program ? new Set(log.filter(e=>e.entry_type==='Request' && e.item===item.item &&
     e.category===item.category && e.season===program.season && (program.targetBarangay==='All Barangays'||e.barangay===program.targetBarangay))
     .map(e=>available.find(p=>p.tagNumber===e.parcel_id)).filter((p):p is NonNullable<typeof p>=>!!p).map(farmerKey)).size : 0;
+  // Manual records kept before the ledger. Same type of input within six months needs a second look.
+  const earlier = isAdmin && item ? subsidyHistory.filter(e=>tags.has(e.parcelTag) && e.programId!==program?.id &&
+    (e.inputType==='Farm Input Pack' || e.inputType===(item.category==='Seed' ? 'Seedlings / Seeds':'Fertilizer')) &&
+    !(Date.now()-Date.parse(e.dateGiven) > 183*86400000)) : [];
   const release = entryType==='Release';
   const sync = useCallback(async () => {
     if (syncing.current) return;
@@ -125,7 +129,8 @@ export function OfficeDistributionView({ onOpenCrops,target }: { target?:{progra
       recipient: String(data.get('recipient') || '').trim(),
       allocation_reason: !release ? '' : [String(data.get('basis') || '').trim(), String(data.get('reason') || '').trim(),
         sharedWith.length && 'Shared land reviewed: ' + sharedWith.map(p=>p.raiserName).join(', '),
-        sameSeason.length && 'Prior ' + sameSeason[0].category.toLowerCase() + ' this season reviewed'].filter(Boolean).join(' · '),
+        sameSeason.length && 'Prior ' + sameSeason[0].category.toLowerCase() + ' this season reviewed',
+        earlier.length && 'Earlier manual release reviewed'].filter(Boolean).join(' · '),
       season: release ? program?.season || '' : String(data.get('season') || '').trim(),
       acknowledgment: String(data.get('acknowledgment') || '').trim(),
       item: stockItem?.item || String(data.get('item') || '').trim(),
@@ -270,6 +275,7 @@ export function OfficeDistributionView({ onOpenCrops,target }: { target?:{progra
           {prior.length>0 && <details><summary className="cursor-pointer">Prior assistance across linked parcels</summary>
             {prior.map(r=><p key={r.id}>{r.season} · {r.item} · {r.quantity} {r.unit} · {r.acknowledgment}</p>)}</details>}
           {duplicate && <p role="alert" className="font-bold text-red-800">Already claimed under this program. Review the receipt in the log.</p>}
+          {earlier.length>0 && <label className="block rounded bg-amber-100 p-3 text-amber-950"><input required type="checkbox"/> Earlier records show {earlier.map(e=>e.itemGiven+' on '+(e.dateGiven || 'an unknown date')).join(', ')}. I confirmed that this is not a repeat release.</label>}
           <div className="grid gap-3 sm:grid-cols-2">
             <label>Selection basis<select required name="basis" className={OFFICE_SELECT_CLASS}><option value="">Select basis</option>
               {['Approved beneficiary list','Documented crop loss','Planting window','Unserved request','Other approved criterion'].map(b=><option key={b}>{b}</option>)}</select></label>

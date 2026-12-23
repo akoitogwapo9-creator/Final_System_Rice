@@ -1,0 +1,146 @@
+// Runs the built app from dist with an in-memory stand-in for Supabase. Nothing leaves this machine.
+import { existsSync, readFileSync } from 'node:fs';
+import { extname, join } from 'node:path';
+import assert from 'node:assert/strict';
+import { chromium } from './playwright.mjs';
+
+const origin = 'http://localhost';
+const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.json': 'application/json', '.webp': 'image/webp', '.jpg': 'image/jpeg' };
+const day = n => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);
+const encode = value => Buffer.from(JSON.stringify(value)).toString('base64url');
+const userId = '00000000-0000-4000-8000-000000000001';
+const token = [encode({ alg: 'HS256', typ: 'JWT' }), encode({ sub: userId, exp: Math.floor(Date.now() / 1000) + 3600, aal: 'aal1', role: 'authenticated' }), 'test'].join('.');
+const user = { id: userId, aud: 'authenticated', role: 'authenticated', email: 'admin@example.test', factors: [], app_metadata: {}, user_metadata: {}, created_at: day(-10) };
+const barangays = ['Catmon', 'Tubod', 'Imelda', 'Balagawan', 'Mercedes'];
+const farmers = Array.from({ length: 230 }, (_, i) => ({
+  id: `TEST-${i + 1}`, farmer_group_id: `F${i + 1}`, farm_label: 'Farm 1', farmer_name: `SAMPLE${String(i + 1).padStart(3, '0')}, FARMER`, barangay: barangays[i % 5],
+  rsbsa_number: 'NO RSBSA', area_ha: [0.4, 0.9, 1.5, 2.5, 4][i % 5], lat: 10.4 + i / 1000, lng: 125.1, ecosystem: 'Irrigated Lowland (NIA)', variety: i % 2 ? 'NSIC Rc 222' : 'NSIC Rc 160',
+  seed_type: 'INBRED', farmer_verification_status: 'Verified by MAO', parcel_verification_status: 'Verified by MAO', is_archived: false, planting_date: '', created_at: day(-400), updated_at: day(-1),
+  seasonal_records: i < 12 ? [{ id: 'S' + i, season: 'Wet Season (WS) 2026', seedVariety: i % 2 ? 'NSIC Rc 222' : 'NSIC Rc 160', seedType: 'INBRED', plantingDate: day(-240), actualHarvestDate: day(-125),
+    harvestedAreaHa: 1, actualProductionVolumeMt: i % 2 ? 5.8 : 4.4, productionStatus: 'Harvest Completed', recordedAt: new Date(Date.now() - i * 3600000).toISOString(), lftOfficerName: 'Sample LFT' }] : []
+}));
+const program = { id: 'P1', title: 'Certified seed assistance', category: 'Seedlings / Seeds', itemDescription: 'Certified inbred seed, 20 kg per bag', defaultQuantity: '1 bag', fundingSource: 'RCEF',
+  season: 'Dry Season (DS) 2027', targetBarangay: 'All Barangays', distributionDate: day(5), status: 'Active', createdAt: day(-3) };
+const notice = { id: 'n1', title: 'Seed release for Catmon and Tubod', body: 'Go to the Municipal Agriculture Office from 8 AM to 3 PM. Bring your ID and RSBSA number.', date: day(-1), kind: 'Assistance' };
+const settings = {
+  silago_subsidy_programs: [program], silago_subsidy_claims: [],
+  silago_subsidy_history: [{ id: 'h1', programId: 'OLD', programTitle: 'Earlier seed program', fundingSource: 'DA', parcelTag: 'TEST-1', rsbsaNo: '', ownerName: 'SAMPLE001, FARMER', barangay: 'Catmon',
+    inputType: 'Seedlings / Seeds', itemGiven: 'Certified seed', quantityGiven: '1 bag', dateGiven: day(-60), releasedBy: 'MAO', slipOrVoucherNo: 'OLD-1', recordedAt: day(-60) }],
+  silago_landing_page_config: { announcements: [notice] }
+};
+const tables = {
+  farmers, lft_technicians: [], registry_stock: [{ item: 'CERTIFIED SEED', category: 'Seed', unit: 'bag', quantity: 100 }], registry_activity: [],
+  registry_distribution: [{ id: 'd1', entry_type: 'Release', parcel_id: 'TEST-2', farmer_name: 'SAMPLE002, FARMER', barangay: 'Tubod', season: program.season, item: 'CERTIFIED SEED', category: 'Seed', unit: 'bag',
+    quantity: 1, program_id: 'P1', received: true, recipient: 'SAMPLE002', acknowledgment: 'R-1', allocation_reason: 'Approved list', recorded_at: new Date().toISOString(), recorded_by: 'MAO' }]
+};
+const calls = {
+  registry_staff_account: { id: 'admin', role: 'Central Admin', name: 'Sample Admin', title: 'Municipal Agriculturist' },
+  registry_public_landing: { revision: 'r1', landing: settings.silago_landing_page_config },
+  rice_public_totals: { farmers: 230, parcels: 230, hectares: 427.8, updated: day(-1) }
+};
+const writes = [];
+
+function answer(request) {
+  const url = new URL(request.url());
+  if (url.origin === origin) {
+    if (url.pathname === '/api/staff-accounts') return { json: { access_token: token, refresh_token: 'test' } };
+    const file = join('dist', decodeURIComponent(url.pathname));
+    const path = extname(url.pathname) && existsSync(file) ? file : 'dist/index.html';
+    return { body: readFileSync(path), contentType: types[extname(path)] || 'application/octet-stream' };
+  }
+  if (url.hostname === 'api.open-meteo.com') return { json: { daily: { time: Array.from({ length: 7 }, (_, i) => new Date(Date.now() + 28800000 + i * 86400000).toISOString().slice(0, 10)),
+    precipitation_sum: [2, 4, 26, 8, 3, 1, 0], temperature_2m_max: Array(7).fill(30), wind_speed_10m_max: Array(7).fill(12) } } };
+  if (!url.hostname.endsWith('.supabase.co')) return null;
+  if (request.method() === 'OPTIONS') return { status: 204, body: '' };
+  if (url.pathname === '/auth/v1/user') return { json: user };
+  if (url.pathname === '/auth/v1/settings') return { json: { external: { google: false } } };
+  const name = url.pathname.split('/').pop();
+  if (url.pathname.includes('/rpc/')) return { json: calls[name] ?? null };
+  if (!url.pathname.startsWith('/rest/v1/')) return null;
+  if (request.method() !== 'GET') { writes.push({ name, body: request.postDataJSON() }); return { status: 201, json: [] }; }
+  const key = url.searchParams.get('key')?.replace(/^eq\./, '');
+  let rows = name === 'system_settings' ? Object.entries(settings).map(([k, value]) => ({ key: k, value })).filter(row => !key || row.key === key) : name === 'app_settings' ? [] : tables[name] || [];
+  const offset = Number(url.searchParams.get('offset') || 0);
+  rows = rows.slice(offset, offset + Number(url.searchParams.get('limit') || 1000));
+  if (!request.headers().accept?.includes('pgrst.object')) return { json: rows };
+  return rows.length ? { json: rows[0] } : { status: 406, json: { code: 'PGRST116', message: 'No rows', details: 'The result contains 0 rows' } };
+}
+
+const browser = await chromium.launch({ channel: process.env.PW_CHANNEL || 'msedge', headless: true });
+try {
+  for (const width of [1440, 390]) {
+    const page = await browser.newPage({ viewport: { width, height: 900 } });
+    page.setDefaultTimeout(8000);
+    await page.addInitScript(() => localStorage.setItem('registry-visitor-opt-out', 'yes'));
+    await page.route('**/*', async route => {
+      const reply = answer(route.request());
+      if (!reply) return route.abort();
+      await route.fulfill({ ...reply, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*', 'access-control-expose-headers': '*' } });
+    });
+    const errors = [];
+    page.on('pageerror', e => errors.push(e.message));
+    const fits = async name => assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${name} overflows at ${width}`);
+    const shot = async (name, fullPage = false) => { if (process.env.SHOT_DIR) await page.screenshot({ path: join(process.env.SHOT_DIR, `${name}-${width}.png`), fullPage }); };
+
+    await page.goto(origin + '/');
+    const board = page.getByRole('region', { name: 'Updates for farmers' });
+    await board.getByText(notice.title).waitFor();
+    await board.getByText('Heavy rain is expected').waitFor();
+    await page.getByRole('heading', { name: 'How to get seed and fertilizer' }).waitFor();
+    await fits('Landing page');
+    await shot('landing', true);
+
+    if (width < 640) { await page.getByLabel('Toggle Navigation Menu').click(); await page.getByRole('button', { name: 'Sign In with Credentials' }).click(); }
+    else await page.getByRole('button', { name: 'Sign In', exact: true }).first().click();
+    const login = page.getByRole('dialog');
+    await login.getByLabel('Username or email').fill('admin');
+    await login.getByLabel('Password', { exact: true }).fill('test-only');
+    await login.getByRole('button', { name: 'Sign In', exact: true }).click();
+    await page.getByRole('region', { name: 'Office tasks' }).waitFor();
+    await page.getByText('assistance program open').waitFor();
+    await fits('Dashboard');
+    await shot('dashboard');
+
+    if (width < 1024) await page.getByTitle('Open Navigation Menu').click();
+    await page.getByRole('button', { name: 'Crops & Seed Distribution' }).click();
+    await page.getByRole('button', { name: 'Programs & history' }).click();
+    await page.getByRole('button', { name: 'Who to prioritize' }).click();
+    await page.getByRole('button', { name: 'Suggested 100' }).waitFor();
+    await page.getByRole('button', { name: 'Waiting 128' }).waitFor();
+    await page.getByRole('button', { name: 'Received 1' }).click();
+    await page.getByRole('cell', { name: /SAMPLE002/ }).waitFor();
+    await page.getByRole('button', { name: 'Check first 1' }).click();
+    await page.getByText('Received the same assistance in the last 6 months.').waitFor();
+    await page.getByRole('button', { name: 'All 230' }).click();
+    await fits('Priority list');
+    await shot('priority');
+
+    // Reviewing the farmer who was served 60 days ago must show the older manual record.
+    await page.getByLabel('Find a farmer').fill('SAMPLE001');
+    await page.getByRole('button', { name: 'Review release' }).click();
+    await page.getByLabel('Stock item').selectOption({ index: 1 });
+    await page.getByText(/Earlier records show Certified seed on/).waitFor();
+    await fits('Distribution');
+    await shot('release');
+
+    if (width < 1024) await page.getByTitle('Open Navigation Menu').click();
+    await page.getByRole('button', { name: /Rice Farm Records/ }).click();
+    await page.getByText(/230 farmers/).first().waitFor();
+    await fits('Records');
+    await shot('records');
+
+    if (width < 1024) await page.getByTitle('Open Navigation Menu').click();
+    await page.getByRole('button', { name: 'Settings', exact: true }).click();
+    await page.getByRole('button', { name: /Landing Page/ }).first().click();
+    await page.getByLabel('Title', { exact: true }).fill('Farmer meeting');
+    await page.getByLabel('Details').fill('Friday, 9 AM at the municipal hall.');
+    await page.getByRole('button', { name: 'Publish update' }).click();
+    await page.getByText('Update published.').waitFor();
+    assert.ok(writes.some(write => JSON.stringify(write.body).includes('Farmer meeting')), 'Notice was not saved');
+    await fits('Settings');
+    await shot('settings');
+    assert.deepEqual(errors, []);
+    console.log('Landing, dashboard, priority list, release, records and notices passed at ' + width + 'px');
+    await page.close();
+  }
+} finally { await browser.close(); }

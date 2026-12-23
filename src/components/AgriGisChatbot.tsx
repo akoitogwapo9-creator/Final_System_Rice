@@ -2623,8 +2623,11 @@ export const AgriGisChatbot: React.FC<AgriGisChatbotProps> = ({
         return simulateSmoothStreaming('Open-Meteo · '+place.name+' · Daily estimates, not official warnings.\n'+days.map(d=>d.date+' · '+d.rain+' mm · '+d.heat+'°C · '+d.wind+' km/h '+weatherFlags(d)).join('\n'));
       } catch {return simulateSmoothStreaming('Forecast unavailable. Check PAGASA or try again later.');}
     }
-    if(!isOutOfScopeQuery(raw) && /\b(abono|fertilizer|binhi|seed)\b/i.test(raw) && /claim|distribution|limited|makadawat|mabibigyan/i.test(raw))
-      return simulateSmoothStreaming('Check the active program and barangay with MAO. Compare need, planting window and prior assistance. Record the approval reason and signed receipt. A request alone does not reserve stock.');
+    if(!isOutOfScopeQuery(raw) && /\b(abono|fertilizer|binhi|seed)\b/i.test(raw) && /claim|distribution|limited|makadawat|mabibigyan|deserv|priorit|unahin|unahon|karapat/i.test(raw))
+      return simulateSmoothStreaming(local(
+        'Open Crops & Seed Distribution, then Programs & history, and choose Who to prioritize. It ranks every farmer by past assistance, farm size, crop loss and timing, and shows why. The MAO approves the final list.',
+        'Buksan ang Crops & Seed Distribution, saka Programs & history, at piliin ang Who to prioritize. Niraranggo nito ang lahat ng magsasaka ayon sa dating ayuda, laki ng sakahan, pinsala sa tanim at tamang panahon, at ipinapakita ang dahilan. MAO ang mag-aapruba ng listahan.',
+        'Ablihi ang Crops & Seed Distribution, dayon Programs & history, ug pilia ang Who to prioritize. Gihan-ay niini ang tanang mag-uuma base sa miaging ayuda, gidak-on sa uma, kadaot sa tanom ug saktong panahon, ug gipakita ang hinungdan. MAO ang mo-apruba sa lista.'));
     if(!isOutOfScopeQuery(raw) && /\b(seed|binhi|variety|barayti|buto)\b/i.test(raw) && /predict|best|maganda|maayo|recommend/i.test(raw))
 {
       const place=forecastPlaces.find(b=>raw.toLowerCase().includes(b.name.toLowerCase()));

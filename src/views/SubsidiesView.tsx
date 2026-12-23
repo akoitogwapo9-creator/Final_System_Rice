@@ -1,4 +1,5 @@
-import { farmerKey } from '../data/officeRegistry';
+import { farmerKey, rsbsaReference } from '../data/officeRegistry';
+import { AidPriority } from '../components/AidPriority';
 import { loadDistribution } from '../utils/officeDistribution';
 import { formatRegistryName } from '../data/registryPreferences';
 import React, { useEffect, useMemo, useState } from 'react';
@@ -43,7 +44,7 @@ import {
 import { SubsidyTalaanPrintModal } from '../components/SubsidyTalaanPrintModal';
 
 type ClaimStatusFilter = 'all' | 'pending' | 'claimed';
-type SubsidiesViewMode = 'checklist' | 'history';
+type SubsidiesViewMode = 'checklist' | 'priority' | 'history';
 
 const QUICK_QTY_CHIPS = [
   '1 bag',
@@ -194,7 +195,7 @@ export const SubsidiesView: React.FC<{onRelease:(program:string,parcel:string)=>
         id:e.id,programId:e.program_id!,parcelTag:e.parcel_id!,rsbsaNo:'',ownerName:e.farmer_name||'',
         barangay:e.barangay||'',claimed:true,claimedAt:e.recorded_at.slice(0,10),quantityReceived:e.quantity+' '+e.unit,
         recipientName:e.recipient,slipOrVoucherNo:e.acknowledgment,releasedBy:e.recorded_by,
-        itemGiven:e.item,remarks:e.allocation_reason||'',updatedAt:e.recorded_at
+        itemGiven:e.item,inputType:e.category==='Seed'?'Seedlings / Seeds' as const:'Fertilizer' as const,remarks:e.allocation_reason||'',updatedAt:e.recorded_at
       })));
     }).catch(()=>{if(active)setLedgerError(true)});
     return ()=>{active=false};
@@ -345,6 +346,17 @@ export const SubsidiesView: React.FC<{onRelease:(program:string,parcel:string)=>
       (b.dateGiven || b.recordedAt || '').localeCompare(a.dateGiven || a.recordedAt || '')
     );
   }, [subsidyHistory, subsidyClaims, subsidyPrograms]);
+
+  const aidRecords = useMemo(() => {
+    const byTag = new Map(parcels.map((p) => [p.tagNumber, farmerKey(p)]));
+    const byReference = new Map(parcels.map((p) => [rsbsaReference(p.swineNameOrId), farmerKey(p)]));
+    byReference.delete('');
+    byReference.delete('NO RSBSA');
+    return unifiedHistoryEntries.flatMap((entry) => {
+      const farmer = byTag.get(entry.parcelTag) || byReference.get(rsbsaReference(entry.rsbsaNo));
+      return farmer ? [{ farmer, category: entry.inputType, date: entry.dateGiven, programId: entry.programId }] : [];
+    });
+  }, [parcels, unifiedHistoryEntries]);
 
   const historyByParcel = useMemo(() => {
     const grouped = new Map<string, SubsidyHistoryEntry[]>();
@@ -835,8 +847,20 @@ export const SubsidiesView: React.FC<{onRelease:(program:string,parcel:string)=>
               }`}
             >
               <PackageCheck className="w-3.5 h-3.5" />
-              <span>1. Distribution Talaan (Current)</span>
+              <span>Distribution list</span>
             </button>
+            {selectedProgram && <button
+              type="button"
+              onClick={() => setViewMode('priority')}
+              className={`px-3 py-1.5 rounded text-xs font-semibold border transition inline-flex items-center gap-1.5 cursor-pointer ${
+                viewMode === 'priority'
+                  ? 'bg-gov-forest text-white border-gov-forest-dark'
+                  : 'bg-white text-gov-ink border-gov-line-strong hover:bg-gov-canvas'
+              }`}
+            >
+              <Users className="w-3.5 h-3.5" />
+              <span>Who to prioritize</span>
+            </button>}
             <button
               type="button"
               onClick={() => setViewMode('history')}
@@ -847,7 +871,7 @@ export const SubsidiesView: React.FC<{onRelease:(program:string,parcel:string)=>
               }`}
             >
               <History className="w-3.5 h-3.5" />
-              <span>2. Previous Gov&apos;t Give-aways Log</span>
+              <span>Past assistance</span>
               <span
                 className={`px-1.5 py-0.5 rounded-sm text-[10px] font-bold tabular-nums ${
                   viewMode === 'history'
@@ -889,11 +913,11 @@ export const SubsidiesView: React.FC<{onRelease:(program:string,parcel:string)=>
         </div>
       </div>
 
-      {viewMode === 'checklist' ? (
+      {viewMode !== 'history' ? (
         <>
           {/* STEP 1. SELECT GOVERNMENT SEEDLING / FERTILIZER PROGRAM BATCH */}
           <OfficePanel
-            title="Step 1 — Select Government Seedlings / Fertilizer Program Batch"
+            title="Choose a program"
             subtitle="Review candidates by program. Registration alone does not guarantee assistance."
             rightContent={
               permissions.isCentralAdmin ? (
@@ -1037,6 +1061,9 @@ export const SubsidiesView: React.FC<{onRelease:(program:string,parcel:string)=>
             )}
           </OfficePanel>
 
+          {viewMode === 'priority' && selectedProgram ? (
+            <AidPriority key={selectedProgram.id} program={selectedProgram} parcels={parcels} aid={aidRecords} ledgerError={ledgerError} onRelease={onRelease} />
+          ) : <>
           {/* BATCH SUMMARY KPI STRIP */}
           <OfficeKpiStrip items={kpiItems} />
 
@@ -1426,6 +1453,7 @@ export const SubsidiesView: React.FC<{onRelease:(program:string,parcel:string)=>
               </table>
             </div>
           </OfficePanel>
+          </>}
         </>
       ) : (
         /* PREVIOUS GOVERNMENT GIVE-AWAYS HISTORY TAB */

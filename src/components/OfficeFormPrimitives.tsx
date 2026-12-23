@@ -258,7 +258,7 @@ export const OfficeKpiStrip: React.FC<{ items: OfficeKpiItem[] }> = ({ items }) 
       {items.map(({ label, value, note, icon: Icon, valueToneClass }) => (
         <article key={label} className="px-4 py-3.5 flex flex-col justify-between">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-[11px] font-semibold uppercase tracking-wide text-gov-muted">
+            <span className="text-[11px] font-semibold text-gov-muted">
               {label}
             </span>
             {Icon && <Icon className="w-4 h-4 text-gov-muted/70 shrink-0" />}

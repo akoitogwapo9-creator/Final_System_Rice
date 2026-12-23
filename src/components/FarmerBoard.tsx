@@ -33,7 +33,6 @@ export function FarmerBoard({language}:{language:Language}){
  return <section id="farmers" className="max-w-7xl mx-auto w-full px-4 sm:px-6 pt-8 text-emerald-950">
    <div className="grid md:grid-cols-2 overflow-hidden rounded-2xl bg-[#123e30] text-white">
      <div className="p-6 md:p-8">
-       <p className="text-xs tracking-widest text-amber-200 uppercase font-bold">Silago · Southern Leyte</p>
        <h2 className="font-serif text-3xl mt-2 font-bold">{t('Our rice fields')}</h2>
        <dl className="grid grid-cols-3 gap-2 mt-6">
          {[[stats?.farmers,t('Farmers')],[stats?.parcels,t('Farm lots')],[stats?.hectares,t('Hectares')]].map(([v,label])=>
@@ -44,7 +43,7 @@ export function FarmerBoard({language}:{language:Language}){
      <img alt={t('Illustration of rice paddies and hills at sunrise')} src="/assets/rice-valley.svg" className="w-full h-40 md:h-full object-cover"/>
    </div>
    <div className="mt-6 grid gap-6 lg:grid-cols-[2fr_1fr]">
-     <div>
+     <div id="weather" className="scroll-mt-24">
        <div className="flex flex-wrap justify-between gap-3 items-end"><h3 className="font-serif text-2xl font-bold">{t('Farm weather')}</h3>
        <label className="text-xs font-bold">Barangay<select className={input} value={name} onChange={e=>setName(e.target.value)}>{BARANGAYS.map(b=><option key={b.name}>{b.name}</option>)}</select></label></div>
        <p className="text-sm my-3">{t('7-day outlook · Rainfall, high temperature and maximum wind')}</p>
@@ -57,7 +56,7 @@ export function FarmerBoard({language}:{language:Language}){
        <details className="mt-5 border-y border-emerald-900/20 py-3 text-sm"><summary className="font-bold cursor-pointer">{t('Who can receive seed and fertilizer?')}</summary>
        <p className="mt-2">{t('Ask your LFT or the MAO about active programs in your barangay. If supplies are short, have your need, planting date and earlier assistance checked against the program rules. Registration is not a guarantee. Ask for a receipt, and have the MAO check any record that is wrong.')}</p></details>
      </div>
-     <div className="min-w-0 bg-[#f6f3e7] rounded-xl p-5 space-y-3"><h3 className="text-xl font-serif font-bold">{t('When is the harvest?')}</h3>
+     <div id="harvest" className="min-w-0 scroll-mt-24 bg-gov-gold-soft rounded-xl p-5 space-y-3"><h3 className="text-xl font-serif font-bold">{t('When is the harvest?')}</h3>
        <label className="block text-sm font-semibold">{t('Rice variety')}<select className={input} value={seed} onChange={e=>setSeed(e.target.value)}><option value="">{t('Choose your variety')}</option>{RICE_VARIETIES.map(v=><option key={v.name}>{v.name}</option>)}</select></label>
        <label className="block text-sm font-semibold">{t('Planting date')}<input className={input} type="date" value={date} onChange={e=>setDate(e.target.value)}/></label>
        {weather && seed && date && stage.estimatedHarvestDate && weather.days.some(d=>weatherFlags(d) && d.date>=date && d.date<=stage.estimatedHarvestDate) &&

@@ -155,10 +155,10 @@ export const UnifiedSidebarNav: React.FC<UnifiedSidebarNavProps> = ({
   );
 
   const menuGroups = [
-    { title: 'Operations & Fieldwork', tabs: ['dashboard', 'lft_dashboard', 'map', 'evaluation'] },
-    { title: 'Official Rice Registry', tabs: ['eartags', 'reports', 'legal_decrees'] },
-    { title: 'Programs & Distribution', tabs: ['subsidies'] },
-    { title: 'System Administration', tabs: ['barangays', 'account'] }
+    { title: 'Daily work', tabs: ['dashboard', 'lft_dashboard', 'map', 'evaluation'] },
+    { title: 'Records and reports', tabs: ['eartags', 'reports', 'legal_decrees'] },
+    { title: 'Assistance', tabs: ['subsidies'] },
+    { title: 'Administration', tabs: ['barangays', 'account'] }
   ];
 
   // Collapsed icon-rail mode
@@ -222,33 +222,12 @@ export const UnifiedSidebarNav: React.FC<UnifiedSidebarNavProps> = ({
   // Expanded formal office sidebar navigation
   return (
     <div className="flex-1 overflow-y-auto sidebar-scroll px-3 py-2.5 space-y-3">
-      {/* Live Page Filter */}
-      <div className="relative">
-        <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-white/45 pointer-events-none" />
-        <input
-          type="text"
-          value={navSearchQuery}
-          onChange={(e) => setNavSearchQuery(e.target.value)}
-          placeholder="Filter menu..."
-          className="w-full pl-8 pr-3 py-1.5 rounded bg-white/5 border border-white/15 text-xs text-white placeholder:text-white/45 focus:outline-hidden focus:border-white/40 focus:bg-white/10 transition"
-        />
-        {navSearchQuery && (
-          <button
-            type="button"
-            onClick={() => setNavSearchQuery('')}
-            className="absolute right-2.5 top-1/2 -translate-y-1/2 text-white/50 hover:text-white text-xs cursor-pointer"
-          >
-            ✕
-          </button>
-        )}
-      </div>
-
       {menuGroups.map(group => {
         const items = filteredPrimary.filter(item => group.tabs.includes(item.tab));
-        if (isCentralAdmin && group.title === 'System Administration') items.push(...filteredAdmin);
+        if (isCentralAdmin && group.title === 'Administration') items.push(...filteredAdmin);
         if (!items.length) return null;
         return <div key={group.title} className="space-y-0.5">
-          <div className="px-2.5 pb-1 text-[10px] font-semibold text-white/45 uppercase tracking-widest">
+          <div className="px-2.5 pb-1 text-xs font-semibold text-white/65">
             {group.title}
           </div>
           {items.map((item) => {
@@ -259,20 +238,20 @@ export const UnifiedSidebarNav: React.FC<UnifiedSidebarNavProps> = ({
               key={item.id}
               type="button"
               onClick={() => onNavigateTab(item.tab)}
-              className={`w-full flex items-center justify-between px-2.5 py-2 rounded text-xs transition cursor-pointer border-l-2 ${
+              className={`w-full flex items-center justify-between px-2.5 py-2 rounded-md text-[13.5px] transition cursor-pointer ${
                 isActive
-                  ? 'bg-emerald-700 text-white font-semibold border-emerald-400'
-                  : 'text-white/80 hover:text-white hover:bg-white/8 font-medium border-transparent'
+                  ? 'bg-white text-gov-forest font-semibold'
+                  : 'text-white/80 hover:text-white hover:bg-white/8 font-medium'
               }`}
             >
               <div className="flex items-center gap-2.5 truncate">
-                <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-white' : 'text-white/55'}`} />
+                <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-gov-green' : 'text-white/65'}`} />
                 <span className="truncate">{item.label}</span>
               </div>
               {item.badge !== undefined && (
                 <span
                   className={`text-[10px] font-semibold px-1.5 py-0.5 rounded-sm tabular-nums ${
-                    isActive ? 'bg-white/20 text-white' : 'bg-white/10 text-white/80'
+                    isActive ? 'bg-gov-green-soft text-gov-forest' : 'bg-white/10 text-white/80'
                   }`}
                 >
                   {item.badge}

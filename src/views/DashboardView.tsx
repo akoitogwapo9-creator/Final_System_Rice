@@ -1,6 +1,6 @@
 import { formatRegistryName } from '../data/registryPreferences';
 import { SeasonProductionPanel } from '../components/SeasonProductionPanel';
-import { LatestUpdates } from '../components/FieldActivity';
+import { LatestUpdates, OfficeTasks } from '../components/FieldActivity';
 import { farmerKey } from '../data/officeRegistry';
 import React, { useMemo, useState } from 'react';
 import { useApp } from '../context/AppContext';
@@ -163,7 +163,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   onOpenCropPlanting,
   onSelectBarangay
 }) => {
-  const { parcels, lftAccounts, permissions, barangayProfiles, registryPreferences, landingPageConfig } = useApp();
+  const { parcels, lftAccounts, permissions, barangayProfiles, registryPreferences, landingPageConfig, subsidyPrograms } = useApp();
   const [selectedBarangay, setSelectedBarangay] = useState('ALL');
   const [metric, setMetric] = useState<DashboardMetric>('ecosystem');
   const [chartStyle, setChartStyle] = useState<ChartStyle>('bar');
@@ -315,9 +315,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       {/* Official Office Header & Action Toolbar */}
       <header className="bg-white border border-gov-line border-t-2 border-t-gov-forest rounded overflow-hidden">
         <div className="px-5 py-4">
-          <p className="gov-eyebrow">
-            Republic of the Philippines &bull; Municipality of Silago &bull; Municipal Agriculture Office
-          </p>
           <h1 className="gov-heading mt-1 text-lg sm:text-xl">
             Municipal Rice Registry Dashboard
           </h1>
@@ -397,6 +394,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       </header>
 
       {/* Primary KPI Summary Strip */}
+      <OfficeTasks parcels={visibleParcels} programs={subsidyPrograms} onNavigate={onNavigateToTab} />
       <OfficeKpiStrip items={kpiItems} />
 
       {/* Compact Registry Operations Status Line */}

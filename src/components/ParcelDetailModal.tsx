@@ -22,6 +22,7 @@ import {
 import { DaLogo, SilagoSeal, BagOngSilagoLogo, OfficialSealsTrio } from './Seals';
 import { SeasonalProductionModal } from './SeasonalProductionModal';
 import { FarmPlan } from './FarmPlan';
+import { AidHistory } from './AidPriority';
 import { getParcelCustomFields, useRegistryFormSchema } from '../data/formSchema';
 
 export type ParcelModalTab = 'profile' | 'certificate';
@@ -363,6 +364,7 @@ export const ParcelDetailModal: React.FC<ParcelDetailModalProps> = ({
                   </div>
                 )}
               </section>
+              {currentUser && <AidHistory parcel={parcel} />}
               <FarmPlan parcel={parcel} />
             </article>
           )}

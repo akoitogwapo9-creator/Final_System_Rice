@@ -362,6 +362,7 @@ export interface LandingPageConfig {
 
   // Dynamic Mandate / Partnership / Information Cards (Editable + Addable)
   mandateCards: MandateCardItem[];
+  announcements?: import('./data/announcements').Announcement[];
 
   // Footer & Office Details
   footerOfficeName: string;

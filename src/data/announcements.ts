@@ -1,0 +1,27 @@
+export const NOTICE_KINDS = ['Assistance', 'Meeting', 'Weather', 'General'] as const;
+
+export interface Announcement {
+  id: string;
+  title: string;
+  body: string;
+  date: string; // YYYY-MM-DD, shown from this day
+  until?: string; // YYYY-MM-DD, last day shown
+  kind: typeof NOTICE_KINDS[number];
+}
+
+const isDay = (value: unknown): value is string => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value);
+
+/** Notices visible to the public today, newest first. Anything incomplete or expired is left out. */
+export function publicAnnouncements(value: unknown, now = new Date(), limit = 6): Announcement[] {
+  if (!Array.isArray(value)) return [];
+  const today = new Date(now.getTime() + 8 * 3600000).toISOString().slice(0, 10);
+  return value.flatMap((item): Announcement[] => {
+    if (!item || typeof item !== 'object') return [];
+    const title = String(item.title || '').trim().slice(0, 120);
+    if (!title || !isDay(item.date) || item.date > today || (isDay(item.until) && item.until < today)) return [];
+    return [{
+      id: String(item.id), title, body: String(item.body || '').trim().slice(0, 600), date: item.date,
+      kind: NOTICE_KINDS.includes(item.kind) ? item.kind : 'General'
+    }];
+  }).sort((a, b) => b.date.localeCompare(a.date)).slice(0, limit);
+}

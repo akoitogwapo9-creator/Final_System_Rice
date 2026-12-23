@@ -1,4 +1,5 @@
 import { FarmerBoard } from './FarmerBoard';
+import { Bulletin } from './Bulletin';
 import {officeFields,facebookUrl,useHeroImage} from './PublicOffice';
 import React, { useState, useMemo } from 'react';
 import type { User, Language } from '../types';
@@ -39,51 +40,6 @@ interface LandingPageProps {
     tab: PortalTab,
     subTab?: 'profile' | 'municipal' | 'featured_card' | 'display' | 'media' | 'landing'
   ) => void;
-}
-
-/**
- * Helper to determine badge color palette, status dot, and icon per ecosystem
- */
-function getEcosystemBadgeStyle(ecosystem?: string) {
-  const eco = (ecosystem || '').toLowerCase();
-
-  // Coastal Plains / Lowland Alluvial & Coastal / Lowland Alluvial & Coast -> Cyan/Teal
-  if (eco.includes('coastal') || eco.includes('coast')) {
-    return {
-      badgeClass: 'bg-cyan-50 text-cyan-700 border border-cyan-200',
-      dotClass: 'bg-cyan-500 ring-2 ring-cyan-100',
-      icon: '🌊',
-      label: ecosystem || 'Coastal Plains'
-    };
-  }
-
-  // Upland Terrace / Upland & River Basin -> Amber/Orange
-  if (eco.includes('upland') || eco.includes('terrace')) {
-    return {
-      badgeClass: 'bg-amber-50 text-amber-700 border border-amber-200',
-      dotClass: 'bg-amber-500 ring-2 ring-amber-100',
-      icon: '⛰️',
-      label: ecosystem || 'Upland Terrace'
-    };
-  }
-
-  // River Basin Irrigated -> Emerald/Green
-  if (eco.includes('river basin') || eco.includes('irrigated')) {
-    return {
-      badgeClass: 'bg-emerald-50 text-emerald-700 border border-emerald-200',
-      dotClass: 'bg-emerald-500 ring-2 ring-emerald-100',
-      icon: '🌾',
-      label: ecosystem || 'River Basin Irrigated'
-    };
-  }
-
-  // Lowland Alluvial (default) -> Sky/Blue
-  return {
-    badgeClass: 'bg-sky-50 text-sky-700 border border-sky-200',
-    dotClass: 'bg-sky-500 ring-2 ring-sky-100',
-    icon: '💧',
-    label: ecosystem || 'Lowland Alluvial'
-  };
 }
 
 export const LandingPage: React.FC<LandingPageProps> = ({
@@ -127,7 +83,6 @@ export const LandingPage: React.FC<LandingPageProps> = ({
   const facebook=facebookUrl(officeContactInfo.facebook);
   const barangayProfiles=published.zones || {};
   const logos=registryMarks(landingPageConfig.publicLogos);
-  const [mainLogo,secondaryLogo]=logos;
   const [selectedDecreeModal, setSelectedDecreeModal] = useState<LegalDecree | null>(null);
   const [decreeCategory, setDecreeCategory] = useState<string>('All Documents');
   const [decreeQuery, setDecreeQuery] = useState<string>('');
@@ -168,22 +123,11 @@ export const LandingPage: React.FC<LandingPageProps> = ({
   const heroBgOverlayOpacity =
     typeof landingPageConfig?.heroBgOverlayOpacity === 'number' ? landingPageConfig.heroBgOverlayOpacity : 50;
 
-  const heroCardBgColor = landingPageConfig?.heroCardBgColor?.trim() || '';
-  const heroCardBgImageUrl = landingPageConfig?.heroCardBgImageUrl?.trim() || '';
-  const heroCardBgOpacity =
-    typeof landingPageConfig?.heroCardBgOpacity === 'number' ? landingPageConfig.heroCardBgOpacity : 75;
-  const heroCardBgBlur =
-    typeof landingPageConfig?.heroCardBgBlur === 'number' ? landingPageConfig.heroCardBgBlur : 0;
-  const heroCardBgOverlayOpacity =
-    typeof landingPageConfig?.heroCardBgOverlayOpacity === 'number' ? landingPageConfig.heroCardBgOverlayOpacity : 35;
-  const heroLogoBackingColor = landingPageConfig?.heroLogoBackingColor || '#ffffff';
-  const isDarkCardText = landingPageConfig?.heroCardTextTheme === 'dark';
-
   return (
     <div lang={language === 'CEB' ? 'ceb' : 'en'} className="public-home min-h-screen bg-gov-canvas text-gov-ink font-sans flex flex-col selection:bg-gov-forest selection:text-white">
       {/* Official Municipal Header Bar */}
       <header className="bg-white border-b border-gov-line sticky top-0 z-40">
-        <div className="max-w-[1500px] mx-auto px-4 sm:px-8 py-3 flex items-center justify-between gap-4">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex items-center justify-between gap-4">
           {/* Left: 3 Official Seals and Titles */}
           <div className="flex min-w-0 items-center gap-2 sm:gap-3.5">
             <LogoRow logos={logos} className="shrink-0 max-w-28 sm:max-w-none"/>
@@ -405,7 +349,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
 
       {/* Rice registry hero */}
       <section
-        className="relative isolate overflow-hidden border-b border-emerald-950/20 px-4 py-14 text-white sm:px-8 sm:py-20 transition-colors duration-300"
+        className="relative isolate overflow-hidden border-b border-emerald-950/20 py-12 text-white sm:py-16 transition-colors duration-300"
         style={{ backgroundColor: heroBgColor }}
       >
         {heroBgImageUrl && (
@@ -431,21 +375,9 @@ export const LandingPage: React.FC<LandingPageProps> = ({
         <div className="pointer-events-none absolute -right-24 -top-32 h-[28rem] w-[28rem] rounded-full border border-emerald-100/10" />
         <div className="pointer-events-none absolute -right-8 -top-16 h-[22rem] w-[22rem] rounded-full border border-emerald-100/10" />
         <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_12%_20%,rgba(16,185,129,0.18),transparent_45%)]" />
-        <div className="relative z-10 mx-auto grid max-w-[1500px] grid-cols-1 items-center gap-10 lg:grid-cols-12">
+        <div className="relative z-10 mx-auto grid max-w-7xl px-4 sm:px-6 grid-cols-1 items-center gap-10 lg:grid-cols-12">
           {/* Left Column */}
           <div className="lg:col-span-7 space-y-4">
-            {/* Top Official Badges */}
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="inline-flex items-center gap-1.5 rounded-sm border border-white/20 bg-white/10 px-3 py-1 text-[11px] font-semibold uppercase tracking-wider text-white">
-                <Shield className="w-3.5 h-3.5 text-amber-300" />
-                <span>{t(landingPageConfig?.heroBadge || 'OFFICIAL MUNICIPAL RICE FARM REGISTRY · SILAGO')}</span>
-              </span>
-              <span className="inline-flex items-center gap-1.5 rounded-sm border border-white/20 bg-black/20 px-3 py-1 text-[11px] font-semibold text-white/90">
-                <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
-                <span>{t(landingPageConfig?.heroPwaBadge || '100% Offline PWA Field Access Ready')}</span>
-              </span>
-            </div>
-
             {/* Big Headline */}
             <h1 className="max-w-4xl font-serif text-4xl font-bold leading-[1.06] tracking-tight text-white sm:text-5xl lg:text-[54px]">
               {t(landingPageConfig?.heroHeadline || 'A clearer view of every rice farm in Silago.')}
@@ -489,114 +421,42 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                   )}
                 </div>
               ) : (
-                <div className="flex flex-wrap items-center gap-2.5">
-                  <button
-                    type="button"
-                    onClick={onOpenLogin}
-                    className="inline-flex cursor-pointer items-center gap-2 rounded bg-white px-5 py-2.5 text-xs font-bold text-gov-forest shadow-sm transition hover:bg-gov-green-soft sm:text-sm"
-                  >
-                    <span>{t('Staff sign in')}</span>
-                    <ArrowRight className="w-4 h-4" />
-                  </button>
+                <div className="flex flex-wrap items-center gap-3">
+                  <button type="button" onClick={() => scrollToSection('assistance')} className="cursor-pointer rounded-md bg-white px-5 py-3 text-base font-bold text-gov-forest hover:bg-gov-green-soft">{t('How to get seed and fertilizer')}</button>
+                  <button type="button" onClick={() => scrollToSection('weather')} className="cursor-pointer rounded-md border border-white/60 px-5 py-3 text-base font-bold text-white hover:bg-white/10">{t('See the weather')}</button>
+                  <button type="button" onClick={() => scrollToSection('harvest')} className="cursor-pointer rounded-md border border-white/60 px-5 py-3 text-base font-bold text-white hover:bg-white/10">{t('Estimate my harvest')}</button>
                 </div>
               )}
             </div>
           </div>
 
-          {/* Right Column: Municipal Registry Logo */}
-          <div className="lg:col-span-5 flex justify-center lg:justify-end">
-            <div
-              className={`relative flex min-h-[340px] w-full max-w-md flex-col items-center justify-center overflow-hidden rounded-[2rem] border px-8 py-9 text-center shadow-2xl shadow-black/15 transition-colors duration-300 ${
-                heroCardBgColor
-                  ? isDarkCardText
-                    ? 'border-slate-900/15'
-                    : 'border-white/15'
-                  : 'border-white/15 bg-white/[0.06] backdrop-blur-sm'
-              }`}
-              style={heroCardBgColor ? { backgroundColor: heroCardBgColor } : undefined}
-            >
-              {heroCardBgImageUrl && (
-                <div
-                  aria-hidden="true"
-                  className="pointer-events-none absolute inset-0 scale-105 bg-cover bg-center bg-no-repeat transition-all duration-500"
-                  style={{
-                    backgroundImage: `url(${heroCardBgImageUrl})`,
-                    opacity: Math.max(0, Math.min(1, heroCardBgOpacity / 100)),
-                    filter: heroCardBgBlur > 0 ? `blur(${heroCardBgBlur}px)` : undefined
-                  }}
-                />
-              )}
-              {heroCardBgImageUrl && heroCardBgOverlayOpacity > 0 && (
-                <div
-                  aria-hidden="true"
-                  className="pointer-events-none absolute inset-0"
-                  style={{
-                    background: isDarkCardText
-                      ? `linear-gradient(155deg, rgba(255, 255, 255, ${Math.min(0.92, heroCardBgOverlayOpacity / 100)}) 0%, rgba(248, 250, 252, ${Math.min(0.85, (heroCardBgOverlayOpacity * 0.8) / 100)}) 100%)`
-                      : `linear-gradient(155deg, rgba(6, 24, 17, ${Math.min(0.95, heroCardBgOverlayOpacity / 100)}) 0%, rgba(10, 35, 24, ${Math.min(0.85, (heroCardBgOverlayOpacity * 0.75) / 100)}) 100%)`
-                  }}
-                />
-              )}
-              <div
-                className={`pointer-events-none absolute inset-4 rounded-[1.5rem] border ${
-                  isDarkCardText ? 'border-slate-900/10' : 'border-white/10'
-                }`}
-              />
-              {mainLogo && <div
-                className={`relative z-10 flex h-48 w-48 items-center justify-center rounded-full p-4 transition-colors duration-300 ${
-                  heroLogoBackingColor === 'transparent'
-                    ? 'bg-transparent'
-                    : 'shadow-xl shadow-black/20 ring-8 ring-white/10'
-                }`}
-                style={
-                  heroLogoBackingColor !== 'transparent'
-                    ? { backgroundColor: heroLogoBackingColor }
-                    : undefined
-                }
-              >
-                <img src={mainLogo} alt="Registry logo" className="h-40 w-40 object-contain"/>
-              </div>}
-              <div className="relative z-10 mt-6 flex items-center justify-center gap-3">
-                {secondaryLogo && <img src={secondaryLogo} alt="" className="h-14 w-14 object-contain"/>}
-                <div className="text-left">
-                  <span
-                    className={`block text-[10px] font-bold uppercase tracking-[0.18em] ${
-                      isDarkCardText ? 'text-emerald-800' : 'text-lime-200'
-                    }`}
-                  >
-                    {municipalBranding?.municipalityName || 'Municipality of Silago'}
-                  </span>
-                  <span
-                    className={`mt-1 block font-serif text-lg font-bold leading-tight ${
-                      isDarkCardText ? 'text-slate-900' : 'text-white'
-                    }`}
-                  >
-                    {municipalBranding?.registryTitle || 'Rice Farm Registry'}
-                  </span>
-                  <span
-                    className={`mt-1 block text-[11px] ${
-                      isDarkCardText ? 'text-slate-600' : 'text-emerald-50/70'
-                    }`}
-                  >
-                    {municipalBranding?.officeName || 'Municipal Agriculture Office'}
-                  </span>
-                </div>
-              </div>
-            </div>
-          </div>
+          {/* Right column: updates from the office */}
+          <div className="lg:col-span-5"><Bulletin notices={landingPageConfig.announcements} language={language} /></div>
         </div>
       </section>
 
       {/* Section: "FULL MUNICIPALITY COVERAGE" - All 15 Barangays */}
       <FarmerBoard language={language} />
+
+      <section id="assistance" className="mx-auto mt-12 w-full max-w-7xl scroll-mt-24 px-4 sm:px-6">
+        <div className="grid gap-8 border-y border-gov-line py-10 lg:grid-cols-[1fr_2fr]">
+          <div><h2 className="text-2xl font-bold sm:text-3xl">{t('How to get seed and fertilizer')}</h2>
+            <p className="mt-2 leading-relaxed">{t('Supplies are limited. The office reviews every registered farmer with the same rules, so please keep your record up to date.')}</p></div>
+          <ol className="grid gap-6 sm:grid-cols-3">
+            {[[t('Check your registration'), t('Ask your LFT if your name, farm lots and area are correct in the rice registry.')],
+              [t('Watch for the schedule'), t('Dates and places are posted under Updates for farmers and by your barangay.')],
+              [t('Claim and sign'), t('Bring a valid ID and your RSBSA number. Sign the receipt only after you get your items.')]].map(([title, body], index) =>
+              <li key={title}><span aria-hidden="true" className="text-3xl font-bold text-gov-gold">{index + 1}</span>
+                <h3 className="mt-1 text-lg font-bold">{title}</h3><p className="mt-1 leading-relaxed">{body}</p></li>)}
+          </ol>
+          <p className="rounded-md bg-gov-gold-soft p-4 leading-relaxed lg:col-span-2"><strong>{t('Who goes first?')}</strong> {t('Farmers who have not received the same help, who have small farms, or who recently lost a crop are considered first. Those already served wait so others get a turn. The Municipal Agriculture Office makes the final decision.')}</p>
+        </div>
+      </section>
       {registryPreferences.showBarangayDirectory && (
       <section id="barangays-section" className="py-10 px-4 sm:px-6 max-w-7xl mx-auto w-full">
         {/* Header Row */}
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-6">
           <div>
-            <span className="text-[11px] font-semibold text-gov-green uppercase tracking-widest block">
-              {t(landingPageConfig?.coverageTag || 'FULL MUNICIPALITY COVERAGE')}
-            </span>
             <h2 className="font-serif font-bold text-2xl sm:text-3xl text-gov-ink tracking-tight mt-1">
               {t(landingPageConfig?.coverageTitle || 'All 15 Barangays of Silago')}
             </h2>
@@ -621,7 +481,6 @@ export const LandingPage: React.FC<LandingPageProps> = ({
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
           {!filteredBarangays.length && <p className="text-sm text-slate-600 sm:col-span-2">{t('No barangays are assigned to this sector.')}</p>}
           {filteredBarangays.map((b) => {
-            const ecoStyle = getEcosystemBadgeStyle(b.terrain);
             return (
               <article key={b.name}
                 className="bg-white text-left border border-gov-line rounded p-4 flex flex-col justify-between space-y-3"
@@ -632,7 +491,6 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                     {getBarangayLabel(b.name, barangayProfiles)}
                     <span className="mt-1 block text-xs font-medium text-gov-muted">{t(getBarangayZone(b.name, barangayProfiles))}</span>
                   </span>
-                  <span className={`w-2.5 h-2.5 rounded-full shrink-0 mt-1 transition-all ${ecoStyle.dotClass}`} />
                 </span>
 
                 {!!b.purokNames?.length && <details className="text-xs text-emerald-900">
@@ -644,10 +502,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                   <span className="text-gov-muted font-medium">
                     {b.puroks} {b.puroks === 1 || language === 'CEB' ? 'Purok' : 'Puroks'}
                   </span>
-                  <span className={`px-2 py-0.5 rounded-sm text-[11px] font-semibold flex items-center gap-1 ${ecoStyle.badgeClass}`}>
-                    <span className="text-xs leading-none">{ecoStyle.icon}</span>
-                    <span>{t(b.terrain)}</span>
-                  </span>
+                  <span className="text-gov-muted">{t(b.terrain)}</span>
                 </span>
               </article>
             );
@@ -656,37 +511,12 @@ export const LandingPage: React.FC<LandingPageProps> = ({
       </section>
       )}
 
-      {/* LGU Silago Field Operations CTA Banner */}
-      <section className="px-4 sm:px-6 max-w-7xl mx-auto w-full my-6">
-        <div className="bg-gov-forest border border-gov-forest-dark rounded p-7 sm:p-9 text-white flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
-          <div className="space-y-1.5">
-            <span className="text-amber-300 font-semibold text-[11px] uppercase tracking-widest block">
-              {t(landingPageConfig?.lftBannerTag || 'LGU SILAGO FIELD OPERATIONS')}
-            </span>
-            <h3 className="font-serif font-bold text-2xl sm:text-3xl text-white">
-              {t(landingPageConfig?.lftBannerTitle || 'Are you an assigned Local Farm Technician (LFT)?')}
-            </h3>
-            <p className="text-xs sm:text-sm text-white/75 max-w-xl">
-              {t(landingPageConfig?.lftBannerDesc || "Log in to record today's parcel registrations, check irrigation buffers, and print your barangay rice reports.")}
-            </p>
-          </div>
-
-          <button
-            type="button"
-            onClick={onOpenLogin}
-            className="bg-[#1d5639] hover:bg-[#17432f] text-white font-bold text-xs sm:text-sm px-6 py-3 rounded-xl transition shadow-md whitespace-nowrap cursor-pointer shrink-0"
-          >
-            {t(currentUser ? 'Return to Staff Portal' : landingPageConfig?.lftBannerBtn || 'Sign In to Staff Portal →')}
-          </button>
-        </div>
-      </section>
-
       {/* Dynamic Information Mandate & Partnership Columns (Editable & Addable) */}
       <section id="about-section" className="py-12 px-4 sm:px-6 max-w-7xl mx-auto w-full">
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
           {(landingPageConfig?.mandateCards || []).map((card) => (
             <div key={card.id} className="space-y-2 p-5 bg-white/70 border border-slate-200/80 rounded-2xl shadow-xs hover:border-emerald-300 transition">
-              <span className="text-emerald-700 font-bold text-xs uppercase tracking-wider block">
+              <span className="text-emerald-700 font-semibold text-sm block">
                 {t(card.tag)}
               </span>
               <h3 className="font-serif font-bold text-base sm:text-lg text-[#173b2c]">
@@ -891,7 +721,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 onClick={onOpenLogin}
                 className="bg-[#1d5639] hover:bg-[#17432f] text-white font-bold text-xs w-full py-2.5 rounded-xl transition flex items-center justify-center gap-1.5 cursor-pointer shadow-xs mt-2"
               >
-                <span>{t(landingPageConfig?.heroSignInBtnText || 'Sign In to System')}</span>
+                <span>{t('Staff sign in')}</span>
                 <ArrowRight className="w-3.5 h-3.5" />
               </button>
             )}
