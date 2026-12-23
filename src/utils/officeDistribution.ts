@@ -18,6 +18,8 @@ export interface DistributionDraft extends StockItem {
   allocation_reason?: string;
   received?: boolean;
   recipient?: string;
+  /** Set only when the Central Admin approves a second release of the same input in a season. */
+  repeat_approved?: boolean;
 }
 
 export interface DistributionEntry extends DistributionDraft {
@@ -84,7 +86,12 @@ export function readDistributionQueue(key: string): DistributionDraft[] {
 }
 
 export async function submitDistribution(entry: DistributionDraft) {
-  const { error } = await supabaseClient.from('registry_distribution').insert(entry);
+  let { error } = await supabaseClient.from('registry_distribution').insert(entry);
+  // Until the repeat-release SQL is installed the column does not exist. The reason still records the approval.
+  if (entry.repeat_approved && (error?.code === 'PGRST204' || error?.code === '42703')) {
+    const { repeat_approved: _approved, ...rest } = entry;
+    ({ error } = await supabaseClient.from('registry_distribution').insert(rest));
+  }
   if (error?.code === '23505') {
     const existing = await supabaseClient.from('registry_distribution').select('id').eq('id', entry.id).maybeSingle();
     if (existing.data) return;

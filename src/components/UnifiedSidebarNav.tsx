@@ -88,10 +88,10 @@ export const UnifiedSidebarNav: React.FC<UnifiedSidebarNavProps> = ({
     },
     ...(isAuthenticated
       ? [
-          ...(isCentralAdmin ? [{ id: 'aid_programs', tab: 'aid_programs' as PortalTab, label: 'Assistance Programs', icon: ClipboardList },
-            { id: 'aid_priority', tab: 'aid_priority' as PortalTab, label: 'Who to Prioritize', icon: ListOrdered }] : []),
-          { id: 'subsidies', tab: 'subsidies' as PortalTab, label: 'Give Seed & Fertilizer', icon: HandHeart },
+          ...(isCentralAdmin ? [{ id: 'aid_programs', tab: 'aid_programs' as PortalTab, label: 'Assistance Programs', icon: ClipboardList }] : []),
           { id: 'aid_stock', tab: 'aid_stock' as PortalTab, label: 'Seed & Fertilizer Stock', icon: Package },
+          ...(isCentralAdmin ? [{ id: 'aid_priority', tab: 'aid_priority' as PortalTab, label: 'Who to Prioritize', icon: ListOrdered }] : []),
+          { id: 'subsidies', tab: 'subsidies' as PortalTab, label: 'Give Seed & Fertilizer', icon: HandHeart },
           ...(isCentralAdmin ? [{ id: 'aid_history', tab: 'aid_history' as PortalTab, label: 'Assistance History', icon: History }] : []),
           { id: 'harvest', tab: 'harvest' as PortalTab, label: 'Ready for Harvest', icon: CalendarCheck, badge: readyCount || undefined },
           { id: 'crop_health', tab: 'crop_health' as PortalTab, label: 'Barangay Crop Health', icon: Shield },
@@ -173,7 +173,7 @@ export const UnifiedSidebarNav: React.FC<UnifiedSidebarNavProps> = ({
   const menuGroups = [
     { title: 'Overview', tabs: ['dashboard', 'lft_dashboard', 'map'] },
     { title: 'Farm records', tabs: ['eartags', 'harvest', 'crop_health'] },
-    { title: 'Assistance', tabs: ['aid_programs', 'aid_priority', 'subsidies', 'aid_stock', 'aid_history'] },
+    { title: 'Assistance', tabs: ['aid_programs', 'aid_stock', 'aid_priority', 'subsidies', 'aid_history'] },
     { title: 'Reports', tabs: ['reports', 'legal_decrees', 'activity'] },
     { title: 'Office', tabs: ['messages', 'barangays', 'evaluation', 'account'] }
   ];

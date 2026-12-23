@@ -200,3 +200,26 @@ export function farmerAid(parcel: FarmParcel, parcels: FarmParcel[], { releases,
     }))
   ].sort((a, b) => b.date.localeCompare(a.date));
 }
+
+/** "Dry Season (DS) 2027" and "Dry Season (DS) 2027 (Dec 2026 – May 2027)" are the same season. The database uses the same rule. */
+export function seasonKey(value = '') {
+  const kind = /\b(wet|ws)\b/i.test(value) ? 'wet' : /\b(dry|ds)\b/i.test(value) ? 'dry' : '';
+  const year = value.match(/.*((?:19|20)\d{2})/)?.[1];
+  return kind && year ? kind + year : value.trim().toLowerCase();
+}
+
+/** The program's usual quantity in the unit of the stock item, or null when the units differ. */
+export function suggestedAmount(rate: string, areaHa: number, unit: string): number | null {
+  const match = rate.match(/(\d+(?:\.\d+)?)\s*(bag|sack|kg|pack|l)[a-z]*\s*(\/\s*ha|per\s+ha)?/i);
+  if (!match) return null;
+  const found = match[2].toLowerCase() === 'sack' ? 'bag' : match[2].toLowerCase();
+  if (found !== unit.toLowerCase()) return null;
+  if (!match[3]) return Number(match[1]);
+  return areaHa > 0 ? Math.max(0.5, Math.round(Number(match[1]) * areaHa * 2) / 2) : null;
+}
+
+/** Finds people by name in any word order, so "juan cruz" matches "CRUZ, JUAN". */
+export function matchesWords(text: string, query: string) {
+  const target = text.toLowerCase();
+  return query.toLowerCase().split(/[\s,]+/).filter(Boolean).every((word) => target.includes(word));
+}

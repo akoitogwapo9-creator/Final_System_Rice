@@ -23,7 +23,7 @@ const stubs = {
         then: (done, fail) => Promise.resolve({ data, error: null }).then(done, fail) };
       return query;
     }
-    export const supabaseClient = { from, rpc: async () => ({ data: [], error: null }) };
+    export const supabaseClient = { from, rpc: async () => ({ data: window.app.subsidyPrograms, error: null }) };
   `
 };
 const stub = { name: 'stub', setup(b) {
@@ -63,7 +63,13 @@ const bundle = await build({
     window.activity = [['farmers', 'UPDATE', 'Ana Test'], ['registry_distribution', 'INSERT', 'Ben Test']].map(([target_table, action, actor_name], id) =>
       ({ id, target_table, action, actor_name, target_id: 'T' + id, recorded_at: day(0) + 'T00:00:00Z' }));
     const select = parcel => { window.opened = parcel.tagNumber; };
-    createRoot(document.querySelector('main')).render(<div className="space-y-4 p-4">
+    // Shows the same release to a field officer, who cannot approve a repeat.
+    window.showOfficer = () => {
+      window.app = { ...window.app, currentUser: { id: 'l', username: 'lft', role: 'Barangay Focal Person', name: 'Test LFT', barangay: 'Catmon' } };
+      createRoot(document.querySelector('main')).render(<OfficeDistributionView onOpenCrops={() => {}} target={{ program: 'P', parcel: 'TEST-1' }}/>);
+    };
+    window.root = createRoot(document.querySelector('main'));
+    window.root.render(<div className="space-y-4 p-4">
       <HarvestWatch parcels={parcels} onSelectParcel={select}/><LatestUpdates parcels={parcels} onSelectParcel={select}/>
       <FarmPlan parcel={parcels[0]}/><OfficeDistributionView onOpenCrops={() => {}} target={{ program: 'P', parcel: 'TEST-1' }}/><OfficeAuditView/></div>);
   ` }, bundle: true, write: false, plugins: [stub], loader: { '.png': 'dataurl', '.svg': 'dataurl', '.jpg': 'dataurl' },
@@ -96,24 +102,27 @@ try {
     assert.match(await plan.locator('ol li').first().innerText(), /NSIC Rc 222/);
 
     // The tenant on the same land already claimed, and the owner had seed from another program this season.
-    await page.getByLabel('Stock item').selectOption({ index: 1 });
-    await page.getByText('Possible owner and tenant duplicate on the same land').waitFor();
+    await page.getByText('Possible owner and tenant duplicate on the same land: Test Tenant').waitFor();
     await page.getByText('Test Tenant already claimed this input under this program.').waitFor();
-    await page.getByText(/already received TEST SEED \(1 bag\) this season/).waitFor();
-    await page.getByLabel('Quantity').fill('1');
-    await page.getByLabel('Selection basis').selectOption('Unserved request');
-    await page.getByLabel('Reason and approval reference').fill('MAO approval TEST-001');
-    await page.getByLabel('Actual recipient').fill('Test Owner');
-    await page.getByLabel('Signed receipt number').fill('TEST-R1');
-    await page.getByRole('checkbox', { name: /checked the recipient/ }).check();
-    const confirm = page.getByRole('button', { name: 'Confirm verified release' });
+    await page.getByText('Already received TEST SEED (1 bag)').waitFor();
+    // The only item, the program quantity and the farmer's name are filled in.
+    assert.equal(await page.getByLabel('Quantity').inputValue(), '1');
+    assert.equal(await page.getByLabel('Who received it?').inputValue(), 'Test Owner');
+    await page.getByLabel('Why this farmer?').selectOption('Requested and not yet served');
+    await page.getByLabel('Number on the signed receipt').fill('TEST-R1');
+    await page.getByRole('checkbox', { name: /signed the receipt/ }).check();
+    const confirm = page.getByRole('button', { name: 'Save: 1 bag of TEST SEED' });
     await confirm.click();
     assert.equal(await page.evaluate(() => window.saved), undefined, 'Release saved without reviewing the duplicates');
     await page.getByRole('checkbox', { name: /owner and tenant are not both claiming/ }).check();
-    await page.getByRole('checkbox', { name: /second release is allowed/ }).check();
+    await page.getByRole('checkbox', { name: /I approve giving this input again/ }).check();
+    if (process.env.SHOT_DIR) await page.getByRole('region', { name: 'Confirm the receipt' }).screenshot({ path: join(process.env.SHOT_DIR, `confirm-${width}.png`) });
     await confirm.click();
     await page.waitForFunction(() => window.saved);
-    assert.match(await page.evaluate(() => window.saved.allocation_reason), /Shared land reviewed: Test Tenant · Prior seed this season reviewed/);
+    const saved = await page.evaluate(() => window.saved);
+    assert.match(saved.allocation_reason, /Shared land reviewed: Test Tenant · Prior seed this season reviewed/);
+    assert.deepEqual([saved.repeat_approved, saved.quantity, saved.recipient, saved.program_id], [true, 1, 'Test Owner', 'P']);
+    await page.getByText('Saved. Test Owner received 1 bag of TEST SEED.').waitFor();
 
     await page.getByLabel('Filter activity by module').selectOption('farmers');
     await page.getByText('Ben Test').waitFor({ state: 'detached' });
@@ -121,6 +130,10 @@ try {
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'Page overflow at ' + width);
     assert.deepEqual(errors, []);
     if (process.env.SHOT_DIR) await page.screenshot({ path: join(process.env.SHOT_DIR, `field-${width}.png`), fullPage: true });
+    await page.evaluate(() => { window.root.unmount(); window.showOfficer(); });
+    await page.getByText(/already received TEST SEED this season from another program. Only the Central Admin/).waitFor();
+    assert.equal(await page.getByRole('button', { name: /^Save:/ }).count(), 0, 'A field officer can repeat a release');
+    assert.deepEqual(errors, []);
     console.log('Harvest, farm plan, release and activity screens passed at ' + width + 'px');
     await page.close();
   }

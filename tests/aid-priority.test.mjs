@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {farmerAid,findDuplicateAid,rankBeneficiaries} from '../src/data/aidPriority.ts';
+import {farmerAid,findDuplicateAid,matchesWords,rankBeneficiaries,seasonKey,suggestedAmount} from '../src/data/aidPriority.ts';
 import {publicAnnouncements} from '../src/data/announcements.ts';
 
 const now=new Date('2026-12-23T04:00:00Z');
@@ -87,4 +87,24 @@ test('public notices hide expired, future and incomplete posts',()=>{
  const list=publicAnnouncements([base,{...base,id:'2',until:'2026-12-22'},{...base,id:'3',date:'2027-01-05'},{...base,id:'4',title:' '},null,{...base,id:'5',date:'2026-12-22',kind:'<b>'}],now);
  assert.deepEqual(list.map(a=>[a.id,a.kind]),[['5','General'],['1','Assistance']]);
  assert.deepEqual(publicAnnouncements('bad',now),[]);
+});
+
+test('season names match with or without the month range',()=>{
+ assert.equal(seasonKey('Dry Season (DS) 2027'),seasonKey('Dry Season (DS) 2027 (Dec 2026 – May 2027)'));
+ assert.notEqual(seasonKey('Dry Season (DS) 2027'),seasonKey('Wet Season (WS) 2027'));
+ assert.notEqual(seasonKey('Dry Season (DS) 2027'),seasonKey('Dry Season (DS) 2026'));
+ assert.equal(seasonKey(undefined),'');
+});
+test('suggested quantity follows the program rate only when the unit matches',()=>{
+ assert.equal(suggestedAmount('2 bags / ha',1.25,'bag'),2.5);
+ assert.equal(suggestedAmount('1 sack',3,'bag'),1);
+ assert.equal(suggestedAmount('20 kg seeds',1,'kg'),20);
+ assert.equal(suggestedAmount('20 kg',1,'bag'),null);
+ assert.equal(suggestedAmount('2 bags / ha',0,'bag'),null);
+ assert.equal(suggestedAmount('as needed',1,'bag'),null);
+});
+test('farmer search accepts any word order',()=>{
+ assert.ok(matchesWords('CRUZ, JUAN Catmon','juan cruz'));
+ assert.ok(matchesWords('CRUZ, JUAN',''));
+ assert.ok(!matchesWords('CRUZ, JUAN','juana'));
 });
