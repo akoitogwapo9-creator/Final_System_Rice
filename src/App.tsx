@@ -159,8 +159,9 @@ const AppContent: React.FC = () => {
   },[ready,progress,explorationKey,activeTab,evaluationAvailable,setActiveTab,status,remaining.length]);
 
 
+  const pageRef = useRef<HTMLDivElement>(null);
   // Each page opens at its top, not where the last page was scrolled to.
-  useEffect(() => { window.scrollTo(0, 0); }, [activeTab]);
+  useEffect(() => { pageRef.current?.scrollTo(0, 0); }, [activeTab]);
 
   useEffect(() => {
     if (activeTab === 'photos') {
@@ -768,7 +769,7 @@ const AppContent: React.FC = () => {
           </aside>
 
           {/* Main Content Area */}
-          <div className={`flex h-full min-w-0 flex-1 flex-col ${activeTab === 'registry_form' ? 'overflow-hidden' : 'overflow-y-auto'}`}>
+          <div ref={pageRef} className={`flex h-full min-w-0 flex-1 flex-col ${activeTab === 'registry_form' ? 'overflow-hidden' : 'overflow-y-auto'}`}>
             {/* Body View Area */}
             <main data-tab={activeTab} className={`portal-content min-h-0 flex-1 ${activeTab === 'registry_form' ? 'overflow-hidden p-2 sm:p-3' : 'p-4 sm:p-5 lg:p-6'} ${bgActive && bgPhotoUrl ? 'bg-transparent' : 'bg-gov-canvas'}`}>
               {activeTab === 'dashboard' && isCentralAdmin && (

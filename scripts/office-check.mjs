@@ -126,7 +126,7 @@ try {
     const open = async name => { if (width < 1024) await page.getByTitle('Open Navigation Menu').click(); await page.locator('aside').getByRole('button', { name }).click(); };
     await open('Assistance Programs');
     await page.getByText('1 of 230 farmers served').waitFor();
-    assert.equal(await page.evaluate(() => scrollY), 0, 'A page opens scrolled down');
+    assert.equal(await page.locator('main').evaluate(node => node.parentElement.scrollTop), 0, 'A page opens scrolled down');
     assert.ok(await page.getByRole('button', { name: 'Give now' }).first().evaluate(node => node.getBoundingClientRect().right <= innerWidth), 'Give now is off screen');
     assert.equal(await page.getByRole('button', { name: 'Delete program' }).count(), 0, 'A program with recipients can be deleted');
     await fits('Programs');
