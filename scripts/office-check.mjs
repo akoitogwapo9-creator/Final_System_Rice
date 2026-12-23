@@ -29,7 +29,7 @@ const settings = {
   silago_landing_page_config: { announcements: [notice] }
 };
 const tables = {
-  farmers, lft_technicians: [], registry_stock: [{ item: 'CERTIFIED SEED', category: 'Seed', unit: 'bag', quantity: 100 }], registry_activity: [],
+  farmers, lft_technicians: [], registry_stock: [{ item: 'CERTIFIED SEED', category: 'Seed', unit: 'bag', quantity: 100 }], registry_activity: [], registry_messages: [{ id: 'm1', created_at: new Date().toISOString(), sender_id: 'lft', sender_name: 'Sample LFT', audience: 'ADMIN', priority: 'Urgent', subject: 'Kuhol report', body: 'Snails in Purok 2.' }], registry_message_state: [],
   registry_distribution: [{ id: 'd1', entry_type: 'Release', parcel_id: 'TEST-2', farmer_name: 'SAMPLE002, FARMER', barangay: 'Tubod', season: program.season, item: 'CERTIFIED SEED', category: 'Seed', unit: 'bag',
     quantity: 1, program_id: 'P1', received: true, recipient: 'SAMPLE002', acknowledgment: 'R-1', allocation_reason: 'Approved list', recorded_at: new Date().toISOString(), recorded_by: 'MAO' }]
 };
@@ -60,8 +60,12 @@ function answer(request) {
   if (request.method() !== 'GET') {
     const body = request.postDataJSON();
     writes.push({ name, body });
+    if (name === 'registry_messages') tables[name].unshift({ id: 'm' + writes.length, created_at: new Date().toISOString(), sender_id: userId, sender_name: 'Sample Admin', ...body });
+    if (name === 'registry_message_state') tables[name] = [body];
+    if (name === 'system_settings') settings[body.key] = body.value;
     if (name !== 'farmers') return { status: 201, json: [] };
     const saved = [body].flat().map(row => ({ ...farmers.find(item => item.id === row.id), ...row }));
+    for (const row of saved) { const at = farmers.findIndex(item => item.id === row.id); if (at < 0) farmers.push(row); else farmers[at] = row; }
     return { status: 201, json: request.headers().accept?.includes('pgrst.object') ? saved[0] : saved };
   }
   const key = url.searchParams.get('key')?.replace(/^eq\./, '');
@@ -88,6 +92,13 @@ try {
     const fits = async name => assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${name} overflows at ${width}`);
     const shot = async (name, fullPage = false) => { if (process.env.SHOT_DIR) await page.screenshot({ path: join(process.env.SHOT_DIR, `${name}-${width}.png`), fullPage }); };
 
+    farmers.splice(230);
+    tables.registry_message_state = [];
+    tables.registry_messages = tables.registry_messages.slice(-1);
+    settings.silago_landing_page_config = { announcements: [notice] };
+    calls.registry_public_landing.landing = settings.silago_landing_page_config;
+    settings.silago_subsidy_history = settings.silago_subsidy_history.slice(-1);
+    Object.assign(farmers[20], { seasonal_records: [], planting_date: day(-130) });
     await page.goto(origin + '/');
     const board = page.getByRole('region', { name: 'Updates for farmers' });
     await board.getByText(notice.title).waitFor();
@@ -138,6 +149,43 @@ try {
     await fits('Records');
     await shot('records');
 
+    // Import: one new farmer, one second farm, one duplicate and one row with a problem.
+    const more = async name => { await page.getByRole('button', { name: 'More actions' }).click(); await page.getByRole('button', { name }).click(); };
+    const total = farmers.length;
+    const csv = ['Masterlist', 'Family Name,Given Name,Birthday,Barangay,Area (ha),Purok,Coop', `IMPORT${width},PEÑA,1980-05-05,Catmon,1.2,Purok 3,ABC`, `IMPORT${width},PEÑA,1980-05-05,Tubod,0.8,,`, `IMPORT${width},PEÑA,1980-05-05,Tubod,0.8,,`, 'NOBODY,X,,Nowhere,1,,'].join('\n');
+    await more('Import farmers and farms');
+    const importer = page.getByRole('dialog', { name: 'Import records' });
+    await importer.getByLabel('Choose a file to import').setInputFiles({ name: 'list.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) });
+    await importer.getByText('4 rows').waitFor();
+    await importer.getByRole('checkbox', { name: 'Coop' }).check();
+    await shot('import-match');
+    await importer.getByRole('button', { name: 'Check records' }).click();
+    await importer.getByText('2 of 4 rows will be saved.', { exact: false }).waitFor();
+    await importer.getByText('Nowhere is not a barangay of Silago').waitFor();
+    await shot('import-check');
+    await importer.getByRole('button', { name: 'Save 2 records' }).click();
+    await importer.getByText('2 records saved').waitFor();
+    assert.equal(farmers.length, total + 2);
+    const [first, second] = farmers.slice(-2);
+    assert.match(first.farmer_name, /PEÑA/);
+    assert.deepEqual([first.farmer_group_id, second.farmer_group_id, second.farm_label], [first.id, first.id, 'Farm 2']);
+    assert.deepEqual([first.contact_number || '', first.variety, first.custom_fields.Coop], ['', null, 'ABC']);
+    await importer.getByRole('button', { name: 'Done' }).click();
+
+    await more('Import past assistance');
+    await importer.getByLabel('Choose a file to import').setInputFiles({ name: 'aid.csv', mimeType: 'text/csv', buffer: Buffer.from(`Name,Barangay,Type,Item,Date given,Receipt\n"SAMPLE010, FARMER",Mercedes,Abono,Urea ${width},2025-06-01,A-1`) });
+    await importer.getByRole('button', { name: 'Check records' }).click();
+    await importer.getByRole('button', { name: 'Save 1 record' }).click();
+    await importer.getByText('1 record saved').waitFor();
+    assert.ok(settings.silago_subsidy_history.some(entry => entry.itemGiven === 'Urea ' + width) && settings.silago_subsidy_history.some(entry => entry.id === 'h1'));
+    await importer.getByRole('button', { name: 'Done' }).click();
+
+    await page.getByRole('button', { name: 'More actions' }).click();
+    await page.getByText('Choose columns').click();
+    await page.getByLabel('Tenure', { exact: true }).uncheck();
+    await page.getByRole('button', { name: 'More actions' }).click();
+    assert.equal(await page.getByRole('columnheader', { name: 'TENURE' }).count(), 0);
+
     const open = async name => { if (width < 1024) await page.getByTitle('Open Navigation Menu').click(); await page.getByRole('button', { name }).click(); };
     await open(/^Ready for Harvest/);
     await page.getByText(/23 days late/).waitFor();
@@ -165,6 +213,18 @@ try {
     await fits('Activity log');
     await shot('activity');
 
+    await page.getByRole('button', { name: 'Messages, 1 unread' }).click();
+    await page.getByRole('button', { name: /Kuhol report/ }).click();
+    await page.getByText('Snails in Purok 2.').waitFor();
+    await page.getByRole('heading', { name: 'Inbox', exact: true }).waitFor();
+    await page.getByLabel('Subject').fill('Planting advisory');
+    await page.getByLabel('Message', { exact: true }).fill('Clean the canals this week.');
+    await page.getByRole('button', { name: 'Send message' }).click();
+    await page.getByText('Message sent.').waitFor();
+    await page.getByRole('button', { name: /Planting advisory/ }).waitFor();
+    await fits('Messages');
+    await shot('messages');
+
     if (width < 1024) await page.getByTitle('Open Navigation Menu').click();
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
     await page.getByRole('button', { name: /Landing Page/ }).first().click();
@@ -176,7 +236,7 @@ try {
     await fits('Settings');
     await shot('settings');
     assert.deepEqual(errors, []);
-    console.log('Landing, dashboard, priority list, release, records, harvest, crop health, activity and notices passed at ' + width + 'px');
+    console.log('Landing, dashboard, priority list, release, records, harvest, crop health, activity, import, messages and notices passed at ' + width + 'px');
     await page.close();
   }
 } finally { await browser.close(); }

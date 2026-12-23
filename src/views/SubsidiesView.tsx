@@ -1,5 +1,6 @@
 import { farmerKey, rsbsaReference } from '../data/officeRegistry';
 import { AidPriority } from '../components/AidPriority';
+import { ImportRecords } from '../components/ImportRecords';
 import { loadDistribution } from '../utils/officeDistribution';
 import { formatRegistryName } from '../data/registryPreferences';
 import React, { useEffect, useMemo, useState } from 'react';
@@ -234,6 +235,7 @@ export const SubsidiesView: React.FC<{onRelease:(program:string,parcel:string)=>
   const [notice, setNotice] = useState<string | null>(null);
   const [confirmDeleteProgramId, setConfirmDeleteProgramId] = useState<string | null>(null);
   const [printModalOpen, setPrintModalOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
 
   const [programModalOpen, setProgramModalOpen] = useState(false);
   const [programDraft, setProgramDraft] = useState<ProgramFormDraft>({
@@ -802,6 +804,7 @@ export const SubsidiesView: React.FC<{onRelease:(program:string,parcel:string)=>
 
   return (
     <div className="space-y-4 pb-20">
+      {importOpen && <ImportRecords kind="aid" onClose={() => setImportOpen(false)} />}
       {notice && (
         <div className="bg-emerald-50 border border-emerald-200 text-emerald-900 rounded-md px-4 py-2.5 text-xs font-semibold flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
@@ -909,6 +912,7 @@ export const SubsidiesView: React.FC<{onRelease:(program:string,parcel:string)=>
               <Plus className="w-3.5 h-3.5" />
               <span>Log Previous Give-away</span>
             </button>
+            {permissions.isCentralAdmin && <button type="button" onClick={() => setImportOpen(true)} className="gov-btn gov-btn-secondary">Import past assistance</button>}
           </div>
         </div>
       </div>

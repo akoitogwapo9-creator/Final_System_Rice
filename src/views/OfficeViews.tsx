@@ -4,24 +4,16 @@ import { CalendarCheck, Download, Printer, RefreshCw } from 'lucide-react';
 import { OfficeKpiStrip, OfficePanel, OFFICE_INPUT_CLASS, OFFICE_SELECT_CLASS } from '../components/OfficeFormPrimitives';
 import { useApp } from '../context/AppContext';
 import { BARANGAYS, isUserAuthorizedForBarangay } from '../data/barangays';
-import { activityFeed, cropHealth, csvText, currentCrop, harvestRegistry } from '../data/officeViews';
+import { activityFeed, cropHealth, currentCrop, harvestRegistry } from '../data/officeViews';
 import type { HealthLevel } from '../data/officeViews';
 import { ACTIVE_SEASON } from '../data/seasonalProduction';
 import type { FarmParcel, SeasonalProductionRecord } from '../types';
 import { loadDistribution, printOfficeDocument } from '../utils/officeDistribution';
 import type { DistributionEntry } from '../utils/officeDistribution';
+import { saveCsv } from '../utils/download';
 import { canUserRecordSeasonalProduction } from '../utils/rbac';
 
 const today = () => new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10);
-
-function saveCsv(name: string, rows: unknown[][]) {
-  const url = URL.createObjectURL(new Blob(['\ufeff' + csvText(rows)], { type: 'text/csv;charset=utf-8' }));
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = `${name}-${today()}.csv`;
-  link.click();
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
 
 function PageHead({ title, text, children }: { title: string; text: string; children?: ReactNode }) {
   return <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-center">

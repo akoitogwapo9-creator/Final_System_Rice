@@ -368,6 +368,7 @@ interface AppContextType {
     inputTypeOverride?: SubsidyCategory,
     itemGivenOverride?: string
   ) => void;
+  addSubsidyHistoryEntries: (entries: SubsidyHistoryEntry[]) => Promise<void>;
   addSubsidyHistoryEntry: (
     entry: Omit<SubsidyHistoryEntry, 'id' | 'recordedAt'>,
     parcel?: FarmParcel
@@ -700,7 +701,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode; syncPortalNaviga
     const restoreTab = (user: User) => {
       const admin = user.role === 'Central Admin';
       const tab = new URLSearchParams(window.location.search).get('tab') || readSessionActiveTab();
-      const allowed: PortalTab[] = ['map','reports','eartags','subsidies','settings','account','barangays','legal_decrees','lft_dashboard','harvest','crop_health','activity'];
+      const allowed: PortalTab[] = ['map','reports','eartags','subsidies','settings','account','barangays','legal_decrees','lft_dashboard','harvest','crop_health','activity','messages'];
       if (admin) allowed.push('dashboard','accounts','registry_form','gis_measure');
       setActiveTab(allowed.find(value => value === tab) ?? (admin ? 'dashboard' : 'lft_dashboard'));
     };
@@ -2143,6 +2144,17 @@ export const AppProvider: React.FC<{ children: React.ReactNode; syncPortalNaviga
     persistSubsidyHistory(nextHistory);
   };
 
+  // Adds to the saved list, not this screen's copy, so another office's entries are never overwritten.
+  const addSubsidyHistoryEntries = async (entries: SubsidyHistoryEntry[]) => {
+    if (currentUser?.role !== 'Central Admin') throw new Error('Only the Central Admin can import past assistance.');
+    const latest = await supabaseDb.getSetting<SubsidyHistoryEntry[]>('silago_subsidy_history') || subsidyHistory;
+    const ids = new Set(latest.map((entry) => entry.id));
+    const next = [...entries.filter((entry) => !ids.has(entry.id)), ...latest];
+    if (!await supabaseDb.setSetting('silago_subsidy_history', next)) throw new Error('The database did not accept the records. Sign in again and retry.');
+    setSubsidyHistoryState(next);
+    try { localStorage.setItem('silago_subsidy_history', JSON.stringify(next)); } catch {}
+  };
+
   const addSubsidyHistoryEntry = (
     entry: Omit<SubsidyHistoryEntry, 'id' | 'recordedAt'>,
     parcel?: FarmParcel
@@ -2718,6 +2730,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode; syncPortalNaviga
         setOwnerSubsidyClaim,
         bulkMarkSubsidyClaims,
         addSubsidyHistoryEntry,
+        addSubsidyHistoryEntries,
         deleteSubsidyHistoryEntry,
         // Manage Varieties (Add, Edit, Delete)
         varieties,

@@ -3,7 +3,11 @@ import { farmerKey } from './officeRegistry.ts';
 
 type Land = Pick<FarmParcel, 'tagNumber' | 'lat' | 'lng' | 'boundaryCoords'>;
 
-const mapped = (land: Land) => Boolean(Number(land.lat) && Number(land.lng));
+// Town center points that older saves used when a farm had no GPS. They are not farm locations.
+const PLACEHOLDERS = [[10.5312, 125.1643], [10.5335, 125.162]];
+
+export const hasFarmPoint = (land: Pick<FarmParcel, 'lat' | 'lng'>) => Boolean(Number(land.lat) && Number(land.lng)) &&
+  !PLACEHOLDERS.some(([lat, lng]) => Math.abs(Number(land.lat) - lat) < 0.000001 && Math.abs(Number(land.lng) - lng) < 0.000001);
 
 function contains(boundary: [number, number][] | undefined, lat: number, lng: number) {
   if (!boundary || boundary.length < 3) return false;
@@ -18,7 +22,7 @@ function contains(boundary: [number, number][] | undefined, lat: number, lng: nu
 
 /** True when two records share a GPS point or the center of one lies inside the other's boundary. */
 export function sharesLand(a: Land, b: Land) {
-  if (!mapped(a) || !mapped(b)) return false;
+  if (!hasFarmPoint(a) || !hasFarmPoint(b)) return false;
   const [aLat, aLng, bLat, bLng] = [a.lat, a.lng, b.lat, b.lng].map(Number);
   return (Math.abs(aLat - bLat) < 0.00001 && Math.abs(aLng - bLng) < 0.00001) ||
     contains(a.boundaryCoords, bLat, bLng) || contains(b.boundaryCoords, aLat, aLng);

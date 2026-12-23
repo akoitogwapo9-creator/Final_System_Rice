@@ -21,6 +21,9 @@ import { calculateCropGrowthStage } from '../data/riceVarieties';
 import { SeasonalProductionModal } from '../components/SeasonalProductionModal';
 import { PhotoPreviewModal } from '../components/PhotoPreviewModal';
 import { SafeImage } from '../components/SafeImage';
+import { IMPORT_EVENT, ImportRecords, takeImport } from '../components/ImportRecords';
+import type { ImportKind } from '../data/importRecords';
+import { hasFarmPoint } from '../data/landOverlap';
 import { uploadFarmPhoto, sortParcelsAlphabetically, parseFarmerName } from '../utils/supabaseClient';
 import { DaLogo, SilagoSeal, BagOngSilagoLogo } from '../components/Seals';
 import {
@@ -65,6 +68,9 @@ import {
   Eye,
   Pencil
 } from 'lucide-react';
+
+// Table positions of the columns staff can hide. Selection, farm, farmer and actions always stay.
+const TABLE_COLUMNS: Record<number, string> = { 4: 'Barangay', 5: 'Rice variety', 6: 'Tenure', 7: 'Area', 8: 'Production', 9: 'Ecosystem', 10: 'Date', 11: 'Status' };
 
 interface DatabaseViewProps {
   onSelectParcel: (parcel: FarmParcel) => void;
@@ -136,6 +142,21 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [showAdvancedFilters, setShowAdvancedFilters] = useState<boolean>(false);
   const [showMoreActionsMenu, setShowMoreActionsMenu] = useState<boolean>(false);
+  const [importing, setImporting] = useState<{ kind: ImportKind; file?: File | null } | null>(null);
+  useEffect(() => {
+    const receive = () => { const file = permissions.canAddParcels ? takeImport() : null; if (file) setImporting({ kind: 'farms', file }); };
+    receive();
+    window.addEventListener(IMPORT_EVENT, receive);
+    return () => window.removeEventListener(IMPORT_EVENT, receive);
+  }, [permissions.canAddParcels]);
+  const [hiddenColumns, setHiddenColumns] = useState<number[]>(() => {
+    try { const saved = JSON.parse(localStorage.getItem('silago_hidden_columns') || '[]'); return Array.isArray(saved) ? saved.filter((n) => n in TABLE_COLUMNS) : []; } catch { return []; }
+  });
+  const toggleColumn = (column: number) => setHiddenColumns((previous) => {
+    const next = previous.includes(column) ? previous.filter((item) => item !== column) : [...previous, column];
+    try { localStorage.setItem('silago_hidden_columns', JSON.stringify(next)); } catch {}
+    return next;
+  });
   const moreActionsRef = useRef<HTMLDivElement | null>(null);
 
   // Pagination state
@@ -955,10 +976,15 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
             </button>
 
             {showMoreActionsMenu && (
-              <div className="absolute right-0 mt-1.5 w-64 bg-white rounded shadow-lg border border-gov-line py-2 z-40 animate-in fade-in">
-                <div className="px-3.5 py-1 text-[11px] font-black text-stone-400 uppercase tracking-wider">
-                  EXPORT &amp; REPORTS
-                </div>
+              <div className="absolute left-0 mt-1.5 w-64 bg-white rounded-xl shadow-lg border border-gov-line py-2 z-40 animate-in fade-in">
+                <button type="button" onClick={() => { setShowMoreActionsMenu(false); void syncWithSupabase(); }} className="w-full px-3.5 py-2 text-left text-xs font-bold hover:bg-emerald-50">Refresh records</button>
+                <details className="px-3.5 py-2 text-xs"><summary className="cursor-pointer font-bold">Choose columns</summary>
+                  <div className="mt-2 grid gap-1.5">{Object.entries(TABLE_COLUMNS).map(([column, label]) => <label key={column} className="flex items-center gap-2"><input type="checkbox" checked={!hiddenColumns.includes(Number(column))} onChange={() => toggleColumn(Number(column))} />{label}</label>)}</div></details>
+                {permissions.canAddParcels && <><div className="my-1 border-t border-stone-100" />
+                  <button type="button" onClick={() => { setShowMoreActionsMenu(false); setImporting({ kind: 'farms' }); }} className="w-full px-3.5 py-2 text-left text-xs font-bold hover:bg-emerald-50">Import farmers and farms</button>
+                  <button type="button" onClick={() => { setShowMoreActionsMenu(false); setImporting({ kind: 'aid' }); }} className="w-full px-3.5 py-2 text-left text-xs font-bold hover:bg-emerald-50">Import past assistance</button></>}
+                <div className="my-1 border-t border-stone-100" />
+                <div className="px-3.5 py-1 text-xs font-bold text-stone-500">Export and reports</div>
                 <div className="my-1 border-t border-stone-100" />
                 <button
                   type="button"
@@ -970,7 +996,7 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
                 >
                   <Printer className="w-4 h-4 text-emerald-700 shrink-0" />
                   <div>
-                    <div className="font-bold">🖨️ Printable PDF Summary</div>
+                    <div className="font-bold">Printable summary</div>
                     <div className="text-[10px] text-stone-500 font-normal">Official signed summary report</div>
                   </div>
                 </button>
@@ -983,7 +1009,7 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
                   className="w-full text-left px-3.5 py-2 text-xs text-stone-800 hover:bg-emerald-50 hover:text-emerald-950 font-semibold flex items-center gap-2.5 cursor-pointer transition"
                 >
                   <FileSpreadsheet className="w-4 h-4 text-emerald-700 shrink-0" />
-                  <div className="font-bold">📄 Excel Spreadsheet (.CSV)</div>
+                  <div className="font-bold">Spreadsheet (.csv)</div>
                 </button>
                 <button
                   type="button"
@@ -994,7 +1020,7 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
                   className="w-full text-left px-3.5 py-2 text-xs text-stone-800 hover:bg-blue-50 hover:text-blue-950 font-semibold flex items-center gap-2.5 cursor-pointer transition"
                 >
                   <FileText className="w-4 h-4 text-blue-700 shrink-0" />
-                  <div className="font-bold">📘 Word Document (.DOC)</div>
+                  <div className="font-bold">Word document (.doc)</div>
                 </button>
                 <div className="my-1 border-t border-stone-100" />
                 <button
@@ -1006,7 +1032,7 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
                   className="w-full text-left px-3.5 py-2 text-xs text-stone-800 hover:bg-purple-50 hover:text-purple-950 font-semibold flex items-center gap-2.5 cursor-pointer transition"
                 >
                   <Download className="w-4 h-4 text-purple-700 shrink-0" />
-                  <div className="font-bold">📊 Analytics &amp; Production Summary</div>
+                  <div className="font-bold">Production reports</div>
                 </button>
               </div>
             )}
@@ -1037,6 +1063,8 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
           )}
         </div>
       </div>
+
+      {importing && <ImportRecords kind={importing.kind} file={importing.file} onClose={() => setImporting(null)} />}
 
       {/* Card 2: Filter & Search Bar matching Swine Registry Screenshot */}
       <div className="bg-white p-4 sm:p-5 rounded-2xl border border-stone-200 shadow-xs space-y-3.5">
@@ -1339,7 +1367,8 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
       <div className="overflow-x-auto rounded border border-gov-line bg-white">
         {/* Scrollable Container with Sticky Header, Sticky Left Columns, and Visible Scrollbar */}
         <div className="custom-table-scrollbar w-full overflow-x-auto overflow-y-auto max-h-[calc(100vh-240px)] min-h-[400px] divide-y divide-gov-line/60 relative">
-          <table className="w-full min-w-[1380px] text-left border-collapse text-xs">
+          {hiddenColumns.length > 0 && <style>{hiddenColumns.map((column) => `.registry-table tr:not(:has(td[colspan])) > :nth-child(${column}){display:none}`).join('')}</style>}
+          <table className={`registry-table w-full text-left border-collapse text-xs ${hiddenColumns.length ? 'min-w-[900px]' : 'min-w-[1380px]'}`}>
             <thead className="sticky top-0 z-20 bg-gov-canvas text-gov-muted border-b border-gov-line shadow-2xs">
               <tr className="border-b border-gov-line text-[10px] font-bold uppercase tracking-wider text-gov-muted">
                 {/* 1. [Checkbox Selection] */}
@@ -1443,14 +1472,7 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
                   const farmerPhoto = getFarmerPhoto(parcel);
                   const farmLocation = getFarmLocation(parcel);
                   const rowBg = idx % 2 === 1 ? 'bg-[#f8fafc]' : 'bg-white';
-                  const hasGpsCoordinates = Boolean(
-                    parcel.lat &&
-                    parcel.lng &&
-                    parcel.lat !== 0 &&
-                    parcel.lng !== 0 &&
-                    !isNaN(parcel.lat) &&
-                    !isNaN(parcel.lng)
-                  );
+                  const hasGpsCoordinates = hasFarmPoint(parcel);
                   const hasPolygonMapped = Boolean(
                     (parcel.boundaryCoords && parcel.boundaryCoords.length >= 3) ||
                     (parcel.polygonCoords && Array.isArray(parcel.polygonCoords) && parcel.polygonCoords.length >= 3)

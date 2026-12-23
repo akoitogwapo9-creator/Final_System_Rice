@@ -2,6 +2,7 @@ import { formatRegistryName } from '../data/registryPreferences';
 import { SeasonProductionPanel } from '../components/SeasonProductionPanel';
 import { LatestUpdates, OfficeTasks } from '../components/FieldActivity';
 import { farmerKey } from '../data/officeRegistry';
+import { hasFarmPoint } from '../data/landOverlap';
 import { printOfficeDocument } from '../utils/officeDistribution';
 import React, { useMemo, useState } from 'react';
 import { useApp } from '../context/AppContext';
@@ -37,11 +38,7 @@ type Segment = { name: string; value: number; color: string; description: string
 const PALETTE = ['#059669', '#2563eb', '#9333ea', '#d97706', '#0d9488', '#be185d', '#4d7c0f', '#c2410c'];
 
 const areaOf = (parcel: FarmParcel) => Number(parcel.areaHa || parcel.weightKg || 0);
-const validGps = (parcel: FarmParcel) =>
-  Number.isFinite(Number(parcel.lat)) &&
-  Number.isFinite(Number(parcel.lng)) &&
-  Number(parcel.lat) !== 0 &&
-  Number(parcel.lng) !== 0;
+const validGps = (parcel: FarmParcel) => hasFarmPoint(parcel);
 const parseDate = (value: string) => {
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? null : date;

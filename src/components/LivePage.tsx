@@ -8,7 +8,7 @@ export const pageNames: Record<PortalTab,string> = {
  reports:'Reports',accounts:'Accounts',photos:'Media',evaluation:'Evaluation',settings:'Settings',
  legal_decrees:'Legal decrees',barangays:'Barangays',account:'My account',registry_form:'Form settings',
  // The presence service accepts a fixed list of names, so newer pages report the closest one.
- harvest:'Farm records',crop_health:'Farm records',activity:'Reports'
+ harvest:'Farm records',crop_health:'Farm records',activity:'Reports',messages:'My account'
 };
 
 export function useLivePage(section:string){

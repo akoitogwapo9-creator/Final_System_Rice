@@ -36,6 +36,7 @@ interface UnifiedSidebarNavProps {
   showEvaluation: boolean;
   parcelsCount: number;
   header?: React.ReactNode;
+  unreadMessages?: number;
 }
 
 export const UnifiedSidebarNav: React.FC<UnifiedSidebarNavProps> = ({
@@ -48,7 +49,8 @@ export const UnifiedSidebarNav: React.FC<UnifiedSidebarNavProps> = ({
   isSidebarCollapsed,
   showEvaluation,
   parcelsCount,
-  header
+  header,
+  unreadMessages = 0
 }) => {
   const { t, parcels } = useApp();
   const readyCount = React.useMemo(() => harvestBoard(parcels).filter((row) => row.status !== 'Ripening').length, [parcels]);
@@ -89,6 +91,7 @@ export const UnifiedSidebarNav: React.FC<UnifiedSidebarNavProps> = ({
           },
           { id: 'harvest', tab: 'harvest' as PortalTab, label: 'Ready for Harvest', icon: CalendarCheck, badge: readyCount || undefined },
           { id: 'crop_health', tab: 'crop_health' as PortalTab, label: 'Barangay Crop Health', icon: Shield },
+          { id: 'messages', tab: 'messages' as PortalTab, label: 'Messages', icon: MessageSquare, badge: unreadMessages || undefined },
           { id: 'activity', tab: 'activity' as PortalTab, label: 'Activity Log', icon: History }
         ]
       : []),
@@ -167,7 +170,7 @@ export const UnifiedSidebarNav: React.FC<UnifiedSidebarNavProps> = ({
     { title: 'Daily work', tabs: ['dashboard', 'lft_dashboard', 'map', 'evaluation'] },
     { title: 'Records and reports', tabs: ['eartags', 'reports', 'harvest', 'crop_health', 'legal_decrees'] },
     { title: 'Assistance', tabs: ['subsidies'] },
-    { title: 'Administration', tabs: ['barangays', 'activity', 'account'] }
+    { title: 'Administration', tabs: ['messages', 'barangays', 'activity', 'account'] }
   ];
 
   // Collapsed icon-rail mode

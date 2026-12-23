@@ -1,6 +1,8 @@
 import {StaffSecurity} from './components/StaffSecurity';
 import { OfficeAuditView } from './views/OfficeAuditView';
 import { ActivityLogView, CropHealthView, HarvestReadyView } from './views/OfficeViews';
+import { MessagesView, useOfficeMessages } from './views/MessagesView';
+import { IMPORT_EVENT } from './components/ImportRecords';
 import { pageNames, useLivePage, VisitorPresence } from './components/LivePage';
 import { LandingPage } from './components/LandingPage';
 import { groupRegistryRows } from './data/officeRegistry';
@@ -59,7 +61,8 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Download,
-  Shield
+  Shield,
+  MessageSquare
 } from 'lucide-react';
 
 const fieldSections = [['map','GIS Rice Map'],['eartags','Rice Farm Records'],['subsidies','Crops & Seed Distribution'],['reports','Print Official Reports']] as const;
@@ -259,7 +262,7 @@ const AppContent: React.FC = () => {
         } else if (tabParam === 'evaluation' && currentUser) {
           setActiveTab('evaluation');
           setViewMode('portal');
-        } else if (tabParam && ['dashboard', 'lft_dashboard', 'brgy_dashboard', 'map', 'gis_measure', 'eartags', 'subsidies', 'reports', 'accounts', 'photos', 'settings', 'legal_decrees', 'barangays', 'account', 'registry_form', 'harvest', 'crop_health', 'activity'].includes(tabParam)) {
+        } else if (tabParam && ['dashboard', 'lft_dashboard', 'brgy_dashboard', 'map', 'gis_measure', 'eartags', 'subsidies', 'reports', 'accounts', 'photos', 'settings', 'legal_decrees', 'barangays', 'account', 'registry_form', 'harvest', 'crop_health', 'activity', 'messages'].includes(tabParam)) {
           if (!currentUser && !PUBLIC_PORTAL_TABS.includes(tabParam as PortalTab)) {
             setIsLoginModalOpen(true);
             setViewMode('landing');
@@ -397,6 +400,13 @@ const AppContent: React.FC = () => {
     }
   };
 
+  const messageBox = useOfficeMessages(Boolean(currentUser));
+  useEffect(() => {
+    const showRecords = () => { if (isCentralAdmin) { setActiveTab('eartags'); setViewMode('portal'); } };
+    window.addEventListener(IMPORT_EVENT, showRecords);
+    return () => window.removeEventListener(IMPORT_EVENT, showRecords);
+  }, [isCentralAdmin, setActiveTab]);
+
   // Get view title for header
   const getHeaderTitle = () => {
     switch (activeTab) {
@@ -429,6 +439,7 @@ const AppContent: React.FC = () => {
       case 'harvest': return 'Ready for Harvest';
       case 'crop_health': return 'Barangay Crop Health';
       case 'activity': return 'Activity Log';
+      case 'messages': return 'Messages';
       default:
         return t('common.appTitle', 'Rice Farm Registry and Georeferencing');
     }
@@ -525,6 +536,8 @@ const AppContent: React.FC = () => {
               {currentUser?.username === 'silago.test' && <span className="hidden gov-badge sm:inline-flex">Test account</span>}
               <PWAInstallButton compact className="hidden sm:inline-flex" />
               <select aria-label="Language" value={language} onChange={(event) => setLanguage(event.target.value === 'CEB' ? 'CEB' : 'EN')} className="hidden cursor-pointer rounded-xl border border-gov-line bg-white px-2 py-2 text-xs font-semibold sm:block"><option>EN</option><option>CEB</option></select>
+              <button type="button" onClick={() => setActiveTab('messages')} aria-label={messageBox.unread ? `Messages, ${messageBox.unread} unread` : 'Messages'} title="Messages" className="relative rounded-xl p-2 text-gov-muted hover:bg-gov-canvas">
+                <MessageSquare className="h-5 w-5" />{messageBox.unread > 0 && <span className="absolute -right-0.5 -top-0.5 min-w-4 rounded-full bg-red-600 px-1 text-center text-[10px] font-bold leading-4 text-white">{messageBox.unread}</span>}</button>
               <button type="button" aria-label="Open my account" title="My account" onClick={() => {
                 if (!currentUser) setIsLoginModalOpen(true);
                 else if (isCentralAdmin) setIsAdminProfileOpen(true);
@@ -636,7 +649,7 @@ const AppContent: React.FC = () => {
             )}
 
             {/* Unified Accordion Sidebar Navigation Component */}
-            <UnifiedSidebarNav showEvaluation={evaluationAvailable}
+            <UnifiedSidebarNav unreadMessages={messageBox.unread} showEvaluation={evaluationAvailable}
               header={<>
                 <button type="button" onClick={() => { if (isCentralAdmin) setIsAdminProfileOpen(true); else setIsLftAccountModalOpen(true); setMobileSidebarOpen(false); }}
                   className="sidebar-tile flex w-full items-center gap-3 p-3 text-left hover:brightness-125">
@@ -890,6 +903,7 @@ const AppContent: React.FC = () => {
               {activeTab === 'harvest' && currentUser && <HarvestReadyView onSelectParcel={(parcel) => setSelectedParcel(parcel)} />}
               {activeTab === 'crop_health' && currentUser && <CropHealthView onOpenHarvest={() => setActiveTab('harvest')} />}
               {activeTab === 'activity' && currentUser && <ActivityLogView />}
+              {activeTab === 'messages' && currentUser && <MessagesView box={messageBox} />}
 
               {activeTab === 'subsidies' && currentUser && (
                 <div className="space-y-4">
