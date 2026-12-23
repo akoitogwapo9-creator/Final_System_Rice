@@ -1,9 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { useApp } from '../context/AppContext';
 import { farmLabel, farmerKey, groupFarmerParcels } from '../data/officeRegistry';
 import { isUserAuthorizedForBarangay } from '../data/barangays';
 import { landConflicts } from '../data/landOverlap';
+import { farmerAid } from '../data/aidPriority';
+import { PageHead } from './OfficeViews';
 import { getParcelSeasonOptions, matchesSeasonFilter } from '../data/seasonalProduction';
 import { supabaseClient } from '../utils/supabaseClient';
 import { OFFICE_INPUT_CLASS, OFFICE_SELECT_CLASS } from '../components/OfficeFormPrimitives';
@@ -16,13 +18,13 @@ import type { DistributionDraft, DistributionEntry, StockItem } from '../utils/o
 const card = 'rounded-xl border border-slate-200 bg-white p-4 sm:p-5 shadow-sm';
 const action = 'rounded-lg bg-emerald-800 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50';
 
-export function OfficeDistributionView({ onOpenCrops,target }: { target?:{program:string;parcel:string};onOpenCrops: () => void }) {
+export function OfficeDistributionView({ onOpenCrops,target,section='release' }: { target?:{program:string;parcel:string};onOpenCrops: () => void;section?:'release'|'stock' }) {
   const { parcels, currentUser, subsidyPrograms:adminPrograms, subsidyClaims, subsidyHistory } = useApp();
   const isAdmin = currentUser?.role === 'Central Admin';
   const [staffPrograms,setStaffPrograms]=useState<typeof adminPrograms>([]);
   const subsidyPrograms=isAdmin ? adminPrograms : staffPrograms;
   const queueKey = distributionQueueKey(currentUser);
-  const [entryType, setEntryType] = useState<DistributionDraft['entry_type']>(target ? 'Release':'Request');
+  const [entryType, setEntryType] = useState<DistributionDraft['entry_type']>(section==='stock' ? 'Restock':'Release');
   const initial = parcels.find(p=>p.tagNumber===target?.parcel);
   const [farmer, setFarmer] = useState(initial?farmerKey(initial):'');
   const [parcelId, setParcelId] = useState(target?.parcel||'');
@@ -64,6 +66,25 @@ export function OfficeDistributionView({ onOpenCrops,target }: { target?:{progra
     (e.inputType==='Farm Input Pack' || e.inputType===(item.category==='Seed' ? 'Seedlings / Seeds':'Fertilizer')) &&
     !(Date.now()-Date.parse(e.dateGiven) > 183*86400000)) : [];
   const release = entryType==='Release';
+  // LFT officers cannot release the same input twice in a season. The Central Admin can, after confirming.
+  const blocked = duplicate || (!isAdmin && sameSeason.length>0);
+  const halfYear = new Date(Date.now()-183*86400000).toISOString().slice(0,10);
+  const sources = { releases: log, history: isAdmin ? subsidyHistory : [], claims: isAdmin ? subsidyClaims : [] };
+  const chosen = available.find(p=>farmerKey(p)===farmer);
+  const received = chosen ? farmerAid(chosen, available, sources) : [];
+  const recent = received.filter(e=>!e.date || e.date>=halfYear);
+  const servedLately = useMemo(()=>{
+    const keys = new Map(available.map(p=>[p.tagNumber,farmerKey(p)]));
+    const served = new Map<string,Set<string>>();
+    const add = (tag:string|null,kind:string,date:string)=>{ const key=keys.get(tag||''); if(key && (!date || date>=halfYear)) served.set(key,(served.get(key)||new Set()).add(kind)); };
+    log.filter(e=>e.entry_type==='Release').forEach(e=>add(e.parcel_id,e.category==='Seed'?'seed':'fertilizer',e.recorded_at.slice(0,10)));
+    if(isAdmin){
+      const kind=(type?:string)=>type==='Fertilizer'?'fertilizer':type==='Cash / Voucher'?'cash':type==='Farm Input Pack'?'input pack':'seed';
+      subsidyHistory.forEach(e=>add(e.parcelTag,kind(e.inputType),e.dateGiven));
+      subsidyClaims.filter(c=>c.claimed).forEach(c=>add(c.parcelTag,kind(c.inputType),c.claimedAt));
+    }
+    return served;
+  },[parcels,log,subsidyHistory,subsidyClaims,isAdmin,halfYear]);
   const sync = useCallback(async () => {
     if (syncing.current) return;
     syncing.current = true;
@@ -144,7 +165,7 @@ export function OfficeDistributionView({ onOpenCrops,target }: { target?:{progra
       return;
     }
     if (release && String(data.get('reason')||'').trim().length<12) {setError('Explain selection in at least 12 characters.');return;}
-    if (release && (!navigator.onLine || duplicate || !program || !stockItem || stockItem.quantity < entry.quantity)) {
+    if (release && (!navigator.onLine || blocked || !program || !stockItem || stockItem.quantity < entry.quantity)) {
       setError('Check connection, program, prior claims and available quantity.'); return;
     }
     requestId.current = entry.id;
@@ -200,25 +221,22 @@ export function OfficeDistributionView({ onOpenCrops,target }: { target?:{progra
       .some(value => value?.toLowerCase().includes(query.trim().toLowerCase()))
   );
 
-  return <div className="space-y-5">
-    <section className={card}>
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-lg font-bold text-slate-900">Input &amp; Seed Distribution</h2>
-        <button className={action} type="button" onClick={onOpenCrops}>Record crop planting</button>
-      </div>
+  return <div className="mx-auto max-w-7xl space-y-6">
+    {section==='stock' ? <PageHead title="Seed & Fertilizer Stock" text={isAdmin ? 'What the office has on hand. Add deliveries here before giving anything out.' : 'What the office has on hand.'} /> :
+      <PageHead title="Give Seed & Fertilizer" text="Choose the farmer first. The system shows what they already received, then checks the program and stock."><button className="gov-btn gov-btn-secondary" type="button" onClick={onOpenCrops}>Record crop planting</button></PageHead>}
+    {(section==='release' || isAdmin) && <section className={card}>
+      <h2 className="mb-4 text-lg font-bold text-slate-900">{section==='stock' ? 'Add a delivery' : 'New release or request'}</h2>
       {error && <p role="alert" className="mb-3 rounded-lg bg-red-50 p-3 text-sm text-red-800">{error}</p>}
       {status && <p role="status" className="mb-3 text-sm text-emerald-800">{status}</p>}
       {queue.length > 0 && <div className="mb-4 rounded-lg bg-amber-50 p-3 text-sm">
         <p>{queue.length} pending distribution {queue.length === 1 ? 'entry' : 'entries'}.</p>
         <button type="button" className="font-semibold text-emerald-800" onClick={() => void sync()}>Retry sync</button>
       </div>}
-      <p className="mb-4 text-sm text-slate-600">1. Record demand · 2. Review stock and program rules · 3. Confirm receipt online. One release per farmer, program and input category. Requests do not reserve stock.</p>
       <form key={entryType} onSubmit={save} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        <label>Transaction<select aria-label="Transaction" className={OFFICE_SELECT_CLASS} value={entryType}
+        {section==='release' && <label>Transaction<select aria-label="Transaction" className={OFFICE_SELECT_CLASS} value={entryType}
           onChange={e => {setEntryType(e.target.value as DistributionDraft['entry_type']);setItem('');setAmount('');setProgram('')}}>
-          <option value="Release">Release inputs</option><option value="Request">Request inputs</option>
-          {isAdmin && <option value="Restock">Receive municipal stock</option>}
-        </select></label>
+          <option value="Release">Give to a farmer</option><option value="Request">Record a request</option>
+        </select></label>}
         {entryType !== 'Restock' && <>
           <label>Farmer<select aria-label="Farmer" required className={OFFICE_SELECT_CLASS} value={farmer} onChange={e => {
             setFarmer(e.target.value);setItem('');setProgram('');
@@ -226,9 +244,14 @@ export function OfficeDistributionView({ onOpenCrops,target }: { target?:{progra
           }}>
             <option value="">Select farmer</option>
             {groupFarmerParcels(available).map(p =>
-              <option key={farmerKey(p)} value={farmerKey(p)}>{p.raiserName} · {p.swineNameOrId === 'NO RSBSA' ? p.tagNumber : p.swineNameOrId}</option>
+              <option key={farmerKey(p)} value={farmerKey(p)}>{p.raiserName}, {p.swineNameOrId === 'NO RSBSA' ? p.tagNumber : p.swineNameOrId}{servedLately.has(farmerKey(p)) ? ` (already got ${[...servedLately.get(farmerKey(p))!].join(', ')})` : ''}</option>
             )}
           </select></label>
+          {chosen && !loading && <div role="status" className={`rounded-xl border p-4 text-sm sm:col-span-2 lg:col-span-3 ${recent.length ? 'border-amber-300 bg-amber-50 text-amber-950' : 'border-emerald-200 bg-emerald-50 text-emerald-950'}`}>
+            <strong>{recent.length ? 'Received in the last 6 months' : received.length ? 'Nothing received in the last 6 months' : 'No assistance recorded for this farmer'}</strong>
+            {recent.length>0 && <ul className="mt-1 list-disc pl-5">{recent.map(e=><li key={e.id}>{e.item}{e.quantity && ', '+e.quantity}, {e.date || 'no date'}{e.receipt && ', receipt '+e.receipt}</li>)}</ul>}
+            {received.length>recent.length && <details className="mt-1"><summary className="cursor-pointer">Earlier assistance ({received.length-recent.length})</summary><ul className="list-disc pl-5">{received.filter(e=>!recent.includes(e)).map(e=><li key={e.id}>{e.item}, {e.date}</li>)}</ul></details>}
+          </div>}
           <label>Select Farm<select aria-label="Select Farm" required disabled={!farmer} className={OFFICE_SELECT_CLASS} value={parcelId}
             onChange={e => {setParcelId(e.target.value);setItem('');setProgram('')}}>
             <option value="">Select parcel</option>
@@ -260,6 +283,7 @@ export function OfficeDistributionView({ onOpenCrops,target }: { target?:{progra
         <label>Quantity<input required value={amount} onChange={e=>setAmount(e.target.value)} max={release ? item?.quantity : undefined} name="quantity" type="number" min="0.001" step="any" className={OFFICE_INPUT_CLASS} /></label>
         {release && <fieldset key={parcelId+programId+itemKey+amount} className="sm:col-span-2 lg:col-span-3 rounded-xl bg-emerald-50 p-4 text-sm space-y-3">
           <legend className="font-bold text-emerald-950">Review &amp; confirm receipt</legend>
+          {blocked ? <p role="alert" className="rounded-lg bg-red-100 p-3 font-bold text-red-900">{duplicate ? 'Stop. This farmer already received this input under this program.' : 'Stop. This farmer already received this input this season. Only the Central Admin can approve another release.'}</p> : <>
           {parcel && <p>{parcel.tenure || parcel.sex} · {parcel.farmerVerificationStatus || 'Check verification'} · {tags.size} linked parcels · {prior.length} prior releases in your scope</p>}
           {program && <p>{program.targetBarangay} · {program.season} · Suggested quantity {program.defaultQuantity}</p>}
           {item && Number(amount)>0 && <p className="font-semibold">{item.quantity} {item.unit} available · Enough for {Math.floor(item.quantity/Number(amount))} equal allocations at this quantity.</p>}
@@ -274,7 +298,6 @@ export function OfficeDistributionView({ onOpenCrops,target }: { target?:{progra
           {item && program && <p>{requests} farmers requested this item for the same season in your scope. Counts include requests already served.</p>}
           {prior.length>0 && <details><summary className="cursor-pointer">Prior assistance across linked parcels</summary>
             {prior.map(r=><p key={r.id}>{r.season} · {r.item} · {r.quantity} {r.unit} · {r.acknowledgment}</p>)}</details>}
-          {duplicate && <p role="alert" className="font-bold text-red-800">Already claimed under this program. Review the receipt in the log.</p>}
           {earlier.length>0 && <label className="block rounded bg-amber-100 p-3 text-amber-950"><input required type="checkbox"/> Earlier records show {earlier.map(e=>e.itemGiven+' on '+(e.dateGiven || 'an unknown date')).join(', ')}. I confirmed that this is not a repeat release.</label>}
           <div className="grid gap-3 sm:grid-cols-2">
             <label>Selection basis<select required name="basis" className={OFFICE_SELECT_CLASS}><option value="">Select basis</option>
@@ -283,23 +306,23 @@ export function OfficeDistributionView({ onOpenCrops,target }: { target?:{progra
             <label>Actual recipient<input name="recipient" required minLength={2} className={OFFICE_INPUT_CLASS}/></label>
             <label>Signed receipt number<input name="acknowledgment" required minLength={3} className={OFFICE_INPUT_CLASS}/></label>
           </div>
-          <label className="block"><input name="verified" required type="checkbox"/> I checked the recipient, allocation and signed acknowledgment.</label>
+          <label className="block"><input name="verified" required type="checkbox"/> I checked the recipient, allocation and signed acknowledgment.</label></>}
         </fieldset>}
-        <div className="sm:col-span-2 lg:col-span-3"><button className={action} disabled={busy || (release && (duplicate || loading))}>{busy ? 'Saving…' : release ? 'Confirm verified release' : entryType==='Request' ? 'Record request' : 'Add stock'}</button></div>
+        <div className="sm:col-span-2 lg:col-span-3"><button className={action} disabled={busy || (release && (blocked || loading))}>{busy ? 'Saving…' : release ? 'Confirm verified release' : entryType==='Request' ? 'Record request' : 'Add stock'}</button></div>
       </form>
-    </section>
-    <section className={card}>
-      <h2 className="mb-3 text-lg font-bold">Municipal stock</h2>
+    </section>}
+    {section==='stock' && <section className={card}>
+      <h2 className="mb-3 text-lg font-bold">On hand</h2>
       {loading ? <p role="status">Loading stock…</p> : stock.length === 0 ? <p>No stock items recorded.</p> :
         <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">{stock.map(item => (
           <li key={`${item.category}/${item.item}/${item.unit}`} className="rounded-lg border border-slate-200 p-3 text-sm">
             <strong>{item.item}</strong><div>{item.category} · {item.quantity} {item.unit} remaining</div>
           </li>
         ))}</ul>}
-    </section>
+    </section>}
     <section className={card}>
       <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-        <h2 className="text-lg font-bold">Distribution log</h2>
+        <h2 className="text-lg font-bold">{section==='stock' ? 'Stock movements' : 'Release log'}</h2>
         <input type="search" aria-label="Search distribution log" className="rounded-lg border border-slate-300 px-3 py-2 text-sm"
           placeholder="Search distribution log" value={query} onChange={e => setQuery(e.target.value)} />
       </div>

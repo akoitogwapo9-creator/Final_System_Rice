@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {farmerAid,rankBeneficiaries} from '../src/data/aidPriority.ts';
+import {farmerAid,findDuplicateAid,rankBeneficiaries} from '../src/data/aidPriority.ts';
 import {publicAnnouncements} from '../src/data/announcements.ts';
 
 const now=new Date('2026-12-23T04:00:00Z');
@@ -69,6 +69,17 @@ test('farmer history joins linked parcels and removes repeats',()=>{
  const claims=[{id:'P::T1',programId:'P',parcelTag:'T1',claimed:true,claimedAt:'2025-06-01',quantityReceived:'1 bag'},{id:'P::T2',programId:'P',parcelTag:'T2',claimed:true,claimedAt:'2025-06-01'}];
  const mine=farmerAid(parcels[0],parcels,{releases,history,claims});
  assert.deepEqual(mine.map(x=>[x.item,x.date]),[['UREA','2026-06-01'],['Rc 222','2025-06-01']]);
+});
+
+test('finds repeated releases but not different inputs, seasons or farmers',()=>{
+ const r=(id,farmer,date,category='Fertilizer',programId='P'+id)=>({id,farmer,date,category,programId});
+ const groups=findDuplicateAid([
+  r(1,'A','2026-06-01','Fertilizer','X'),r(2,'A','2026-12-01','Fertilizer','X'),
+  r(3,'B','2026-06-01'),r(4,'B','2026-07-01'),r(5,'B','2026-06-01','Seedlings / Seeds'),
+  r(6,'C','2025-06-01'),r(7,'C','2026-06-01'),
+  r(8,'D','2026-06-01','Farm Input Pack'),r(9,'D','2026-06-20','Seedlings / Seeds'),
+  r(10,'E','2026-06-01','Seedlings / Seeds','PACK'),r(11,'E','2026-06-01','Fertilizer','PACK')]);
+ assert.deepEqual(groups.map(g=>[g.farmer,g.reason,g.entries.map(e=>e.id)]),[['A','Same program',[1,2]],['B','Same season',[3,4]],['D','Same season',[8,9]]]);
 });
 
 test('public notices hide expired, future and incomplete posts',()=>{

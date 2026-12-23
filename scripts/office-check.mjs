@@ -24,7 +24,9 @@ const program = { id: 'P1', title: 'Certified seed assistance', category: 'Seedl
 const notice = { id: 'n1', title: 'Seed release for Catmon and Tubod', body: 'Go to the Municipal Agriculture Office from 8 AM to 3 PM. Bring your ID and RSBSA number.', date: day(-1), kind: 'Assistance' };
 const settings = {
   silago_subsidy_programs: [program], silago_subsidy_claims: [],
-  silago_subsidy_history: [{ id: 'h1', programId: 'OLD', programTitle: 'Earlier seed program', fundingSource: 'DA', parcelTag: 'TEST-1', rsbsaNo: '', ownerName: 'SAMPLE001, FARMER', barangay: 'Catmon',
+  silago_subsidy_history: [{ id: 'h2', programId: 'OLD2', programTitle: 'Barangay seed program', fundingSource: 'LGU', parcelTag: 'TEST-5', rsbsaNo: '', ownerName: 'SAMPLE005, FARMER', barangay: 'Mercedes',
+    inputType: 'Seedlings / Seeds', itemGiven: 'Certified seed', quantityGiven: '1 bag', dateGiven: day(-300), releasedBy: 'MAO', slipOrVoucherNo: 'B-1', recordedAt: day(-300) }, { id: 'h3', programId: 'OLD3', programTitle: 'Provincial seed program', fundingSource: 'PLGU', parcelTag: 'TEST-5', rsbsaNo: '', ownerName: 'SAMPLE005, FARMER', barangay: 'Mercedes',
+    inputType: 'Seedlings / Seeds', itemGiven: 'Hybrid seed', quantityGiven: '1 bag', dateGiven: day(-280), releasedBy: 'MAO', slipOrVoucherNo: 'B-2', recordedAt: day(-280) }, { id: 'h1', programId: 'OLD', programTitle: 'Earlier seed program', fundingSource: 'DA', parcelTag: 'TEST-1', rsbsaNo: '', ownerName: 'SAMPLE001, FARMER', barangay: 'Catmon',
     inputType: 'Seedlings / Seeds', itemGiven: 'Certified seed', quantityGiven: '1 bag', dateGiven: day(-60), releasedBy: 'MAO', slipOrVoucherNo: 'OLD-1', recordedAt: day(-60) }],
   silago_landing_page_config: { announcements: [notice] }
 };
@@ -97,7 +99,7 @@ try {
     tables.registry_messages = tables.registry_messages.slice(-1);
     settings.silago_landing_page_config = { announcements: [notice] };
     calls.registry_public_landing.landing = settings.silago_landing_page_config;
-    settings.silago_subsidy_history = settings.silago_subsidy_history.slice(-1);
+    settings.silago_subsidy_history = settings.silago_subsidy_history.slice(-3);
     Object.assign(farmers[20], { seasonal_records: [], planting_date: day(-130) });
     await page.goto(origin + '/');
     const board = page.getByRole('region', { name: 'Updates for farmers' });
@@ -121,10 +123,13 @@ try {
     await page.getByRole('heading', { name: 'Barangay Coverage Ranking' }).evaluate(node => node.scrollIntoView({ block: 'center' }));
     await shot('dashboard-lower');
 
-    if (width < 1024) await page.getByTitle('Open Navigation Menu').click();
-    await page.getByRole('button', { name: 'Crops & Seed Distribution' }).click();
-    await page.getByRole('button', { name: 'Programs & history' }).click();
-    await page.getByRole('button', { name: 'Who to prioritize' }).click();
+    const open = async name => { if (width < 1024) await page.getByTitle('Open Navigation Menu').click(); await page.locator('aside').getByRole('button', { name }).click(); };
+    await open('Assistance Programs');
+    await page.getByText('(1 farmer served)').waitFor();
+    assert.equal(await page.getByRole('button', { name: 'Delete' }).count(), 0, 'A program with recipients can be deleted');
+    await fits('Programs');
+    await shot('programs');
+    await page.getByRole('button', { name: 'See who to prioritize' }).click();
     await page.getByRole('button', { name: 'Suggested 100' }).waitFor();
     await page.getByRole('button', { name: 'Waiting 128' }).waitFor();
     await page.getByRole('button', { name: 'Received 1' }).click();
@@ -138,10 +143,31 @@ try {
     // Reviewing the farmer who was served 60 days ago must show the older manual record.
     await page.getByLabel('Find a farmer').fill('SAMPLE001');
     await page.getByRole('button', { name: 'Review release' }).click();
+    await page.getByText('Received in the last 6 months').waitFor();
+    assert.match(await page.getByLabel('Farmer', { exact: true }).locator('option', { hasText: 'SAMPLE001' }).innerText(), /already got seed/);
     await page.getByLabel('Stock item').selectOption({ index: 1 });
     await page.getByText(/Earlier records show Certified seed on/).waitFor();
     await fits('Distribution');
     await shot('release');
+    await page.getByLabel('Farmer', { exact: true }).selectOption({ index: 2 });
+    await page.getByLabel('Select Farm').selectOption({ index: 1 });
+    await page.getByLabel('Active program').selectOption({ index: 1 });
+    await page.getByLabel('Stock item').selectOption({ index: 1 });
+    await page.getByText('Stop. This farmer already received this input under this program.').waitFor();
+    assert.ok(await page.getByRole('button', { name: 'Confirm verified release' }).isDisabled());
+    await shot('blocked');
+
+    await open('Seed & Fertilizer Stock');
+    await page.getByRole('heading', { name: 'Add a delivery' }).waitFor();
+    await page.getByText('Seed · 100 bag remaining').waitFor();
+    await fits('Stock');
+
+    await open('Assistance History');
+    await page.getByRole('heading', { name: 'Possible duplicates, 1' }).waitFor();
+    await page.getByRole('button', { name: 'Remove', exact: true }).first().click();
+    await page.getByRole('button', { name: 'Keep it' }).first().click();
+    await fits('History');
+    await shot('history');
 
     if (width < 1024) await page.getByTitle('Open Navigation Menu').click();
     await page.getByRole('button', { name: /Rice Farm Records/ }).click();
@@ -186,7 +212,6 @@ try {
     await page.getByRole('button', { name: 'More actions' }).click();
     assert.equal(await page.getByRole('columnheader', { name: 'TENURE' }).count(), 0);
 
-    const open = async name => { if (width < 1024) await page.getByTitle('Open Navigation Menu').click(); await page.getByRole('button', { name }).click(); };
     await open(/^Ready for Harvest/);
     await page.getByText(/23 days late/).waitFor();
     await page.getByRole('button', { name: 'Schedule harvest' }).first().click();

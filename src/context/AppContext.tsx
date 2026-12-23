@@ -701,8 +701,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode; syncPortalNaviga
     const restoreTab = (user: User) => {
       const admin = user.role === 'Central Admin';
       const tab = new URLSearchParams(window.location.search).get('tab') || readSessionActiveTab();
-      const allowed: PortalTab[] = ['map','reports','eartags','subsidies','settings','account','barangays','legal_decrees','lft_dashboard','harvest','crop_health','activity','messages'];
-      if (admin) allowed.push('dashboard','accounts','registry_form','gis_measure');
+      const allowed: PortalTab[] = ['map','reports','eartags','subsidies','settings','account','barangays','legal_decrees','lft_dashboard','harvest','crop_health','activity','messages','aid_stock'];
+      if (admin) allowed.push('dashboard','accounts','registry_form','gis_measure','aid_programs','aid_priority','aid_history');
       setActiveTab(allowed.find(value => value === tab) ?? (admin ? 'dashboard' : 'lft_dashboard'));
     };
     let initializing = true;
@@ -1999,6 +1999,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode; syncPortalNaviga
 
   const deleteSubsidyProgram = (id: string) => {
     if (currentUser?.role !== 'Central Admin') return;
+    // The list of who received it is what prevents a second release.
+    if (subsidyClaims.some((c) => c.programId === id && c.claimed)) return;
     persistSubsidyPrograms(subsidyPrograms.filter((p) => p.id !== id));
     persistSubsidyClaims(subsidyClaims.filter((c) => c.programId !== id));
   };
@@ -2175,6 +2177,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode; syncPortalNaviga
     const target = subsidyHistory.find((h) => h.id === entryId);
     if (!target || !isUserAuthorizedForBarangay(currentUser, target.barangay)) return;
     persistSubsidyHistory(subsidyHistory.filter((h) => h.id !== entryId));
+    // An entry made from a claim comes back unless the claim goes too.
+    if (entryId.startsWith('hist::')) persistSubsidyClaims(subsidyClaims.filter((claim) => claim.id !== entryId.slice(6)));
   };
 
   const addMandateCard = (card: Omit<MandateCardItem, 'id'>) => {

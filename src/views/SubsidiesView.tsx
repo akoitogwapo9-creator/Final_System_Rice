@@ -1,5 +1,7 @@
 import { farmerKey, rsbsaReference } from '../data/officeRegistry';
 import { AidPriority } from '../components/AidPriority';
+import { findDuplicateAid } from '../data/aidPriority';
+import { PageHead } from './OfficeViews';
 import { ImportRecords } from '../components/ImportRecords';
 import { loadDistribution } from '../utils/officeDistribution';
 import { formatRegistryName } from '../data/registryPreferences';
@@ -165,7 +167,7 @@ const csvCell = (val: unknown) => `"${String(val ?? '').replace(/"/g, '""')}"`;
  * government-provided seedlings, fertilizer, and farm input distributions across
  * registered riceland owners, including release dates, voucher numbers, and full history.
  */
-export const SubsidiesView: React.FC<{onRelease:(program:string,parcel:string)=>void}> = ({onRelease}) => {
+export const SubsidiesView: React.FC<{section:SubsidiesViewMode;onOpenPriority:()=>void;onRelease:(program:string,parcel:string)=>void}> = ({section,onOpenPriority,onRelease}) => {
   const {
     currentUser,
     municipalBranding,
@@ -207,10 +209,18 @@ export const SubsidiesView: React.FC<{onRelease:(program:string,parcel:string)=>
     assignedBrgys && assignedBrgys.length > 0 && currentUser?.role === 'Barangay Focal Person'
   );
 
-  const [viewMode, setViewMode] = useState<SubsidiesViewMode>('checklist');
+  const viewMode = section;
+  const [removing, setRemoving] = useState('');
+  const [repeatOk, setRepeatOk] = useState('');
   const [selectedProgramId, setSelectedProgramId] = useState<string>(
-    () => subsidyPrograms.find((p) => p.status === 'Active')?.id || subsidyPrograms[0]?.id || ''
+    () => {
+      let last: string | null = null;
+      try { last = sessionStorage.getItem('silago_program'); } catch {}
+      return (subsidyPrograms.find((p) => p.id === last) || subsidyPrograms.find((p) => p.status === 'Active') || subsidyPrograms[0])?.id || '';
+    }
   );
+  // Keeps the same program chosen when moving between the assistance pages.
+  useEffect(() => { try { if (selectedProgramId) sessionStorage.setItem('silago_program', selectedProgramId); } catch {} }, [selectedProgramId]);
   const [quickDateGiven, setQuickDateGiven] = useState<string>(todayIso);
   const [searchQuery, setSearchQuery] = useState('');
   const [barangayFilter, setBarangayFilter] = useState<string>(() => {
@@ -269,7 +279,7 @@ export const SubsidiesView: React.FC<{onRelease:(program:string,parcel:string)=>
 
   const showNotice = (msg: string) => {
     setNotice(msg);
-    setTimeout(() => setNotice(null), 3500);
+    setTimeout(() => setNotice(null), 7000);
   };
 
   const selectedProgram = useMemo(
@@ -359,6 +369,18 @@ export const SubsidiesView: React.FC<{onRelease:(program:string,parcel:string)=>
       return farmer ? [{ farmer, category: entry.inputType, date: entry.dateGiven, programId: entry.programId }] : [];
     });
   }, [parcels, unifiedHistoryEntries]);
+
+  const ledgerIds = useMemo(() => new Set(receipts.map((entry) => `hist::${entry.id}`)), [receipts]);
+  const duplicates = useMemo(() => {
+    const byTag = new Map(parcels.map((p) => [p.tagNumber, farmerKey(p)]));
+    return findDuplicateAid(unifiedHistoryEntries.map((entry) => ({ ...entry, farmer: byTag.get(entry.parcelTag) || rsbsaReference(entry.rsbsaNo) || entry.parcelTag, category: entry.inputType, date: entry.dateGiven })));
+  }, [parcels, unifiedHistoryEntries]);
+  const claimedFarmers = (programId: string) => new Set(subsidyClaims.filter((claim) => claim.programId === programId && claim.claimed)
+    .map((claim) => { const parcel = parcels.find((item) => item.tagNumber === claim.parcelTag); return parcel ? farmerKey(parcel) : claim.parcelTag; })).size;
+  const removeButton = (id: string) => ledgerIds.has(id) ? <span className="text-slate-500">Signed release</span> : removing === id ? <span className="inline-flex flex-wrap items-center justify-end gap-2">Remove this record?
+      <button type="button" className="gov-btn gov-btn-danger" onClick={() => { deleteSubsidyHistoryEntry(id); setRemoving(''); showNotice('Record removed.'); }}>Yes, remove</button>
+      <button type="button" className="gov-btn gov-btn-secondary" onClick={() => setRemoving('')}>Keep it</button></span> :
+    <button type="button" className="gov-btn gov-btn-secondary" onClick={() => setRemoving(id)}>Remove</button>;
 
   const historyByParcel = useMemo(() => {
     const grouped = new Map<string, SubsidyHistoryEntry[]>();
@@ -613,6 +635,16 @@ export const SubsidiesView: React.FC<{onRelease:(program:string,parcel:string)=>
     if (!logGiveawayDraft.slipOrVoucherNo.trim() || unifiedHistoryEntries.some(h=>h.slipOrVoucherNo?.trim().toLowerCase()===logGiveawayDraft.slipOrVoucherNo.trim().toLowerCase() && h.inputType===logGiveawayDraft.inputType)) {
       showNotice('Enter a unique signed receipt reference for this input.'); return;
     }
+    const sameKind = unifiedHistoryEntries.filter((entry) => entry.inputType === logGiveawayDraft.inputType && parcels.some((item) => item.tagNumber === entry.parcelTag && farmerKey(item) === farmerKey(parcel)));
+    if (sameKind.some((entry) => entry.dateGiven === logGiveawayDraft.dateGiven)) {
+      showNotice(`${parcel.raiserName} already has a ${logGiveawayDraft.inputType} record on that date.`); return;
+    }
+    const near = sameKind.find((entry) => Math.abs(Date.parse(entry.dateGiven) - Date.parse(logGiveawayDraft.dateGiven)) <= 120 * 86400000);
+    const repeatKey = [parcel.tagNumber, logGiveawayDraft.inputType, logGiveawayDraft.dateGiven].join('/');
+    if (near && repeatOk !== repeatKey) {
+      setRepeatOk(repeatKey);
+      showNotice(`${parcel.raiserName} received ${near.itemGiven} on ${near.dateGiven}. Save again only if this is a different release.`); return;
+    }
     const saved = addSubsidyHistoryEntry(
       {
         programTitle: logGiveawayDraft.programTitle.trim() || 'Government Assistance',
@@ -803,7 +835,7 @@ export const SubsidiesView: React.FC<{onRelease:(program:string,parcel:string)=>
   }, [historyOwnerParcel, historyByParcel]);
 
   return (
-    <div className="space-y-4 pb-20">
+    <div className="mx-auto max-w-7xl space-y-6 pb-20">
       {importOpen && <ImportRecords kind="aid" onClose={() => setImportOpen(false)} />}
       {notice && (
         <div className="bg-emerald-50 border border-emerald-200 text-emerald-900 rounded-md px-4 py-2.5 text-xs font-semibold flex items-center justify-between gap-2">
@@ -821,129 +853,29 @@ export const SubsidiesView: React.FC<{onRelease:(program:string,parcel:string)=>
         </div>
       )}
 
-      {/* OFFICIAL LEDGER TOP BAR & WORKFLOW STEPPER */}
-      <div className="bg-white border border-gov-line border-t-2 border-t-gov-forest rounded overflow-hidden">
-        <div className="bg-gov-canvas/70 border-b border-gov-line px-4 py-2 flex flex-col md:flex-row md:items-center justify-between gap-1.5">
-          <div className="flex items-center gap-2 text-xs font-bold text-gov-ink">
-            <FileText className="w-4 h-4 text-gov-forest shrink-0" />
-            <span className="font-serif text-sm">Official MAO Distribution Ledger (Talaan)</span>
-          </div>
-          <div className="text-[11px] text-gov-muted flex flex-wrap items-center gap-x-2 gap-y-0.5">
-            <span className="font-semibold text-gov-green">Office Flow:</span>
-            <span>1. Select Batch</span>
-            <span className="text-gov-muted/60">&rarr;</span>
-            <span>2. Check need &amp; prior assistance</span>
-            <span className="text-gov-muted/60">&rarr;</span>
-            <span>3. Review releases / Print Talaan</span>
-          </div>
-        </div>
-
-        <div className="px-4 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-          <div className="flex items-center gap-1.5 flex-wrap">
-            <button
-              type="button"
-              onClick={() => setViewMode('checklist')}
-              className={`px-3 py-1.5 rounded text-xs font-semibold border transition inline-flex items-center gap-1.5 cursor-pointer ${
-                viewMode === 'checklist'
-                  ? 'bg-gov-forest text-white border-gov-forest-dark'
-                  : 'bg-white text-gov-ink border-gov-line-strong hover:bg-gov-canvas'
-              }`}
-            >
-              <PackageCheck className="w-3.5 h-3.5" />
-              <span>Distribution list</span>
-            </button>
-            {selectedProgram && <button
-              type="button"
-              onClick={() => setViewMode('priority')}
-              className={`px-3 py-1.5 rounded text-xs font-semibold border transition inline-flex items-center gap-1.5 cursor-pointer ${
-                viewMode === 'priority'
-                  ? 'bg-gov-forest text-white border-gov-forest-dark'
-                  : 'bg-white text-gov-ink border-gov-line-strong hover:bg-gov-canvas'
-              }`}
-            >
-              <Users className="w-3.5 h-3.5" />
-              <span>Who to prioritize</span>
-            </button>}
-            <button
-              type="button"
-              onClick={() => setViewMode('history')}
-              className={`px-3 py-1.5 rounded text-xs font-semibold border transition inline-flex items-center gap-1.5 cursor-pointer ${
-                viewMode === 'history'
-                  ? 'bg-gov-forest text-white border-gov-forest-dark'
-                  : 'bg-white text-gov-ink border-gov-line-strong hover:bg-gov-canvas'
-              }`}
-            >
-              <History className="w-3.5 h-3.5" />
-              <span>Past assistance</span>
-              <span
-                className={`px-1.5 py-0.5 rounded-sm text-[10px] font-bold tabular-nums ${
-                  viewMode === 'history'
-                    ? 'bg-white/20 text-white'
-                    : 'bg-gov-canvas text-gov-ink'
-                }`}
-              >
-                {unifiedHistoryEntries.length}
-              </span>
-            </button>
-          </div>
-
-          <div className="flex items-center gap-2 flex-wrap">
-            <button
-              type="button"
-              onClick={() => setPrintModalOpen(true)}
-              className="gov-btn gov-btn-secondary"
-            >
-              <Printer className="w-3.5 h-3.5 text-gov-green" />
-              <span>Print Official Talaan</span>
-            </button>
-            <button
-              type="button"
-              onClick={handleExportCsv}
-              className="gov-btn gov-btn-secondary"
-            >
-              <Download className="w-3.5 h-3.5" />
-              <span>Export CSV</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => openLogPreviousGiveaway()}
-              className="gov-btn gov-btn-primary"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              <span>Log Previous Give-away</span>
-            </button>
-            {permissions.isCentralAdmin && <button type="button" onClick={() => setImportOpen(true)} className="gov-btn gov-btn-secondary">Import past assistance</button>}
-          </div>
-        </div>
-      </div>
+      {viewMode === 'checklist' ? <PageHead title="Assistance Programs" text="Create a program, see who has received it, and print the official list.">
+        <button type="button" onClick={openCreateProgram} className="gov-btn gov-btn-primary"><Plus className="h-4 w-4" /> Add program</button></PageHead> :
+      viewMode === 'priority' ? <PageHead title="Who to Prioritize" text="Farmers in order of need, using the same rules for everyone. Farmers already served are set apart." /> :
+      <PageHead title="Assistance History" text="Every seed, fertilizer and cash release on record, with possible duplicates listed first.">
+        <button type="button" onClick={handleExportCsv} className="gov-btn gov-btn-secondary"><Download className="h-4 w-4" /> Export CSV</button>
+        <button type="button" onClick={() => setImportOpen(true)} className="gov-btn gov-btn-secondary">Import past assistance</button>
+        <button type="button" onClick={() => openLogPreviousGiveaway()} className="gov-btn gov-btn-primary"><Plus className="h-4 w-4" /> Add past release</button></PageHead>}
 
       {viewMode !== 'history' ? (
         <>
-          {/* STEP 1. SELECT GOVERNMENT SEEDLING / FERTILIZER PROGRAM BATCH */}
+          {viewMode === 'priority' ? <label className="office-metric block p-5 text-sm font-semibold">Program
+            <select value={selectedProgram?.id || ''} onChange={(event) => setSelectedProgramId(event.target.value)} className={`${OFFICE_SELECT_CLASS} mt-1 block max-w-xl`}>
+              {subsidyPrograms.map((program) => <option key={program.id} value={program.id}>{program.title}, {program.category}, {program.season}{program.status === 'Active' ? '' : ` (${program.status})`}</option>)}</select></label> :
           <OfficePanel
-            title="Choose a program"
-            subtitle="Review candidates by program. Registration alone does not guarantee assistance."
-            rightContent={
-              permissions.isCentralAdmin ? (
-                <button
-                  type="button"
-                  onClick={openCreateProgram}
-                  className="px-3.5 py-1.5 rounded-md bg-emerald-800 hover:bg-emerald-900 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                  <span>Add Seedlings / Fertilizer Program</span>
-                </button>
-              ) : undefined
-            }
+            title="Programs"
+            subtitle="Choose one to see its details and list."
           >
             {subsidyPrograms.length > 0 ? (
               <div className="space-y-3">
                 <div className="flex flex-wrap gap-2">
                   {subsidyPrograms.map((program) => {
                     const isSelected = selectedProgram?.id === program.id;
-                    const claimedInProg = subsidyClaims.filter(
-                      (c) => c.programId === program.id && c.claimed
-                    ).length;
+                    const claimedInProg = claimedFarmers(program.id);
 
                     return (
                       <button
@@ -969,7 +901,7 @@ export const SubsidiesView: React.FC<{onRelease:(program:string,parcel:string)=>
                         </span>
                         <span className="text-xs font-semibold text-slate-900">{program.title}</span>
                         <span className="text-[11px] font-semibold tabular-nums text-slate-500">
-                          ({claimedInProg} claimed)
+                          ({claimedInProg} {claimedInProg === 1 ? 'farmer' : 'farmers'} served)
                         </span>
                       </button>
                     );
@@ -1020,7 +952,7 @@ export const SubsidiesView: React.FC<{onRelease:(program:string,parcel:string)=>
                           <span>Edit</span>
                         </button>
 
-                        {subsidyPrograms.length > 1 && (
+                        {subsidyPrograms.length > 1 && claimedFarmers(selectedProgram.id) === 0 && (
                           confirmDeleteProgramId === selectedProgram.id ? (
                             <div className="flex items-center gap-1">
                               <button
@@ -1063,19 +995,23 @@ export const SubsidiesView: React.FC<{onRelease:(program:string,parcel:string)=>
                 No subsidy programs configured yet. Click &ldquo;Add Seedlings / Fertilizer Program&rdquo; to create one.
               </p>
             )}
-          </OfficePanel>
+          </OfficePanel>}
 
           {viewMode === 'priority' && selectedProgram ? (
             <AidPriority key={selectedProgram.id} program={selectedProgram} parcels={parcels} aid={aidRecords} ledgerError={ledgerError} onRelease={onRelease} />
           ) : <>
-          {/* BATCH SUMMARY KPI STRIP */}
-          <OfficeKpiStrip items={kpiItems} />
+          <OfficeKpiStrip items={kpiItems.slice(0, 3)} />
+          <div className="flex flex-wrap gap-2.5">
+            <button type="button" onClick={onOpenPriority} className="gov-btn gov-btn-primary"><Users className="h-4 w-4" /> See who to prioritize</button>
+            <button type="button" onClick={() => setPrintModalOpen(true)} className="gov-btn gov-btn-secondary"><Printer className="h-4 w-4" /> Print official list</button>
+            <button type="button" onClick={handleExportCsv} className="gov-btn gov-btn-secondary"><Download className="h-4 w-4" /> Export CSV</button>
+          </div>
 
           {/* STEP 2. OFFICIAL RICELAND OWNER DISTRIBUTION TALAAN */}
           <OfficePanel
             title={
               <div className="flex items-center gap-2 flex-wrap">
-                <span className="font-bold text-slate-900">Distribution Talaan (Seed &amp; Fertilizer Ledger)</span>
+                <span className="font-bold text-slate-900">Farmers in this program</span>
                 {isLftUser && (
                   <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-50 text-emerald-800 border border-emerald-300 text-[11px] font-semibold">
                     <span>Field Officer Sector:</span>
@@ -1462,23 +1398,14 @@ export const SubsidiesView: React.FC<{onRelease:(program:string,parcel:string)=>
       ) : (
         /* PREVIOUS GOVERNMENT GIVE-AWAYS HISTORY TAB */
         <>
-          <OfficeKpiStrip items={kpiItems} />
+          <OfficePanel title={duplicates.length ? `Possible duplicates, ${duplicates.length}` : 'No duplicates found'} subtitle="Same program twice, or the same input within about one season. Check the signed receipts before removing anything.">
+            {!duplicates.length ? <p className="text-sm">Every farmer on record received each input once per season.</p> : <ul className="space-y-4 text-sm">{duplicates.map((group) => <li key={group.entries[0].id} className="rounded-xl border border-amber-300 bg-amber-50 p-4">
+              <strong>{group.entries[0].ownerName}</strong>, {group.entries[0].barangay}. {group.reason === 'Same program' ? 'Recorded more than once in the same program.' : 'Received the same input within one season.'}
+              <ul className="mt-2 divide-y divide-amber-200">{group.entries.map((entry) => <li key={entry.id} className="flex flex-wrap items-center justify-between gap-3 py-2">
+                <span>{entry.dateGiven || 'No date'}: {entry.itemGiven}, {entry.quantityGiven}. {entry.programTitle}{entry.slipOrVoucherNo && `, receipt ${entry.slipOrVoucherNo}`}</span>{removeButton(entry.id)}</li>)}</ul></li>)}</ul>}
+          </OfficePanel>
 
-          <OfficePanel
-            title="Previous Government Seedlings & Fertilizer Give-aways Ledger"
-            subtitle={`Complete chronological record of ${filteredHistoryEntries.length} of ${unifiedHistoryEntries.length} government assistance releases across registered riceland owners.`}
-            noPadding
-            rightContent={
-              <button
-                type="button"
-                onClick={() => openLogPreviousGiveaway()}
-                className="px-3 py-1 rounded-md bg-emerald-800 hover:bg-emerald-900 text-white text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer"
-              >
-                <Plus className="w-3 h-3" />
-                <span>Record Previous Give-away</span>
-              </button>
-            }
-          >
+          <OfficePanel title="All releases" subtitle={`${filteredHistoryEntries.length} of ${unifiedHistoryEntries.length} records`} noPadding>
             {/* History Filters */}
             <div className="px-4 py-3 border-b border-slate-200 bg-white flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
               <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 flex-1">
@@ -1565,7 +1492,7 @@ export const SubsidiesView: React.FC<{onRelease:(program:string,parcel:string)=>
                   {filteredHistoryEntries.length === 0 ? (
                     <tr>
                       <td colSpan={8} className="py-10 text-center text-slate-500">
-                        No previous government give-aways recorded yet. Mark claims in the Distribution Talaan or click &ldquo;Record Previous Give-away&rdquo;.
+                        No release matches. Add a past release or import a list to build the history.
                       </td>
                     </tr>
                   ) : (
@@ -1616,19 +1543,7 @@ export const SubsidiesView: React.FC<{onRelease:(program:string,parcel:string)=>
                             {entry.remarks && <div className="text-slate-500">{entry.remarks}</div>}
                           </td>
                           <td className="py-2.5 pl-2 pr-3 align-top text-right whitespace-nowrap w-[1%]">
-                            {canDelete && (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  deleteSubsidyHistoryEntry(entry.id);
-                                  showNotice('Removed entry from give-away history.');
-                                }}
-                                className="px-2 py-1 rounded-md border border-slate-300 bg-white hover:bg-rose-50 hover:border-rose-300 text-rose-700 text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer"
-                              >
-                                <Trash2 className="w-3 h-3" />
-                                <span>Remove</span>
-                              </button>
-                            )}
+                            {canDelete && removeButton(entry.id)}
                           </td>
                         </tr>
                       );

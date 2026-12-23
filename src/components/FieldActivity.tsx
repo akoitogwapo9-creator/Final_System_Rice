@@ -19,7 +19,7 @@ export function OfficeTasks({ parcels, programs, onNavigate }: { parcels: FarmPa
       { count: new Set(active.filter((parcel) => parcel.farmerVerificationStatus !== 'Verified by MAO').map(farmerKey)).size, one: 'farmer to verify', many: 'farmers to verify', tab: 'eartags' },
       { count: harvestBoard(active).filter((row) => row.status === 'Overdue').length, one: 'harvest past its date', many: 'harvests past their date', tab: 'eartags' },
       { count: active.filter((parcel) => landConflicts(parcel, active).length > 0).length, one: 'lot shared by two farmers', many: 'lots shared by more than one farmer', tab: 'map' },
-      { count: programs.filter((program) => program.status === 'Active').length, one: 'assistance program open', many: 'assistance programs open', tab: 'subsidies' }
+      { count: programs.filter((program) => program.status === 'Active').length, one: 'assistance program open', many: 'assistance programs open', tab: 'aid_programs' }
     ] as { count: number; one: string; many: string; tab: PortalTab }[];
   }, [parcels, programs]);
   return <section aria-label="Office tasks" className="office-metric flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-xs">

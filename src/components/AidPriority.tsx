@@ -48,7 +48,7 @@ export function AidPriority({ program, parcels, aid, ledgerError, onRelease }: {
     } catch (reason) { setError(reason instanceof Error ? reason.message : 'The list could not be printed.'); }
   };
 
-  return <OfficePanel title="Who to prioritize" subtitle={`Suggested order for ${program.title}. The MAO makes the final decision.`} noPadding
+  return <OfficePanel title="Ranked list" subtitle={`Suggested order for ${program.title}. The MAO makes the final decision.`} noPadding
     rightContent={<button type="button" className="gov-btn gov-btn-secondary" disabled={!count('Suggested')} onClick={print}>Print proposed list</button>}>
     <div className="space-y-4 border-b border-gov-line p-4">
       {error && <p role="alert" className="text-sm text-red-800">{error}</p>}

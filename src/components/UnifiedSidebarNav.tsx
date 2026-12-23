@@ -22,7 +22,11 @@ import {
   ExternalLink,
   Sprout,
   CalendarCheck,
-  History
+  History,
+  ClipboardList,
+  HandHeart,
+  Package,
+  ListOrdered
 } from 'lucide-react';
 
 interface UnifiedSidebarNavProps {
@@ -55,6 +59,7 @@ export const UnifiedSidebarNav: React.FC<UnifiedSidebarNavProps> = ({
   const { t, parcels } = useApp();
   const readyCount = React.useMemo(() => harvestBoard(parcels).filter((row) => row.status !== 'Ripening').length, [parcels]);
   const [navSearchQuery, setNavSearchQuery] = useState('');
+  React.useEffect(() => { document.querySelector('.portal-sidebar [aria-current="page"]')?.scrollIntoView({ block: 'nearest' }); }, [activeTab]);
 
   // Main menu items filtered strictly by authentication & role
   const primaryMenuItems = [
@@ -83,16 +88,15 @@ export const UnifiedSidebarNav: React.FC<UnifiedSidebarNavProps> = ({
     },
     ...(isAuthenticated
       ? [
-          {
-            id: 'subsidies',
-            tab: 'subsidies' as PortalTab,
-            label: 'Crops & Seed Distribution',
-            icon: Sprout,
-          },
+          ...(isCentralAdmin ? [{ id: 'aid_programs', tab: 'aid_programs' as PortalTab, label: 'Assistance Programs', icon: ClipboardList },
+            { id: 'aid_priority', tab: 'aid_priority' as PortalTab, label: 'Who to Prioritize', icon: ListOrdered }] : []),
+          { id: 'subsidies', tab: 'subsidies' as PortalTab, label: 'Give Seed & Fertilizer', icon: HandHeart },
+          { id: 'aid_stock', tab: 'aid_stock' as PortalTab, label: 'Seed & Fertilizer Stock', icon: Package },
+          ...(isCentralAdmin ? [{ id: 'aid_history', tab: 'aid_history' as PortalTab, label: 'Assistance History', icon: History }] : []),
           { id: 'harvest', tab: 'harvest' as PortalTab, label: 'Ready for Harvest', icon: CalendarCheck, badge: readyCount || undefined },
           { id: 'crop_health', tab: 'crop_health' as PortalTab, label: 'Barangay Crop Health', icon: Shield },
           { id: 'messages', tab: 'messages' as PortalTab, label: 'Messages', icon: MessageSquare, badge: unreadMessages || undefined },
-          { id: 'activity', tab: 'activity' as PortalTab, label: 'Activity Log', icon: History }
+          { id: 'activity', tab: 'activity' as PortalTab, label: 'Activity Log', icon: Activity }
         ]
       : []),
     {
@@ -167,10 +171,11 @@ export const UnifiedSidebarNav: React.FC<UnifiedSidebarNavProps> = ({
   );
 
   const menuGroups = [
-    { title: 'Daily work', tabs: ['dashboard', 'lft_dashboard', 'map', 'evaluation'] },
-    { title: 'Records and reports', tabs: ['eartags', 'reports', 'harvest', 'crop_health', 'legal_decrees'] },
-    { title: 'Assistance', tabs: ['subsidies'] },
-    { title: 'Administration', tabs: ['messages', 'barangays', 'activity', 'account'] }
+    { title: 'Overview', tabs: ['dashboard', 'lft_dashboard', 'map'] },
+    { title: 'Farm records', tabs: ['eartags', 'harvest', 'crop_health'] },
+    { title: 'Assistance', tabs: ['aid_programs', 'aid_priority', 'subsidies', 'aid_stock', 'aid_history'] },
+    { title: 'Reports', tabs: ['reports', 'legal_decrees', 'activity'] },
+    { title: 'Office', tabs: ['messages', 'barangays', 'evaluation', 'account'] }
   ];
 
   // Collapsed icon-rail mode
@@ -240,15 +245,17 @@ export const UnifiedSidebarNav: React.FC<UnifiedSidebarNavProps> = ({
       {header}
       {menuGroups.map(group => {
         const items = filteredPrimary.filter(item => group.tabs.includes(item.tab));
-        if (isCentralAdmin && group.title === 'Administration') items.push(...filteredAdmin);
+        if (isCentralAdmin && group.title === 'Office') items.push(...filteredAdmin);
         if (!items.length) return null;
         return <div key={group.title} className="space-y-1">
+          <h2 className="px-3.5 pb-0.5 pt-2 text-xs font-semibold text-emerald-200/80">{group.title}</h2>
           {items.map((item) => {
           const Icon = item.icon;
           const isActive = activeTab === item.tab;
           return (
             <button
               key={item.id}
+              aria-current={isActive ? 'page' : undefined}
               type="button"
               onClick={() => onNavigateTab(item.tab)}
               className={`w-full flex items-center justify-between rounded-[10px] px-3.5 py-2.5 text-[13px] transition cursor-pointer ${

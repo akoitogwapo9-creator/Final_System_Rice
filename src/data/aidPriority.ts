@@ -154,6 +154,29 @@ export function rankBeneficiaries({ parcels, program, aid, slots, shareByBaranga
   return rows.sort((a, b) => order[a.status] - order[b.status]).map(({ wait, order: _order, ...row }) => row);
 }
 
+export interface AidCheckEntry { id: string; farmer: string; category: string; date: string; programId?: string }
+
+/** Releases that may repeat: the same program twice, or the same input within about one season. */
+export function findDuplicateAid<T extends AidCheckEntry>(entries: T[]) {
+  const byFarmer = new Map<string, T[]>();
+  for (const entry of entries) byFarmer.set(entry.farmer, [...(byFarmer.get(entry.farmer) || []), entry]);
+  return [...byFarmer].flatMap(([farmer, own]) => {
+    const left = [...own].sort((a, b) => a.date.localeCompare(b.date));
+    const groups: { farmer: string; reason: 'Same program' | 'Same season'; entries: T[] }[] = [];
+    while (left.length) {
+      const first = left.shift()!;
+      const sameProgram = left.filter((entry) => first.programId && entry.programId === first.programId && entry.category === first.category);
+      const days = (entry: T) => Math.abs(Date.parse(entry.date) - Date.parse(first.date)) / 86400000;
+      const repeats = left.filter((entry) => sameProgram.includes(entry) || (sameInput(entry.category, first.category) && days(entry) <= 120 &&
+        !(first.programId && entry.programId === first.programId)));
+      if (!repeats.length) continue;
+      groups.push({ farmer, reason: sameProgram.length ? 'Same program' : 'Same season', entries: [first, ...repeats] });
+      for (const entry of repeats) left.splice(left.indexOf(entry), 1);
+    }
+    return groups;
+  });
+}
+
 export interface AidEntry { id: string; date: string; category: SubsidyCategory; item: string; quantity: string; receipt: string; programId?: string }
 export interface AidSources { releases: DistributionEntry[]; history: SubsidyHistoryEntry[]; claims: SubsidyClaimRecord[] }
 

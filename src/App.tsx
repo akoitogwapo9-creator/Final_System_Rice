@@ -65,7 +65,7 @@ import {
   MessageSquare
 } from 'lucide-react';
 
-const fieldSections = [['map','GIS Rice Map'],['eartags','Rice Farm Records'],['subsidies','Crops & Seed Distribution'],['reports','Print Official Reports']] as const;
+const fieldSections = [['map','GIS Rice Map'],['eartags','Rice Farm Records'],['subsidies','Give Seed & Fertilizer'],['reports','Print Official Reports']] as const;
 const PUBLIC_PORTAL_TABS: PortalTab[] = [];
 
 const AppContent: React.FC = () => {
@@ -183,7 +183,6 @@ const AppContent: React.FC = () => {
   const [isAddParcelOpen, setIsAddParcelOpen] = useState(false);
   const [editingParcel, setEditingParcel] = useState<FarmParcel | null>(null);
   const [releaseTarget,setReleaseTarget]=useState<{program:string;parcel:string}>();
-  const [distributionView, setDistributionView] = useState<'inventory' | 'programs'>('inventory');
   const [isCropPlantingOpen, setIsCropPlantingOpen] = useState(false);
   const [cropTargetParcel, setCropTargetParcel] = useState<FarmParcel | null>(null);
   const [initialCoordsForAdd, setInitialCoordsForAdd] = useState<{
@@ -236,7 +235,7 @@ const AppContent: React.FC = () => {
         };
         const routeTab = routeTabs[url.pathname.replace(/\/$/, '')];
         const sanitizeDeepLink = (target: PortalTab): PortalTab => {
-          if (currentUser && currentUser.role !== 'Central Admin' && ['dashboard', 'accounts', 'photos', 'registry_form', 'gis_measure'].includes(target)) {
+          if (currentUser && currentUser.role !== 'Central Admin' && ['dashboard', 'accounts', 'photos', 'registry_form', 'gis_measure', 'aid_programs', 'aid_priority', 'aid_history'].includes(target)) {
             return 'lft_dashboard';
           }
           return target;
@@ -262,7 +261,7 @@ const AppContent: React.FC = () => {
         } else if (tabParam === 'evaluation' && currentUser) {
           setActiveTab('evaluation');
           setViewMode('portal');
-        } else if (tabParam && ['dashboard', 'lft_dashboard', 'brgy_dashboard', 'map', 'gis_measure', 'eartags', 'subsidies', 'reports', 'accounts', 'photos', 'settings', 'legal_decrees', 'barangays', 'account', 'registry_form', 'harvest', 'crop_health', 'activity', 'messages'].includes(tabParam)) {
+        } else if (tabParam && ['dashboard', 'lft_dashboard', 'brgy_dashboard', 'map', 'gis_measure', 'eartags', 'subsidies', 'reports', 'accounts', 'photos', 'settings', 'legal_decrees', 'barangays', 'account', 'registry_form', 'harvest', 'crop_health', 'activity', 'messages', 'aid_programs', 'aid_priority', 'aid_stock', 'aid_history'].includes(tabParam)) {
           if (!currentUser && !PUBLIC_PORTAL_TABS.includes(tabParam as PortalTab)) {
             setIsLoginModalOpen(true);
             setViewMode('landing');
@@ -359,7 +358,8 @@ const AppContent: React.FC = () => {
     tab: PortalTab,
     subTab?: 'profile' | 'municipal' | 'featured_card' | 'display' | 'media' | 'landing'
   ) => {
-    const adminOnlyTabs: PortalTab[] = ['dashboard', 'accounts', 'photos', 'registry_form', 'gis_measure'];
+    const adminOnlyTabs: PortalTab[] = ['dashboard', 'accounts', 'photos', 'registry_form', 'gis_measure', 'aid_programs', 'aid_priority', 'aid_history'];
+    if (tab === 'subsidies') setReleaseTarget(undefined);
     if (!currentUser && !PUBLIC_PORTAL_TABS.includes(tab)) {
       setIsLoginModalOpen(true);
       return;
@@ -421,7 +421,11 @@ const AppContent: React.FC = () => {
       case 'eartags':
         return t('nav.database', 'Rice Farm Records Database');
       case 'subsidies':
-        return 'Crops & Seed Distribution';
+        return 'Give Seed & Fertilizer';
+      case 'aid_programs': return 'Assistance Programs';
+      case 'aid_priority': return 'Who to Prioritize';
+      case 'aid_stock': return 'Seed & Fertilizer Stock';
+      case 'aid_history': return 'Assistance History';
       case 'reports':
         return t('nav.reports', 'Official Rice Farm Registry Reports');
       case 'accounts':
@@ -905,21 +909,14 @@ const AppContent: React.FC = () => {
               {activeTab === 'activity' && currentUser && <ActivityLogView />}
               {activeTab === 'messages' && currentUser && <MessagesView box={messageBox} />}
 
-              {activeTab === 'subsidies' && currentUser && (
-                <div className="space-y-4">
-                  <div className="flex flex-wrap gap-2" aria-label="Distribution sections">
-                    {(isCentralAdmin ? ['inventory', 'programs'] as const : ['inventory'] as const).map(view => <button key={view} type="button"
-                      aria-pressed={distributionView === view} onClick={() => {setReleaseTarget(undefined);setDistributionView(view)}}
-                      className={`rounded-lg border border-slate-200 px-3 py-2 text-sm font-semibold ${distributionView === view ? 'bg-emerald-800 text-white' : 'bg-white text-slate-800'}`}>
-                      {view === 'inventory' ? 'Stock and releases' : 'Programs & history'}
-                    </button>)}
-                  </div>
-                  {distributionView === 'inventory' || !isCentralAdmin ? <OfficeDistributionView target={releaseTarget} key={currentUser.id || currentUser.username} onOpenCrops={() => {
-                    setCropTargetParcel(null);
-                    setIsCropPlantingOpen(true);
-                  }} /> : <SubsidiesView onRelease={(program,parcel)=>{setReleaseTarget({program,parcel});setDistributionView('inventory')}} />}
-                </div>
-              )}
+              {(activeTab === 'subsidies' || activeTab === 'aid_stock') && currentUser && <OfficeDistributionView section={activeTab === 'aid_stock' ? 'stock' : 'release'} target={activeTab === 'subsidies' ? releaseTarget : undefined}
+                key={[currentUser.id || currentUser.username, activeTab, releaseTarget?.program, releaseTarget?.parcel].join('/')} onOpenCrops={() => {
+                  setCropTargetParcel(null);
+                  setIsCropPlantingOpen(true);
+                }} />}
+              {(activeTab === 'aid_programs' || activeTab === 'aid_priority' || activeTab === 'aid_history') && isCentralAdmin && <SubsidiesView key={activeTab}
+                section={activeTab === 'aid_programs' ? 'checklist' : activeTab === 'aid_priority' ? 'priority' : 'history'}
+                onOpenPriority={() => setActiveTab('aid_priority')} onRelease={(program,parcel)=>{setReleaseTarget({program,parcel});setActiveTab('subsidies')}} />}
 
               {activeTab === 'reports' && <ReportsView initialBarangay={reportBarangayFilter} />}
 
