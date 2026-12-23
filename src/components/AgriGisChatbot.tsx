@@ -1628,7 +1628,7 @@ export const AgriGisChatbot: React.FC<AgriGisChatbotProps> = ({
         photos: 'Photo & Media Gallery',
         evaluation: 'ISO 25010 Quality Evaluation',
         settings: 'System Settings',
-        legal_decrees: 'Legal Decrees & Ordinances', harvest: 'Ready for Harvest', crop_health: 'Barangay Crop Health', activity: 'Activity Log', messages: 'Messages',
+        legal_decrees: 'Legal Decrees & Ordinances', harvest: 'Ready for Harvest', crop_health: 'Barangay Crop Health', crop_advisor: 'Crop Advisor', activity: 'Activity Log', messages: 'Messages',
         barangays: 'Manage Barangays',
         gis_measure: 'Measure GIS Boundary',
         account: 'My Account',
@@ -2288,7 +2288,10 @@ export const AgriGisChatbot: React.FC<AgriGisChatbotProps> = ({
         local('This is an estimate from past harvests. Confirm with the LFT before planting.','Tantiya lang ito mula sa mga nakaraang ani. Kumpirmahin sa LFT bago magtanim.','Banabana ra ni gikan sa miaging ani. Kumpirmaha sa LFT una magtanom.'));
     }
     if(!isOutOfScopeQuery(raw) && /\b(abono|fertilizer|pest|peste)\b/i.test(raw))
-      return simulateSmoothStreaming('Check crop stage and the barangay forecast. Log fertilizer product, kg and damage in Log Harvest. Ask the LFT to verify symptoms and soil results before choosing a treatment or dose.');
+      return simulateSmoothStreaming(local(
+        'Open Crop Advisor in the menu. It shows the seed and fertilizer that fit the weather and helps name a pest from its signs. Have the LFT confirm before spraying.',
+        'Buksan ang Crop Advisor sa menu. Ipinapakita nito ang binhi at abono na bagay sa panahon, at tumutulong makilala ang peste. Ipakumpirma sa LFT bago mag-spray.',
+        'Ablihi ang Crop Advisor sa menu. Gipakita niini ang binhi ug abono nga angay sa panahon, ug motabang sa pag-ila sa peste. Ipakumpirma sa LFT una mag-spray.'));
     if(!ok||isOutOfScopeQuery(raw)||isOutOfScopeQuery(query)){
       thread.current={choices:['GIS Map','Rice Farm Records','Print reports']};
       return simulateSmoothStreaming(local(

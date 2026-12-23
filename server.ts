@@ -4,6 +4,7 @@ import dotenv from 'dotenv';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import chat from './api/gemini/chat.ts';
+import cropPhoto from './api/crop-photo.ts';
 
 dotenv.config();
 
@@ -28,6 +29,7 @@ app.use(express.json({ limit: '2mb' }));
 app.post('/api/staff-accounts', staffAccounts);
 
 app.post('/api/gemini/chat', chat);
+app.post('/api/crop-photo', cropPhoto);
 
 // Health check API
 app.get('/api/health', (req, res) => {

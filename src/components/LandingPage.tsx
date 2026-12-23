@@ -1,3 +1,4 @@
+import { FarmerAdvice } from './FarmerAdvice';
 import { FarmerBoard } from './FarmerBoard';
 import { Bulletin } from './Bulletin';
 import {officeFields,facebookUrl,useHeroImage} from './PublicOffice';
@@ -422,7 +423,8 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 </div>
               ) : (
                 <div className="flex flex-wrap items-center gap-3">
-                  <button type="button" onClick={() => scrollToSection('assistance')} className="cursor-pointer rounded-md bg-white px-5 py-3 text-base font-bold text-gov-forest hover:bg-gov-green-soft">{t('How to get seed and fertilizer')}</button>
+                  <button type="button" onClick={() => scrollToSection('advice')} className="cursor-pointer rounded-md bg-white px-5 py-3 text-base font-bold text-gov-forest hover:bg-gov-green-soft">{t('What does your rice need now?')}</button>
+                  <button type="button" onClick={() => scrollToSection('assistance')} className="cursor-pointer rounded-md border border-white/60 px-5 py-3 text-base font-bold text-white hover:bg-white/10">{t('How to get seed and fertilizer')}</button>
                   <button type="button" onClick={() => scrollToSection('weather')} className="cursor-pointer rounded-md border border-white/60 px-5 py-3 text-base font-bold text-white hover:bg-white/10">{t('See the weather')}</button>
                   <button type="button" onClick={() => scrollToSection('harvest')} className="cursor-pointer rounded-md border border-white/60 px-5 py-3 text-base font-bold text-white hover:bg-white/10">{t('Estimate my harvest')}</button>
                 </div>
@@ -436,6 +438,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
       </section>
 
       {/* Section: "FULL MUNICIPALITY COVERAGE" - All 15 Barangays */}
+      <FarmerAdvice language={language} />
       <FarmerBoard language={language} />
 
       <section id="assistance" className="mx-auto mt-12 w-full max-w-7xl scroll-mt-24 px-4 sm:px-6">

@@ -1,5 +1,6 @@
 import {StaffSecurity} from './components/StaffSecurity';
 import { OfficeAuditView } from './views/OfficeAuditView';
+import { CropAdvisorView } from './views/CropAdvisorView';
 import { ActivityLogView, CropHealthView, HarvestReadyView } from './views/OfficeViews';
 import { MessagesView, useOfficeMessages } from './views/MessagesView';
 import { IMPORT_EVENT } from './components/ImportRecords';
@@ -266,7 +267,7 @@ const AppContent: React.FC = () => {
         } else if (tabParam === 'evaluation' && currentUser) {
           setActiveTab('evaluation');
           setViewMode('portal');
-        } else if (tabParam && ['dashboard', 'lft_dashboard', 'brgy_dashboard', 'map', 'gis_measure', 'eartags', 'subsidies', 'reports', 'accounts', 'photos', 'settings', 'legal_decrees', 'barangays', 'account', 'registry_form', 'harvest', 'crop_health', 'activity', 'messages', 'aid_programs', 'aid_priority', 'aid_stock', 'aid_history'].includes(tabParam)) {
+        } else if (tabParam && ['dashboard', 'lft_dashboard', 'brgy_dashboard', 'map', 'gis_measure', 'eartags', 'subsidies', 'reports', 'accounts', 'photos', 'settings', 'legal_decrees', 'barangays', 'account', 'registry_form', 'harvest', 'crop_health', 'crop_advisor', 'activity', 'messages', 'aid_programs', 'aid_priority', 'aid_stock', 'aid_history'].includes(tabParam)) {
           if (!currentUser && !PUBLIC_PORTAL_TABS.includes(tabParam as PortalTab)) {
             setIsLoginModalOpen(true);
             setViewMode('landing');
@@ -447,6 +448,7 @@ const AppContent: React.FC = () => {
       case 'registry_form': return 'Form Customization';
       case 'harvest': return 'Ready for Harvest';
       case 'crop_health': return 'Barangay Crop Health';
+      case 'crop_advisor': return 'Crop Advisor';
       case 'activity': return 'Activity Log';
       case 'messages': return 'Messages';
       default:
@@ -911,6 +913,7 @@ const AppContent: React.FC = () => {
 
               {activeTab === 'harvest' && currentUser && <HarvestReadyView onSelectParcel={(parcel) => setSelectedParcel(parcel)} />}
               {activeTab === 'crop_health' && currentUser && <CropHealthView onOpenHarvest={() => setActiveTab('harvest')} />}
+              {activeTab === 'crop_advisor' && currentUser && <CropAdvisorView key={currentUser.id || currentUser.username} />}
               {activeTab === 'activity' && currentUser && <ActivityLogView />}
               {activeTab === 'messages' && currentUser && <MessagesView box={messageBox} />}
 

@@ -95,6 +95,7 @@ export const UnifiedSidebarNav: React.FC<UnifiedSidebarNavProps> = ({
           ...(isCentralAdmin ? [{ id: 'aid_history', tab: 'aid_history' as PortalTab, label: 'Assistance History', icon: History }] : []),
           { id: 'harvest', tab: 'harvest' as PortalTab, label: 'Ready for Harvest', icon: CalendarCheck, badge: readyCount || undefined },
           { id: 'crop_health', tab: 'crop_health' as PortalTab, label: 'Barangay Crop Health', icon: Shield },
+          { id: 'crop_advisor', tab: 'crop_advisor' as PortalTab, label: 'Crop Advisor', icon: Sprout },
           { id: 'messages', tab: 'messages' as PortalTab, label: 'Messages', icon: MessageSquare, badge: unreadMessages || undefined },
           { id: 'activity', tab: 'activity' as PortalTab, label: 'Activity Log', icon: Activity }
         ]
@@ -172,7 +173,7 @@ export const UnifiedSidebarNav: React.FC<UnifiedSidebarNavProps> = ({
 
   const menuGroups = [
     { title: 'Overview', tabs: ['dashboard', 'lft_dashboard', 'map'] },
-    { title: 'Farm records', tabs: ['eartags', 'harvest', 'crop_health'] },
+    { title: 'Farm records', tabs: ['eartags', 'crop_advisor', 'harvest', 'crop_health'] },
     { title: 'Assistance', tabs: ['aid_programs', 'aid_stock', 'aid_priority', 'subsidies', 'aid_history'] },
     { title: 'Reports', tabs: ['reports', 'legal_decrees', 'activity'] },
     { title: 'Office', tabs: ['messages', 'barangays', 'evaluation', 'account'] }

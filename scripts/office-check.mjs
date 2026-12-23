@@ -31,20 +31,24 @@ const settings = {
   silago_landing_page_config: { announcements: [notice] }
 };
 const tables = {
-  farmers, lft_technicians: [], registry_stock: [{ item: 'CERTIFIED SEED', category: 'Seed', unit: 'bag', quantity: 100 }], registry_activity: [], registry_messages: [{ id: 'm1', created_at: new Date().toISOString(), sender_id: 'lft', sender_name: 'Sample LFT', audience: 'ADMIN', priority: 'Urgent', subject: 'Kuhol report', body: 'Snails in Purok 2.' }], registry_message_state: [],
+  farmers, lft_technicians: [], registry_stock: [{ item: 'CERTIFIED SEED', category: 'Seed', unit: 'bag', quantity: 100 }], registry_activity: [], registry_messages: [{ id: 'm1', created_at: new Date().toISOString(), sender_id: 'lft', sender_name: 'Sample LFT', audience: 'ADMIN', priority: 'Urgent', subject: 'Kuhol report', body: 'Snails in Purok 2.' }], registry_message_state: [], registry_crop_checks: [],
   registry_distribution: [{ id: 'd1', entry_type: 'Release', parcel_id: 'TEST-2', farmer_name: 'SAMPLE002, FARMER', barangay: 'Tubod', season: program.season, item: 'CERTIFIED SEED', category: 'Seed', unit: 'bag',
     quantity: 1, program_id: 'P1', received: true, recipient: 'SAMPLE002', acknowledgment: 'R-1', allocation_reason: 'Approved list', recorded_at: new Date().toISOString(), recorded_by: 'MAO' }]
 };
 const calls = {
   registry_staff_account: { id: 'admin', role: 'Central Admin', name: 'Sample Admin', title: 'Municipal Agriculturist' },
   registry_public_landing: { revision: 'r1', landing: settings.silago_landing_page_config },
+  public_inputs_available: [{ item: 'UREA', category: 'Fertilizer' }, { item: 'NSIC RC 222', category: 'Seed' }],
   rice_public_totals: { farmers: 230, parcels: 230, hectares: 427.8, updated: day(-1) }
 };
-const writes = [];
+const writes = [], photos = [];
+let aiReady = false, checksInstalled = false;
 
 function answer(request) {
   const url = new URL(request.url());
   if (url.origin === origin) {
+    if (url.pathname === '/api/health') return { json: { geminiConfigured: aiReady } };
+    if (url.pathname === '/api/crop-photo') { photos.push([request.headers().authorization, request.postDataJSON().image]); return { json: { matches: [{ id: 'blast', confidence: 'high', seen: 'Gray spots with brown edges on the leaf.' }] } }; }
     if (url.pathname === '/api/staff-accounts') return { json: { access_token: token, refresh_token: 'test' } };
     const file = join('dist', decodeURIComponent(url.pathname));
     const path = extname(url.pathname) && existsSync(file) ? file : 'dist/index.html';
@@ -59,10 +63,16 @@ function answer(request) {
   const name = url.pathname.split('/').pop();
   if (url.pathname.includes('/rpc/')) return { json: calls[name] ?? null };
   if (!url.pathname.startsWith('/rest/v1/')) return null;
+  if (name === 'registry_crop_checks' && !checksInstalled) return { status: 404, json: { code: 'PGRST205', message: 'Could not find the table' } };
+  if (request.method() === 'PATCH' && name === 'registry_crop_checks') {
+    Object.assign(tables[name].find(row => 'eq.' + row.id === url.searchParams.get('id')), request.postDataJSON());
+    return { status: 204, body: '' };
+  }
   if (request.method() !== 'GET') {
     const body = request.postDataJSON();
     writes.push({ name, body });
     if (name === 'registry_messages') tables[name].unshift({ id: 'm' + writes.length, created_at: new Date().toISOString(), sender_id: userId, sender_name: 'Sample Admin', ...body });
+    if (name === 'registry_crop_checks') tables[name].unshift({ ...body, status: 'Not checked', created_name: 'Sample Admin' });
     if (name === 'registry_message_state') tables[name] = [body];
     if (name === 'system_settings') settings[body.key] = body.value;
     if (name !== 'farmers') return { status: 201, json: [] };
@@ -96,6 +106,8 @@ try {
 
     farmers.splice(230);
     tables.registry_message_state = [];
+    tables.registry_crop_checks = [];
+    aiReady = checksInstalled = false;
     tables.registry_messages = tables.registry_messages.slice(-1);
     settings.silago_landing_page_config = { announcements: [notice] };
     calls.registry_public_landing.landing = settings.silago_landing_page_config;
@@ -106,6 +118,25 @@ try {
     await board.getByText(notice.title).waitFor();
     await board.getByText('Heavy rain is expected').waitFor();
     await page.getByRole('heading', { name: 'How to get seed and fertilizer' }).waitFor();
+    // Farmers get seed, fertilizer and pest advice in their own language, with the office stock marked.
+    const advice = page.locator('#advice');
+    await advice.getByRole('button', { name: 'Rainy months' }).click();
+    await advice.getByText('NSIC Rc 216').waitFor();
+    await advice.getByRole('button', { name: 'Sunny months' }).click();
+    await advice.getByRole('listitem').filter({ hasText: 'NSIC Rc 222' }).getByText('Available at the office').waitFor();
+    await shot('advice-seed');
+    await advice.scrollIntoViewIfNeeded();
+    await advice.getByLabel('Farm size in hectares').fill('0.5');
+    await advice.getByRole('button', { name: 'How much fertilizer?' }).click();
+    await advice.getByText('150 kg').waitFor();
+    await advice.getByText('Fertilizer available at the office:').waitFor();
+    await advice.evaluate(node => node.scrollIntoView());
+    await shot('advice-fertilizer');
+    await advice.getByRole('button', { name: 'What is damaging my rice?' }).click();
+    await advice.getByRole('checkbox', { name: /Pink egg clusters/ }).check();
+    await advice.getByRole('heading', { name: 'Golden kuhol' }).waitFor();
+    await advice.evaluate(node => node.scrollIntoView());
+    await shot('advice-pest', true);
     await fits('Landing page');
     await shot('landing', true);
 
@@ -255,6 +286,43 @@ try {
     await page.getByRole('button', { name: 'All levels' }).click();
     await fits('Crop health');
     await shot('health');
+
+    await open('Crop Advisor');
+    await page.getByLabel('Type the farmer’s name').fill('sample021');
+    await page.getByRole('list', { name: 'Farms' }).getByRole('button').click();
+    assert.equal(await page.getByLabel('Farm size in hectares').inputValue(), '0.4');
+    await page.getByRole('heading', { name: 'What harvested best in Silago' }).waitFor();
+    await page.getByText('Stop fertilizer now.', { exact: false }).waitFor();
+    assert.equal(await page.getByText('14-14-14 (Complete)').count(), 0, 'Amounts are shown after fertilizer should stop');
+    await fits('Crop Advisor');
+    await shot('advisor');
+    await page.getByRole('button', { name: 'Save this advice' }).click();
+    await page.getByText('Saved on this device.', { exact: false }).waitFor();
+    await page.getByRole('button', { name: 'Identify a pest' }).click();
+    await page.getByText('The AI photo check is not set up yet.', { exact: false }).waitFor();
+    await page.getByRole('checkbox', { name: /Yellow to orange leaves/ }).check();
+    await page.getByRole('heading', { name: 'Tungro' }).waitFor();
+    checksInstalled = aiReady = true;
+    await page.getByRole('button', { name: 'Save this check' }).click();
+    await page.getByText('Saved to the history.').waitFor();
+    // The advice kept on the device is sent once the office table exists.
+    await page.getByRole('button', { name: 'History (2)' }).click();
+    assert.equal(tables.registry_crop_checks.length, 2);
+    assert.equal(await page.getByText('On this device only').count(), 0);
+    await page.getByLabel('Checked in the field?').selectOption('Confirmed');
+    await page.waitForTimeout(200);
+    assert.ok(tables.registry_crop_checks.some(row => row.kind === 'Pest' && row.status === 'Confirmed' && row.result === 'Tungro' && row.parcel_id === 'TEST-21'));
+    await fits('Crop history');
+    await shot('advisor-history');
+    await open('Barangay Crop Health');
+    await open('Crop Advisor');
+    await page.getByRole('button', { name: 'Identify a pest' }).click();
+    const picture = Buffer.from(await page.evaluate(() => { const canvas = document.createElement('canvas'); canvas.width = 2000; canvas.height = 1000; canvas.getContext('2d').fillRect(0, 0, 2000, 1000); return canvas.toDataURL('image/png').split(',')[1]; }), 'base64');
+    await page.getByLabel('Choose a photo').setInputFiles({ name: 'leaf.png', mimeType: 'image/png', buffer: picture });
+    await page.getByRole('heading', { name: 'Mata-mata' }).or(page.getByRole('heading', { name: 'Rice blast' })).waitFor();
+    assert.ok(photos.at(-1)[0] === 'Bearer ' + token && photos.at(-1)[1].startsWith('/9j/'), 'The photo was not sent as a signed-in JPEG');
+    await fits('Photo check');
+    await shot('advisor-photo');
 
     await open('Activity Log');
     await page.getByLabel('Module').selectOption('Distribution');
