@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { PortalTab } from '../types';
 import { useApp } from '../context/AppContext';
+import { harvestBoard } from '../data/farmPlan';
 import {
   LayoutDashboard,
   Activity,
@@ -19,7 +20,9 @@ import {
   Layers,
   Sparkles,
   ExternalLink,
-  Sprout
+  Sprout,
+  CalendarCheck,
+  History
 } from 'lucide-react';
 
 interface UnifiedSidebarNavProps {
@@ -47,7 +50,8 @@ export const UnifiedSidebarNav: React.FC<UnifiedSidebarNavProps> = ({
   parcelsCount,
   header
 }) => {
-  const { t } = useApp();
+  const { t, parcels } = useApp();
+  const readyCount = React.useMemo(() => harvestBoard(parcels).filter((row) => row.status !== 'Ripening').length, [parcels]);
   const [navSearchQuery, setNavSearchQuery] = useState('');
 
   // Main menu items filtered strictly by authentication & role
@@ -82,7 +86,10 @@ export const UnifiedSidebarNav: React.FC<UnifiedSidebarNavProps> = ({
             tab: 'subsidies' as PortalTab,
             label: 'Crops & Seed Distribution',
             icon: Sprout,
-          }
+          },
+          { id: 'harvest', tab: 'harvest' as PortalTab, label: 'Ready for Harvest', icon: CalendarCheck, badge: readyCount || undefined },
+          { id: 'crop_health', tab: 'crop_health' as PortalTab, label: 'Barangay Crop Health', icon: Shield },
+          { id: 'activity', tab: 'activity' as PortalTab, label: 'Activity Log', icon: History }
         ]
       : []),
     {
@@ -158,9 +165,9 @@ export const UnifiedSidebarNav: React.FC<UnifiedSidebarNavProps> = ({
 
   const menuGroups = [
     { title: 'Daily work', tabs: ['dashboard', 'lft_dashboard', 'map', 'evaluation'] },
-    { title: 'Records and reports', tabs: ['eartags', 'reports', 'legal_decrees'] },
+    { title: 'Records and reports', tabs: ['eartags', 'reports', 'harvest', 'crop_health', 'legal_decrees'] },
     { title: 'Assistance', tabs: ['subsidies'] },
-    { title: 'Administration', tabs: ['barangays', 'account'] }
+    { title: 'Administration', tabs: ['barangays', 'activity', 'account'] }
   ];
 
   // Collapsed icon-rail mode

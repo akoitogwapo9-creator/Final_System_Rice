@@ -1981,7 +1981,7 @@ export const AgriGisChatbot: React.FC<AgriGisChatbotProps> = ({
         photos: 'Photo & Media Gallery',
         evaluation: 'ISO 25010 Quality Evaluation',
         settings: 'System Settings',
-        legal_decrees: 'Legal Decrees & Ordinances',
+        legal_decrees: 'Legal Decrees & Ordinances', harvest: 'Ready for Harvest', crop_health: 'Barangay Crop Health', activity: 'Activity Log',
         barangays: 'Manage Barangays',
         gis_measure: 'Measure GIS Boundary',
         account: 'My Account',

@@ -700,7 +700,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode; syncPortalNaviga
     const restoreTab = (user: User) => {
       const admin = user.role === 'Central Admin';
       const tab = new URLSearchParams(window.location.search).get('tab') || readSessionActiveTab();
-      const allowed: PortalTab[] = ['map','reports','eartags','subsidies','settings','account','barangays','legal_decrees','lft_dashboard'];
+      const allowed: PortalTab[] = ['map','reports','eartags','subsidies','settings','account','barangays','legal_decrees','lft_dashboard','harvest','crop_health','activity'];
       if (admin) allowed.push('dashboard','accounts','registry_form','gis_measure');
       setActiveTab(allowed.find(value => value === tab) ?? (admin ? 'dashboard' : 'lft_dashboard'));
     };

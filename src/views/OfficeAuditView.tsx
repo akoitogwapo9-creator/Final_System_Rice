@@ -59,7 +59,7 @@ export function OfficeAuditView() {
       <input type="search" aria-label="Search activity by staff name" placeholder="Search staff name" className="rounded-lg border border-slate-300 px-3 py-2" value={staff} onChange={e => setStaff(e.target.value)} />
     </div>
     {error && <p role="alert" className="mb-3 text-sm text-red-800">{error}</p>}
-    {loading ? <p role="status">Loading activity…</p> : entries.length === 0 ? <p>No matching activity.</p> :
+    {loading ? <p role="status">Loading activity…</p> : entries.length === 0 ? <p>No activity to show. The full audit log opens for the super admin only. Use Activity Log in the menu for registry work.</p> :
       <div className="overflow-x-auto"><table className="w-full min-w-[560px] text-left text-sm">
         <thead className="bg-slate-100"><tr>{['Time', 'Staff member', 'Module', 'Record', 'Action'].map(label =>
           <th key={label} scope="col" className="p-2">{label}</th>)}</tr></thead>

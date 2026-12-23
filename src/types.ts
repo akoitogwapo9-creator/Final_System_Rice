@@ -184,7 +184,7 @@ export const isAccountActive = (status?: string): boolean => {
 
 export type Language = 'EN' | 'CEB';
 
-export type PortalTab = 'dashboard' | 'lft_dashboard' | 'brgy_dashboard' | 'map' | 'gis_measure' | 'eartags' | 'subsidies' | 'reports' | 'accounts' | 'photos' | 'evaluation' | 'settings' | 'legal_decrees' | 'barangays' | 'account' | 'registry_form';
+export type PortalTab = 'dashboard' | 'lft_dashboard' | 'brgy_dashboard' | 'map' | 'gis_measure' | 'eartags' | 'subsidies' | 'reports' | 'accounts' | 'photos' | 'evaluation' | 'settings' | 'legal_decrees' | 'barangays' | 'account' | 'registry_form' | 'harvest' | 'crop_health' | 'activity';
 
 export type SubsidyCategory = 'Seedlings / Seeds' | 'Fertilizer' | 'Farm Input Pack' | 'Cash / Voucher';
 

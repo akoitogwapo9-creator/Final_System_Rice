@@ -1,5 +1,6 @@
 import {StaffSecurity} from './components/StaffSecurity';
 import { OfficeAuditView } from './views/OfficeAuditView';
+import { ActivityLogView, CropHealthView, HarvestReadyView } from './views/OfficeViews';
 import { pageNames, useLivePage, VisitorPresence } from './components/LivePage';
 import { LandingPage } from './components/LandingPage';
 import { groupRegistryRows } from './data/officeRegistry';
@@ -258,7 +259,7 @@ const AppContent: React.FC = () => {
         } else if (tabParam === 'evaluation' && currentUser) {
           setActiveTab('evaluation');
           setViewMode('portal');
-        } else if (tabParam && ['dashboard', 'lft_dashboard', 'brgy_dashboard', 'map', 'gis_measure', 'eartags', 'subsidies', 'reports', 'accounts', 'photos', 'settings', 'legal_decrees', 'barangays', 'account', 'registry_form'].includes(tabParam)) {
+        } else if (tabParam && ['dashboard', 'lft_dashboard', 'brgy_dashboard', 'map', 'gis_measure', 'eartags', 'subsidies', 'reports', 'accounts', 'photos', 'settings', 'legal_decrees', 'barangays', 'account', 'registry_form', 'harvest', 'crop_health', 'activity'].includes(tabParam)) {
           if (!currentUser && !PUBLIC_PORTAL_TABS.includes(tabParam as PortalTab)) {
             setIsLoginModalOpen(true);
             setViewMode('landing');
@@ -425,6 +426,9 @@ const AppContent: React.FC = () => {
       case 'barangays': return 'Manage Silago Barangays';
       case 'account': return 'My Account & Profile Settings';
       case 'registry_form': return 'Form Customization';
+      case 'harvest': return 'Ready for Harvest';
+      case 'crop_health': return 'Barangay Crop Health';
+      case 'activity': return 'Activity Log';
       default:
         return t('common.appTitle', 'Rice Farm Registry and Georeferencing');
     }
@@ -882,6 +886,10 @@ const AppContent: React.FC = () => {
                   }}
                 />
               )}
+
+              {activeTab === 'harvest' && currentUser && <HarvestReadyView onSelectParcel={(parcel) => setSelectedParcel(parcel)} />}
+              {activeTab === 'crop_health' && currentUser && <CropHealthView onOpenHarvest={() => setActiveTab('harvest')} />}
+              {activeTab === 'activity' && currentUser && <ActivityLogView />}
 
               {activeTab === 'subsidies' && currentUser && (
                 <div className="space-y-4">

@@ -15,7 +15,7 @@ const barangays = ['Catmon', 'Tubod', 'Imelda', 'Balagawan', 'Mercedes'];
 const farmers = Array.from({ length: 230 }, (_, i) => ({
   id: `TEST-${i + 1}`, farmer_group_id: `F${i + 1}`, farm_label: 'Farm 1', farmer_name: `SAMPLE${String(i + 1).padStart(3, '0')}, FARMER`, barangay: barangays[i % 5],
   rsbsa_number: 'NO RSBSA', area_ha: [0.4, 0.9, 1.5, 2.5, 4][i % 5], lat: 10.4 + i / 1000, lng: 125.1, ecosystem: 'Irrigated Lowland (NIA)', variety: i % 2 ? 'NSIC Rc 222' : 'NSIC Rc 160',
-  seed_type: 'INBRED', farmer_verification_status: 'Verified by MAO', parcel_verification_status: 'Verified by MAO', is_archived: false, planting_date: '', created_at: day(-400), updated_at: day(-1),
+  seed_type: 'INBRED', farmer_verification_status: 'Verified by MAO', parcel_verification_status: 'Verified by MAO', is_archived: false, planting_date: i === 20 ? day(-130) : i === 21 ? day(-105) : '', created_at: day(-400), updated_at: day(-1),
   seasonal_records: i < 12 ? [{ id: 'S' + i, season: 'Wet Season (WS) 2026', seedVariety: i % 2 ? 'NSIC Rc 222' : 'NSIC Rc 160', seedType: 'INBRED', plantingDate: day(-240), actualHarvestDate: day(-125),
     harvestedAreaHa: 1, actualProductionVolumeMt: i % 2 ? 5.8 : 4.4, productionStatus: 'Harvest Completed', recordedAt: new Date(Date.now() - i * 3600000).toISOString(), lftOfficerName: 'Sample LFT' }] : []
 }));
@@ -57,7 +57,13 @@ function answer(request) {
   const name = url.pathname.split('/').pop();
   if (url.pathname.includes('/rpc/')) return { json: calls[name] ?? null };
   if (!url.pathname.startsWith('/rest/v1/')) return null;
-  if (request.method() !== 'GET') { writes.push({ name, body: request.postDataJSON() }); return { status: 201, json: [] }; }
+  if (request.method() !== 'GET') {
+    const body = request.postDataJSON();
+    writes.push({ name, body });
+    if (name !== 'farmers') return { status: 201, json: [] };
+    const saved = [body].flat().map(row => ({ ...farmers.find(item => item.id === row.id), ...row }));
+    return { status: 201, json: request.headers().accept?.includes('pgrst.object') ? saved[0] : saved };
+  }
   const key = url.searchParams.get('key')?.replace(/^eq\./, '');
   let rows = name === 'system_settings' ? Object.entries(settings).map(([k, value]) => ({ key: k, value })).filter(row => !key || row.key === key) : name === 'app_settings' ? [] : tables[name] || [];
   const offset = Number(url.searchParams.get('offset') || 0);
@@ -132,6 +138,33 @@ try {
     await fits('Records');
     await shot('records');
 
+    const open = async name => { if (width < 1024) await page.getByTitle('Open Navigation Menu').click(); await page.getByRole('button', { name }).click(); };
+    await open(/^Ready for Harvest/);
+    await page.getByText(/23 days late/).waitFor();
+    await page.getByRole('button', { name: 'Schedule harvest' }).first().click();
+    await page.getByLabel('Buyer').fill('Sample Cooperative');
+    await page.getByRole('button', { name: 'Save schedule' }).click();
+    await page.getByText(/buyer Sample Cooperative/).waitFor();
+    await page.getByRole('button', { name: 'Print slip' }).waitFor();
+    assert.ok(writes.some(write => write.name === 'farmers' && JSON.stringify(write.body).includes('Sample Cooperative')), 'Schedule was not saved');
+    await fits('Ready for Harvest');
+    await shot('harvest');
+
+    await open('Barangay Crop Health');
+    await page.getByRole('button', { name: 'Yellow', exact: true }).click();
+    await page.getByRole('heading', { name: 'Catmon' }).waitFor();
+    await page.getByRole('button', { name: 'All levels' }).click();
+    await fits('Crop health');
+    await shot('health');
+
+    await open('Activity Log');
+    await page.getByLabel('Module').selectOption('Distribution');
+    await page.getByText('Release: CERTIFIED SEED, 1 bag').waitFor();
+    await page.getByRole('heading', { name: '1 entry' }).waitFor();
+    await page.getByRole('button', { name: 'Clear filters' }).click();
+    await fits('Activity log');
+    await shot('activity');
+
     if (width < 1024) await page.getByTitle('Open Navigation Menu').click();
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
     await page.getByRole('button', { name: /Landing Page/ }).first().click();
@@ -143,7 +176,7 @@ try {
     await fits('Settings');
     await shot('settings');
     assert.deepEqual(errors, []);
-    console.log('Landing, dashboard, priority list, release, records and notices passed at ' + width + 'px');
+    console.log('Landing, dashboard, priority list, release, records, harvest, crop health, activity and notices passed at ' + width + 'px');
     await page.close();
   }
 } finally { await browser.close(); }

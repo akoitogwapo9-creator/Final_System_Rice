@@ -6,7 +6,9 @@ export const pageNames: Record<PortalTab,string> = {
  dashboard:'Dashboard',lft_dashboard:'LFT dashboard',brgy_dashboard:'Barangay dashboard',
  map:'Rice map',gis_measure:'GIS measure',eartags:'Farm records',subsidies:'Distribution',
  reports:'Reports',accounts:'Accounts',photos:'Media',evaluation:'Evaluation',settings:'Settings',
- legal_decrees:'Legal decrees',barangays:'Barangays',account:'My account',registry_form:'Form settings'
+ legal_decrees:'Legal decrees',barangays:'Barangays',account:'My account',registry_form:'Form settings',
+ // The presence service accepts a fixed list of names, so newer pages report the closest one.
+ harvest:'Farm records',crop_health:'Farm records',activity:'Reports'
 };
 
 export function useLivePage(section:string){

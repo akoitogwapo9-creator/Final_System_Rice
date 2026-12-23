@@ -2,6 +2,7 @@ import { formatRegistryName } from '../data/registryPreferences';
 import { SeasonProductionPanel } from '../components/SeasonProductionPanel';
 import { LatestUpdates, OfficeTasks } from '../components/FieldActivity';
 import { farmerKey } from '../data/officeRegistry';
+import { printOfficeDocument } from '../utils/officeDistribution';
 import React, { useMemo, useState } from 'react';
 import { useApp } from '../context/AppContext';
 import { BARANGAYS, getBarangayLabel, getBarangayZone, getBarangayClassifications, getBarangayPublicSector, getPublicSectorLabel, matchBarangay } from '../data/barangays';
@@ -15,6 +16,7 @@ import {
   MapPin,
   MapPinned,
   Plus,
+  Printer,
   Sprout,
   Users,
   Wheat
@@ -272,6 +274,16 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   const selectedName = selectedBarangay === 'ALL' ? 'All 15 Barangays' : selectedBarangay.startsWith('SECTOR:') ?
     getPublicSectorLabel(selectedBarangay === 'SECTOR:coastal' ? 'coastal' : 'inland', landingPageConfig) : `Brgy. ${selectedBarangay}`;
 
+  const printSummary = () => printOfficeDocument({
+    title: 'Rice Registry Summary',
+    sections: [
+      { title: `${selectedName}, ${new Date().toLocaleDateString('en-PH', { dateStyle: 'long' })}`, rows: [['Measure', 'Value', 'Note'], ...kpiItems.map((item) => [item.label, item.value, item.note])] },
+      { title: 'Crop stages', rows: [['Stage', 'Farms'], ...getSegments('crop', visibleParcels).map((stage) => [stage.name, stage.value])] },
+      { title: 'Barangays', rows: [['Barangay', 'Farms', 'Area (ha)'], ...barangayStats.map((row) => [getBarangayLabel(row.barangay.name, barangayProfiles), row.count, row.area.toFixed(2)])] }
+    ],
+    signatories: ['Prepared by', 'Municipal Agriculturist']
+  });
+
   const exportMasterlist = () => {
     const headers = [
       'Registry ID',
@@ -319,6 +331,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           <p className="mt-1 text-xs text-slate-500">{selectedName}. {totalYield.toFixed(2)} MT projected, {todayCount} registered today, {activeLfts} active LFT {activeLfts === 1 ? 'officer' : 'officers'}.</p>
         </div>
         <div className="flex flex-wrap items-center gap-2.5 xl:max-w-xl xl:justify-end">
+          <button type="button" onClick={printSummary} className="gov-btn gov-btn-secondary"><Printer className="h-4 w-4" /> Print summary</button>
           {permissions.canExportDatabase && <button type="button" onClick={exportMasterlist} className="gov-btn gov-btn-secondary"><Download className="h-4 w-4" /> Export CSV</button>}
           <label className="flex items-center gap-2 rounded-xl border border-gov-line bg-white px-3 text-xs font-bold text-slate-600"><MapPin className="h-4 w-4" />Barangay
             <select value={selectedBarangay} onChange={(event) => setSelectedBarangay(event.target.value)} className="max-w-44 cursor-pointer border-0 bg-transparent py-2 text-xs font-extrabold text-gov-ink">
