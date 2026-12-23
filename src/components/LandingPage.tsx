@@ -28,6 +28,7 @@ import {
   Search
 } from 'lucide-react';
 import { PWAInstallButton } from './common/PWAInstallButton';
+import { landingText } from '../locales/landing';
 
 interface LandingPageProps {
   currentUser?: User;
@@ -89,6 +90,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
   currentUser, language, setLanguage, onOpenLogin,
   onNavigateToPortalTab
 }) => {
+  const t = (text: string) => landingText(language, text);
 
   type Published = {
     revision:string;
@@ -178,7 +180,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
   const isDarkCardText = landingPageConfig?.heroCardTextTheme === 'dark';
 
   return (
-    <div className="public-home min-h-screen bg-gov-canvas text-gov-ink font-sans flex flex-col selection:bg-gov-forest selection:text-white">
+    <div lang={language === 'CEB' ? 'ceb' : 'en'} className="public-home min-h-screen bg-gov-canvas text-gov-ink font-sans flex flex-col selection:bg-gov-forest selection:text-white">
       {/* Official Municipal Header Bar */}
       <header className="bg-white border-b border-gov-line sticky top-0 z-40">
         <div className="max-w-[1500px] mx-auto px-4 sm:px-8 py-3 flex items-center justify-between gap-4">
@@ -204,28 +206,28 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 onClick={() => scrollToSection('about-section')}
                 className="hover:text-gov-green transition cursor-pointer"
               >
-                About Office
+                {t('About Office')}
               </button>
               {registryPreferences.showBarangayDirectory && (<button
                 type="button"
                 onClick={() => scrollToSection('barangays-section')}
                 className="hover:text-gov-green transition cursor-pointer"
               >
-                15 Barangays
+                {t('15 Barangays')}
               </button>)}
               {registryPreferences.showLegalRepository && (<button
                 type="button"
                 onClick={() => scrollToSection('legal-decrees-section')}
                 className="hover:text-gov-green transition cursor-pointer"
               >
-                Legal Decrees
+                {t('Legal Decrees')}
               </button>)}
               <button
                 type="button"
                 onClick={() => scrollToSection('contact-section')}
                 className="hover:text-gov-green transition cursor-pointer"
               >
-                Contact &amp; Support
+                {t('Contact & Support')}
               </button>
             </div>
 
@@ -266,7 +268,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 <div className="flex items-center gap-2 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-xl">
                   <div className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
                   <div className="text-left leading-none">
-                    <span className="text-[9px] font-black text-emerald-800 uppercase block">Signed In</span>
+                    <span className="text-[9px] font-black text-emerald-800 uppercase block">{t('Signed In')}</span>
                     <span className="text-[11px] font-bold text-slate-800 max-w-[130px] truncate block">{currentUser.name}</span>
                   </div>
                 </div>
@@ -277,7 +279,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                   className="bg-[#1d5639] hover:bg-[#17432f] text-white font-bold px-3.5 py-2 rounded-xl flex items-center gap-1.5 transition shadow-xs cursor-pointer whitespace-nowrap text-xs"
                 >
                   <Shield className="w-3.5 h-3.5" />
-                  <span>Return to Portal</span>
+                  <span>{t('Return to Portal')}</span>
                   <ArrowRight className="w-3.5 h-3.5" />
                 </button>
               </div>
@@ -288,7 +290,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                   onClick={onOpenLogin}
                   className="bg-[#1d5639] hover:bg-[#17432f] text-white font-bold px-4 py-2 rounded-xl flex items-center gap-1.5 transition shadow-xs cursor-pointer whitespace-nowrap text-xs"
                 >
-                  <span>Sign In</span>
+                  <span>{t('Sign In')}</span>
                   <ArrowRight className="w-3.5 h-3.5" />
                 </button>
               </div>
@@ -299,7 +301,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               type="button"
               onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
               className="xl:hidden p-2 rounded-xl text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition cursor-pointer"
-              aria-label="Toggle Navigation Menu"
+              aria-label={t('Toggle Navigation Menu')}
             >
               {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
             </button>
@@ -311,7 +313,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
           <div className="xl:hidden bg-white border-b border-slate-200 px-4 py-4 space-y-3 animate-in slide-in-from-top duration-200">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">
-                Language Selection
+                {t('Language Selection')}
               </span>
               <div className="flex items-center border border-slate-300 rounded-lg overflow-hidden bg-slate-100 p-0.5">
                 <button
@@ -345,28 +347,28 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 onClick={() => scrollToSection('about-section')}
                 className="text-left py-2 px-3 rounded-xl hover:bg-slate-100 transition"
               >
-                About Municipal Office
+                {t('About Municipal Office')}
               </button>
               {registryPreferences.showBarangayDirectory && (<button
                 type="button"
                 onClick={() => scrollToSection('barangays-section')}
                 className="text-left py-2 px-3 rounded-xl hover:bg-slate-100 transition"
               >
-                15 Rice Barangays
+                {t('15 Rice Barangays')}
               </button>)}
               {registryPreferences.showLegalRepository && (<button
                 type="button"
                 onClick={() => scrollToSection('legal-decrees-section')}
                 className="text-left py-2 px-3 rounded-xl hover:bg-slate-100 transition"
               >
-                Legal Decrees &amp; Ordinances
+                {t('Legal Decrees & Ordinances')}
               </button>)}
               <button
                 type="button"
                 onClick={() => scrollToSection('contact-section')}
                 className="text-left py-2 px-3 rounded-xl hover:bg-slate-100 transition"
               >
-                Contact &amp; Support
+                {t('Contact & Support')}
               </button>
             </div>
 
@@ -381,7 +383,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                   className="w-full bg-[#1d5639] hover:bg-[#17432f] text-white font-bold py-2.5 px-4 rounded-xl flex items-center justify-center gap-2 text-xs"
                 >
                   <Shield className="w-4 h-4" />
-                  <span>Return to Staff Portal ({currentUser.name})</span>
+                  <span>{t('Return to Staff Portal')} ({currentUser.name})</span>
                 </button>
               ) : (
                 <button
@@ -392,7 +394,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                     }}
                     className="w-full bg-[#1d5639] hover:bg-[#17432f] text-white font-bold py-2.5 px-4 rounded-xl flex items-center justify-center gap-2 text-xs"
                   >
-                    <span>Sign In with Credentials</span>
+                    <span>{t('Sign In with Credentials')}</span>
                     <ArrowRight className="w-4 h-4" />
                 </button>
               )}
@@ -436,22 +438,22 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             <div className="flex flex-wrap items-center gap-2">
               <span className="inline-flex items-center gap-1.5 rounded-sm border border-white/20 bg-white/10 px-3 py-1 text-[11px] font-semibold uppercase tracking-wider text-white">
                 <Shield className="w-3.5 h-3.5 text-amber-300" />
-                <span>{landingPageConfig?.heroBadge || 'OFFICIAL MUNICIPAL RICE FARM REGISTRY · SILAGO'}</span>
+                <span>{t(landingPageConfig?.heroBadge || 'OFFICIAL MUNICIPAL RICE FARM REGISTRY · SILAGO')}</span>
               </span>
               <span className="inline-flex items-center gap-1.5 rounded-sm border border-white/20 bg-black/20 px-3 py-1 text-[11px] font-semibold text-white/90">
                 <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
-                <span>{landingPageConfig?.heroPwaBadge || '100% Offline PWA Field Access Ready'}</span>
+                <span>{t(landingPageConfig?.heroPwaBadge || '100% Offline PWA Field Access Ready')}</span>
               </span>
             </div>
 
             {/* Big Headline */}
             <h1 className="max-w-4xl font-serif text-4xl font-bold leading-[1.06] tracking-tight text-white sm:text-5xl lg:text-[54px]">
-              {landingPageConfig?.heroHeadline || 'A clearer view of every rice farm in Silago.'}
+              {t(landingPageConfig?.heroHeadline || 'A clearer view of every rice farm in Silago.')}
             </h1>
 
             {/* Subtitle */}
             <p className="max-w-2xl text-base font-normal leading-relaxed text-white/80 sm:text-lg">
-              {landingPageConfig?.heroDescription || 'The Municipal Agriculture Office registry brings farmer records, georeferenced parcels, and field services together in one place.'}
+              {t(landingPageConfig?.heroDescription || 'The Municipal Agriculture Office registry brings farmer records, georeferenced parcels, and field services together in one place.')}
             </p>
 
             {/* Action Buttons */}
@@ -466,13 +468,13 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                     <Shield className="w-4 h-4" />
                     <span>
                       {currentUser.role === 'Central Admin'
-                        ? (landingPageConfig?.heroReturnBtnText || 'Return to Executive Dashboard')
-                        : (landingPageConfig?.heroReturnLftBtnText || 'Return to LFT Field Portal')}
+                        ? t(landingPageConfig?.heroReturnBtnText || 'Return to Executive Dashboard')
+                        : t(landingPageConfig?.heroReturnLftBtnText || 'Return to LFT Field Portal')}
                     </span>
                     <ArrowRight className="w-4 h-4" />
                   </button>
                   <span className="rounded border border-white/20 bg-black/20 px-3 py-2 text-xs font-medium text-white/85">
-                    Signed in as <strong className="text-white">{currentUser.name}</strong>
+                    {t('Signed in as')} <strong className="text-white">{currentUser.name}</strong>
                   </span>
                   {currentUser.role === 'Central Admin' && (
                     <button
@@ -482,7 +484,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                       title="Open Landing Page Content Settings"
                     >
                       <Sparkles className="w-3.5 h-3.5 text-amber-300" />
-                      <span>Customize Landing Page</span>
+                      <span>{t('Customize Landing Page')}</span>
                     </button>
                   )}
                 </div>
@@ -493,7 +495,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                     onClick={onOpenLogin}
                     className="inline-flex cursor-pointer items-center gap-2 rounded bg-white px-5 py-2.5 text-xs font-bold text-gov-forest shadow-sm transition hover:bg-gov-green-soft sm:text-sm"
                   >
-                    <span>{'Staff sign in'}</span>
+                    <span>{t('Staff sign in')}</span>
                     <ArrowRight className="w-4 h-4" />
                   </button>
                 </div>
@@ -586,30 +588,30 @@ export const LandingPage: React.FC<LandingPageProps> = ({
       </section>
 
       {/* Section: "FULL MUNICIPALITY COVERAGE" - All 15 Barangays */}
-      <FarmerBoard />
+      <FarmerBoard language={language} />
       {registryPreferences.showBarangayDirectory && (
       <section id="barangays-section" className="py-10 px-4 sm:px-6 max-w-7xl mx-auto w-full">
         {/* Header Row */}
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-6">
           <div>
             <span className="text-[11px] font-semibold text-gov-green uppercase tracking-widest block">
-              {landingPageConfig?.coverageTag || 'FULL MUNICIPALITY COVERAGE'}
+              {t(landingPageConfig?.coverageTag || 'FULL MUNICIPALITY COVERAGE')}
             </span>
             <h2 className="font-serif font-bold text-2xl sm:text-3xl text-gov-ink tracking-tight mt-1">
-              {landingPageConfig?.coverageTitle || 'All 15 Barangays of Silago'}
+              {t(landingPageConfig?.coverageTitle || 'All 15 Barangays of Silago')}
             </h2>
             <p className="text-xs text-gov-muted mt-1">
-              Explore the barangays by coastal or inland sector.
+              {t('Explore the barangays by coastal or inland sector.')}
             </p>
           </div>
 
-          <div className="flex flex-wrap gap-2" role="group" aria-label="Filter barangays by public sector">
+          <div className="flex flex-wrap gap-2" role="group" aria-label={t('Filter barangays by public sector')}>
             {(['all', 'coastal', 'inland'] as const).map((sector) => (
               <button type="button" key={sector} aria-pressed={barangayFilter === sector} onClick={() => setBarangayFilter(sector)}
                 className={`rounded-full border px-4 py-2 text-sm font-semibold transition ${barangayFilter === sector
                   ? 'border-gov-forest bg-gov-forest text-white'
                   : 'border-slate-300 bg-white text-slate-800 hover:border-gov-green hover:bg-emerald-50'}`}>
-                {sector === 'all' ? landingPageConfig?.filterAllLabel?.trim() || `All (${liveBarangays.length})` : getPublicSectorLabel(sector, landingPageConfig)}
+                {t(sector === 'all' ? landingPageConfig?.filterAllLabel?.trim() || `All (${liveBarangays.length})` : getPublicSectorLabel(sector, landingPageConfig))}
               </button>
             ))}
           </div>
@@ -617,7 +619,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
 
         {/* 15 Barangay Cards Grid */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
-          {!filteredBarangays.length && <p className="text-sm text-slate-600 sm:col-span-2">No barangays are assigned to this sector.</p>}
+          {!filteredBarangays.length && <p className="text-sm text-slate-600 sm:col-span-2">{t('No barangays are assigned to this sector.')}</p>}
           {filteredBarangays.map((b) => {
             const ecoStyle = getEcosystemBadgeStyle(b.terrain);
             return (
@@ -628,23 +630,23 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 <span className="flex items-start justify-between gap-2">
                   <span className="font-semibold text-xs sm:text-sm text-gov-ink group-hover:text-gov-green transition">
                     {getBarangayLabel(b.name, barangayProfiles)}
-                    <span className="mt-1 block text-xs font-medium text-gov-muted">{getBarangayZone(b.name, barangayProfiles)}</span>
+                    <span className="mt-1 block text-xs font-medium text-gov-muted">{t(getBarangayZone(b.name, barangayProfiles))}</span>
                   </span>
                   <span className={`w-2.5 h-2.5 rounded-full shrink-0 mt-1 transition-all ${ecoStyle.dotClass}`} />
                 </span>
 
                 {!!b.purokNames?.length && <details className="text-xs text-emerald-900">
-                  <summary className="cursor-pointer font-semibold">View purok names ({b.purokNames.length})</summary>
+                  <summary className="cursor-pointer font-semibold">{t('View purok names')} ({b.purokNames.length})</summary>
                   <ul className="mt-2 list-disc pl-4 space-y-1">{b.purokNames.map(n=><li className="break-words" key={n}>{n}</li>)}</ul>
                 </details>}
                 {/* Bottom: Puroks & Dynamic Ecosystem Pill Badge */}
                 <span className="flex flex-wrap items-center justify-between gap-2 text-xs pt-2 border-t border-gov-line/60">
                   <span className="text-gov-muted font-medium">
-                    {b.puroks} {b.puroks === 1 ? 'Purok' : 'Puroks'}
+                    {b.puroks} {b.puroks === 1 || language === 'CEB' ? 'Purok' : 'Puroks'}
                   </span>
                   <span className={`px-2 py-0.5 rounded-sm text-[11px] font-semibold flex items-center gap-1 ${ecoStyle.badgeClass}`}>
                     <span className="text-xs leading-none">{ecoStyle.icon}</span>
-                    <span>{b.terrain}</span>
+                    <span>{t(b.terrain)}</span>
                   </span>
                 </span>
               </article>
@@ -659,13 +661,13 @@ export const LandingPage: React.FC<LandingPageProps> = ({
         <div className="bg-gov-forest border border-gov-forest-dark rounded p-7 sm:p-9 text-white flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
           <div className="space-y-1.5">
             <span className="text-amber-300 font-semibold text-[11px] uppercase tracking-widest block">
-              {landingPageConfig?.lftBannerTag || 'LGU SILAGO FIELD OPERATIONS'}
+              {t(landingPageConfig?.lftBannerTag || 'LGU SILAGO FIELD OPERATIONS')}
             </span>
             <h3 className="font-serif font-bold text-2xl sm:text-3xl text-white">
-              {landingPageConfig?.lftBannerTitle || 'Are you an assigned Local Farm Technician (LFT)?'}
+              {t(landingPageConfig?.lftBannerTitle || 'Are you an assigned Local Farm Technician (LFT)?')}
             </h3>
             <p className="text-xs sm:text-sm text-white/75 max-w-xl">
-              {landingPageConfig?.lftBannerDesc || "Log in to record today's parcel registrations, check irrigation buffers, and print your barangay rice reports."}
+              {t(landingPageConfig?.lftBannerDesc || "Log in to record today's parcel registrations, check irrigation buffers, and print your barangay rice reports.")}
             </p>
           </div>
 
@@ -674,7 +676,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             onClick={onOpenLogin}
             className="bg-[#1d5639] hover:bg-[#17432f] text-white font-bold text-xs sm:text-sm px-6 py-3 rounded-xl transition shadow-md whitespace-nowrap cursor-pointer shrink-0"
           >
-            {currentUser ? 'Return to Staff Portal' : landingPageConfig?.lftBannerBtn || 'Sign In to Staff Portal →'}
+            {t(currentUser ? 'Return to Staff Portal' : landingPageConfig?.lftBannerBtn || 'Sign In to Staff Portal →')}
           </button>
         </div>
       </section>
@@ -685,13 +687,13 @@ export const LandingPage: React.FC<LandingPageProps> = ({
           {(landingPageConfig?.mandateCards || []).map((card) => (
             <div key={card.id} className="space-y-2 p-5 bg-white/70 border border-slate-200/80 rounded-2xl shadow-xs hover:border-emerald-300 transition">
               <span className="text-emerald-700 font-bold text-xs uppercase tracking-wider block">
-                {card.tag}
+                {t(card.tag)}
               </span>
               <h3 className="font-serif font-bold text-base sm:text-lg text-[#173b2c]">
-                {card.title}
+                {t(card.title)}
               </h3>
               <p className="text-xs text-slate-600 leading-relaxed">
-                {card.description}
+                {t(card.description)}
               </p>
             </div>
           ))}
@@ -706,13 +708,13 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             <div>
               <span className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-700 uppercase tracking-wider">
                 <Scale className="w-3.5 h-3.5" />
-                <span>OFFICIAL LAW &amp; POLICY REGISTRY</span>
+                <span>{t('OFFICIAL LAW & POLICY REGISTRY')}</span>
               </span>
               <h2 className="font-serif font-black text-2xl sm:text-3xl text-[#173b2c] tracking-tight mt-1">
-                Rice Legal Decrees &amp; Ordinances
+                {t('Rice Legal Decrees & Ordinances')}
               </h2>
               <p className="text-xs text-slate-500 mt-1 max-w-2xl">
-                Enacted municipal ordinances, executive orders, Sangguniang Bayan resolutions, and DA mandates governing Silago&apos;s rice farms, irrigation buffers, and certified seed programs.
+                {t("Enacted municipal ordinances, executive orders, Sangguniang Bayan resolutions, and DA mandates governing Silago's rice farms, irrigation buffers, and certified seed programs.")}
               </p>
             </div>
 
@@ -723,7 +725,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                   type="text"
                   value={decreeQuery}
                   onChange={(e) => setDecreeQuery(e.target.value)}
-                  placeholder="Search ordinance or law..."
+                  placeholder={t('Search ordinance or law...')}
                   className="pl-8 pr-3 py-2 w-56 rounded-xl border border-slate-200 bg-slate-50 text-xs text-slate-800 placeholder:text-slate-400 focus:bg-white focus:border-emerald-500 focus:outline-none"
                 />
               </div>
@@ -744,7 +746,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                     : 'bg-slate-50 text-slate-600 border-slate-200 hover:border-emerald-300'
                 }`}
               >
-                {cat}
+                {t(cat)}
               </button>
             ))}
           </div>
@@ -777,9 +779,9 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                     </p>
                   </div>
                   <div className="pt-2.5 border-t border-slate-200/70 flex items-center justify-between text-[11px] font-bold text-emerald-700">
-                    <span>{decree.category}</span>
+                    <span>{t(decree.category)}</span>
                     <span className="inline-flex items-center gap-1 group-hover:translate-x-0.5 transition">
-                      Read Provisions <ArrowRight className="w-3 h-3" />
+                      {t('Read Provisions')} <ArrowRight className="w-3 h-3" />
                     </span>
                   </div>
                 </article>
@@ -787,7 +789,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             </div>
           ) : (
             <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50 p-10 text-center text-xs text-slate-500">
-              No legal decrees match your current filter. Try selecting &ldquo;All Documents&rdquo; or clearing your search.
+              {t('No legal decrees match your current filter. Try selecting “All Documents” or clearing your search.')}
             </div>
           )}
         </div>
@@ -816,7 +818,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
           {/* Column 2: Quick Navigation */}
           <div className="space-y-2.5">
             <h4 className="font-bold text-white uppercase tracking-wider text-xs">
-              {landingPageConfig?.footerNavTitle || 'QUICK NAVIGATION'}
+              {t(landingPageConfig?.footerNavTitle || 'QUICK NAVIGATION')}
             </h4>
             <ul className="space-y-2 text-slate-400">
               <li>
@@ -825,7 +827,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                   onClick={() => scrollToSection('about-section')}
                   className="hover:text-white transition cursor-pointer"
                 >
-                  {landingPageConfig?.footerNavAbout || 'About the Office'}
+                  {t(landingPageConfig?.footerNavAbout || 'About the Office')}
                 </button>
               </li>
               <li>
@@ -834,7 +836,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                   onClick={() => scrollToSection('barangays-section')}
                   className="hover:text-white transition cursor-pointer"
                 >
-                  {landingPageConfig?.footerNavDirectory || '15 Barangays Directory'}
+                  {t(landingPageConfig?.footerNavDirectory || '15 Barangays Directory')}
                 </button>)}
               </li>
               <li>
@@ -843,7 +845,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                   onClick={() => scrollToSection('legal-decrees-section')}
                   className="hover:text-white transition cursor-pointer"
                 >
-                  Legal Decrees &amp; Ordinances
+                  {t('Legal Decrees & Ordinances')}
                 </button>)}
               </li>
             </ul>
@@ -852,7 +854,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
           {/* Column 3: Office Hours & Hotline (Dynamic Central Admin Link) */}
           {Object.values(officeContactInfo).some(Boolean) && (<div className="space-y-2.5">
             <h4 className="font-bold text-white uppercase tracking-wider text-xs">
-              {officeContactInfo.hotline || officeContactInfo.mobile ? 'OFFICE HOURS & HOTLINE' : 'OFFICE CONTACT'}
+              {officeContactInfo.hotline || officeContactInfo.mobile ? t('OFFICE HOURS & HOTLINE') : t('OFFICE CONTACT')}
             </h4>
             <ul className="space-y-2.5 text-slate-400">
                {officeContactInfo.schedule && <li className="flex items-start gap-2"><Clock size={15}/>{officeContactInfo.schedule}</li>}
@@ -868,10 +870,10 @@ export const LandingPage: React.FC<LandingPageProps> = ({
           {/* Column 4: Portal Access */}
           <div className="space-y-2.5">
             <h4 className="font-bold text-white uppercase tracking-wider text-xs">
-              {landingPageConfig?.footerPortalAccessTitle || 'PORTAL ACCESS'}
+              {t(landingPageConfig?.footerPortalAccessTitle || 'PORTAL ACCESS')}
             </h4>
             <p className="text-slate-400 leading-relaxed">
-              {landingPageConfig?.footerPortalAccessDesc || 'Restricted to authorized Municipal Agriculture Office staff and designated Local Farm Technicians (LFT).'}
+              {t(landingPageConfig?.footerPortalAccessDesc || 'Restricted to authorized Municipal Agriculture Office staff and designated Local Farm Technicians (LFT).')}
             </p>
             {currentUser ? (
               <button
@@ -880,7 +882,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 className="bg-[#16a34a] hover:bg-[#15803d] text-white font-bold text-xs w-full py-2.5 rounded-xl transition flex items-center justify-center gap-1.5 cursor-pointer shadow-xs mt-2"
               >
                 <Shield className="w-3.5 h-3.5" />
-                <span>{landingPageConfig?.footerPortalAccessBtn || 'Return to Portal'}</span>
+                <span>{t(landingPageConfig?.footerPortalAccessBtn || 'Return to Portal')}</span>
                 <ArrowRight className="w-3.5 h-3.5" />
               </button>
             ) : (
@@ -889,7 +891,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 onClick={onOpenLogin}
                 className="bg-[#1d5639] hover:bg-[#17432f] text-white font-bold text-xs w-full py-2.5 rounded-xl transition flex items-center justify-center gap-1.5 cursor-pointer shadow-xs mt-2"
               >
-                <span>{landingPageConfig?.heroSignInBtnText || 'Sign In to System'}</span>
+                <span>{t(landingPageConfig?.heroSignInBtnText || 'Sign In to System')}</span>
                 <ArrowRight className="w-3.5 h-3.5" />
               </button>
             )}
@@ -910,7 +912,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse shrink-0" />
             <div className="text-left leading-tight">
               <span className="text-[9px] uppercase font-black text-emerald-400 tracking-wider block">
-                Session Active ({currentUser.role})
+                {t('Session Active')} ({currentUser.role})
               </span>
               <span className="text-xs font-bold text-slate-200 block truncate max-w-[140px] sm:max-w-[200px]">
                 {currentUser.name}
@@ -922,7 +924,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             onClick={() => onNavigateToPortalTab(currentUser.role === 'Central Admin' ? 'dashboard' : 'map')}
             className="px-3.5 py-1.5 bg-blue-600 hover:bg-blue-500 text-white rounded-xl text-xs font-bold transition flex items-center gap-1.5 shadow-md cursor-pointer whitespace-nowrap"
           >
-            <span>Go to Portal</span>
+            <span>{t('Go to Portal')}</span>
             <ArrowRight className="w-3.5 h-3.5" />
           </button>
         </div>
@@ -949,11 +951,11 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                     </span>
                   )}
                   <span className="text-[11px] font-semibold text-emerald-200">
-                    {selectedDecreeModal.category}
+                    {t(selectedDecreeModal.category)}
                   </span>
                   {selectedDecreeModal.dateEnacted && (
                     <span className="text-[11px] text-emerald-300/80">
-                      · Enacted {selectedDecreeModal.dateEnacted}
+                      · {t('Enacted')} {selectedDecreeModal.dateEnacted}
                     </span>
                   )}
                 </div>
@@ -965,7 +967,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 type="button"
                 onClick={() => setSelectedDecreeModal(null)}
                 className="p-1.5 rounded-xl text-emerald-200 hover:text-white hover:bg-white/10 cursor-pointer shrink-0"
-                aria-label="Close decree dialog"
+                aria-label={t('Close decree dialog')}
               >
                 <X className="w-5 h-5" />
               </button>
@@ -987,7 +989,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 onClick={() => setSelectedDecreeModal(null)}
                 className="px-4 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-xs font-bold cursor-pointer"
               >
-                Close
+                {t('Close')}
               </button>
             </div>
           </div>

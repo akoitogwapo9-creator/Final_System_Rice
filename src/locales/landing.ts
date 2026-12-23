@@ -1,0 +1,143 @@
+import type { Language } from '../types';
+
+// Keyed by the English text, so wording the office customizes is shown as written.
+export const CEBUANO: Record<string, string> = {
+  // Navigation
+  'About Office': 'Bahin sa Opisina',
+  'About Municipal Office': 'Bahin sa Opisina sa Munisipyo',
+  'About the Office': 'Bahin sa Opisina',
+  '15 Barangays': '15 ka Barangay',
+  '15 Rice Barangays': '15 ka Barangay nga Humayan',
+  '15 Barangays Directory': 'Direktoryo sa 15 ka Barangay',
+  'Legal Decrees': 'Mga Balaod',
+  'Legal Decrees & Ordinances': 'Mga Balaod ug Ordinansa',
+  'Contact & Support': 'Kontak ug Tabang',
+  'Language Selection': 'Pagpili sa Pinulongan',
+  'Toggle Navigation Menu': 'Ablihi o sirad-i ang menu',
+  'QUICK NAVIGATION': 'DALI NGA PAG-ADTO',
+
+  // Sign in
+  'Sign In': 'Sulod',
+  'Staff sign in': 'Pagsulod sa kawani',
+  'Sign In with Credentials': 'Sulod gamit ang account',
+  'Sign In as Central Admin': 'Sulod isip Central Admin',
+  'Sign In to System': 'Sulod sa Sistema',
+  'Sign In to Staff Portal →': 'Sulod sa Portal sa Kawani →',
+  'Signed In': 'Nakasulod',
+  'Signed in as': 'Nakasulod isip',
+  'Return to Portal': 'Balik sa Portal',
+  'Return to Staff Portal': 'Balik sa Portal sa Kawani',
+  'Return to Executive Dashboard': 'Balik sa Executive Dashboard',
+  'Return to LFT Field Portal': 'Balik sa LFT Field Portal',
+  'Go to Portal': 'Adto sa Portal',
+  'Customize Landing Page': 'Usba ang Landing Page',
+  'Session Active': 'Aktibo ang Sesyon',
+  'PORTAL ACCESS': 'PAGSULOD SA PORTAL',
+  'Restricted to authorized Municipal Agriculture Office staff and designated Local Farm Technicians (LFT).':
+    'Alang lamang sa awtorisadong kawani sa Municipal Agriculture Office ug gitudlo nga Local Farm Technicians (LFT).',
+
+  // Hero
+  'OFFICIAL MUNICIPAL RICE FARM REGISTRY · SILAGO': 'OPISYAL NGA REHISTRO SA HUMAYAN SA MUNISIPYO · SILAGO',
+  '100% Offline PWA Field Access Ready': 'Magamit sa uma bisan walay internet',
+  'A clearer view of every rice farm in Silago.': 'Mas klaro nga pagtan-aw sa matag humayan sa Silago.',
+  'The Municipal Agriculture Office registry brings farmer records, georeferenced parcels, and field services together in one place.':
+    'Gitigom sa rehistro sa Municipal Agriculture Office ang rekord sa mga mag-uuma, namapa nga mga luna, ug serbisyo sa uma sa usa ka lugar.',
+
+  // Farmer board
+  'Our rice fields': 'Ang atong mga basakan',
+  'Farmers': 'Mga mag-uuma',
+  'Farm lots': 'Mga luna',
+  'Hectares': 'Ektarya',
+  'Active registry · Last farm update': 'Aktibo nga rehistro · Kataposang update sa uma',
+  'Registry totals unavailable': 'Dili makuha ang kinatibuk-an sa rehistro',
+  'Illustration of rice paddies and hills at sunrise': 'Hulagway sa basakan ug kabungtoran sa pagsubang sa adlaw',
+  'Farm weather': 'Panahon sa uma',
+  '7-day outlook · Rainfall, high temperature and maximum wind':
+    'Tan-aw sa 7 ka adlaw · Ulan, kinatas-ang temperatura ug kinakusgang hangin',
+  'Retrieved': 'Nakuha',
+  'Barangay estimate. Planning flags at 20 mm rain, 35°C or 35 km/h. Check PAGASA for official warnings.':
+    'Banabana sa barangay. Adunay pahimangno sa 20 mm nga ulan, 35°C o 35 km/h. Susiha ang PAGASA alang sa opisyal nga pasidaan.',
+  'Forecast unavailable.': 'Dili makuha ang taho sa panahon.',
+  'Retry': 'Sulayi pag-usab',
+  'Loading forecast…': 'Gikuha ang taho sa panahon…',
+  'Rain · check drainage': 'Ulan · susiha ang kanal',
+  'Heat · check water supply': 'Init · susiha ang tubig',
+  'Wind · inspect standing crop': 'Hangin · susiha ang tanom',
+  'Who can receive seed and fertilizer?': 'Kinsa ang makadawat sa binhi ug abono?',
+  'Ask your LFT or the MAO about active programs in your barangay. If supplies are short, have your need, planting date and earlier assistance checked against the program rules. Registration is not a guarantee. Ask for a receipt, and have the MAO check any record that is wrong.':
+    'Pangutana sa LFT o MAO bahin sa aktibong programa sa inyong barangay. Kung kulang ang suplay, ipasusi ang panginahanglan, petsa sa pagtanom ug naunang nadawat base sa lagda sa programa. Dili garantiya ang pagparehistro. Pangayo ug resibo ug ipasusi sa MAO kung sayop ang rekord.',
+  'When is the harvest?': 'Kanus-a ang ani?',
+  'Rice variety': 'Klase sa humay',
+  'Choose your variety': 'Pilia ang klase sa humay',
+  'Planting date': 'Petsa sa pagtanom',
+  'Weather flags overlap your growing window. Check field conditions with your LFT before scheduling fieldwork.':
+    'Adunay pahimangno sa panahon samtang nagtubo ang tanom. Susiha ang kahimtang sa uma uban sa inyong LFT sa dili pa mag-iskedyul sa trabaho.',
+  'Newly Planted': 'Bag-ong Gitanom',
+  'Vegetative Stage': 'Yugto sa Pagtubo',
+  'Reproductive Stage': 'Yugto sa Pagpamuswak',
+  'Ripening / Maturity Stage': 'Yugto sa Pagkahinog',
+  'Harvest Ready / Post-Harvest': 'Andam na Anihon / Human sa Ani',
+  'Estimated harvest': 'Banabana nga ani',
+  'days from planting. Confirm in the field.': 'ka adlaw gikan sa pagtanom. Susiha sa uma.',
+  'Select a variety and planting date for an estimate. Your entries stay on this device.':
+    'Pilia ang klase sa humay ug petsa sa pagtanom aron makita ang banabana. Magpabilin niini nga device ang imong gisulat.',
+
+  // Barangays
+  'FULL MUNICIPALITY COVERAGE': 'TIBUOK MUNISIPYO',
+  'All 15 Barangays of Silago': 'Ang 15 ka Barangay sa Silago',
+  'Explore the barangays by coastal or inland sector.': 'Tan-awa ang mga barangay sa baybayon o sa sulod nga bahin.',
+  'Filter barangays by public sector': 'Pilia ang mga barangay sumala sa sektor',
+  'All (15)': 'Tanan (15)',
+  'Coastal Sectors': 'Sa Baybayon',
+  'Inland & Irrigated': 'Sulod ug may Irigasyon',
+  'No barangays are assigned to this sector.': 'Walay barangay nga nahimutang niini nga sektor.',
+  'View purok names': 'Tan-awa ang ngalan sa mga purok',
+  'Coastal': 'Baybayon',
+  'Upland': 'Kabukiran',
+  'Unclassified': 'Wala pa maklasipika',
+
+  // Field technicians
+  'LGU SILAGO FIELD OPERATIONS': 'OPERASYON SA UMA SA LGU SILAGO',
+  'Are you an assigned Local Farm Technician (LFT)?': 'Ikaw ba ang gitudlo nga Local Farm Technician (LFT)?',
+  "Log in to record today's parcel registrations, check irrigation buffers, and print your barangay rice reports.":
+    'Sulod aron irekord ang mga luna karong adlawa, susihon ang irigasyon, ug i-print ang taho sa humay sa inyong barangay.',
+
+  // Mandate cards
+  'MUNICIPAL MANDATE': 'MANDATO SA MUNISIPYO',
+  'Rice Production & Sustainable Farm Security': 'Produksyon sa Humay ug Malungtarong Pag-uma',
+  "Silago's rice industry is governed under modern agricultural initiatives, providing farm mechanization, certified inbred/hybrid palay seed distribution, and continuous field crop health audits.":
+    'Gidumala ang industriya sa humay sa Silago pinaagi sa modernong programa sa agrikultura: makinarya sa uma, pag-apod-apod sa sertipikadong inbred ug hybrid nga binhi, ug padayon nga pagsusi sa tanom.',
+  'ACADEMIC PARTNERSHIPS': 'KAUBAN NGA TULUNGHAAN',
+  'Developed in coordination with Southern Leyte State University Agricultural Extension, this GIS geospatial registry empowers LFT technicians and barangay coordinators with real-time field mapping.':
+    'Gihimo uban sa Southern Leyte State University Agricultural Extension, kini nga rehistro nga GIS makatabang sa mga LFT ug koordinetor sa barangay sa pagmapa sa uma.',
+  'SURVEILLANCE ZONING': 'PAGBANTAY SA SONA',
+  'Silago maintains continuous agricultural monitoring, NIA communal irrigation management, and field assistance checkpoints ensuring food security and high palay yields for all residents.':
+    'Padayon ang Silago sa pagbantay sa agrikultura, pagdumala sa komunal nga irigasyon sa NIA, ug pagtabang sa uma aron adunay igong pagkaon ug taas nga ani sa humay ang tanan.',
+
+  // Legal documents. Titles and provisions stay in their official language.
+  'OFFICIAL LAW & POLICY REGISTRY': 'OPISYAL NGA REHISTRO SA BALAOD UG POLISIYA',
+  'Rice Legal Decrees & Ordinances': 'Mga Balaod ug Ordinansa sa Humay',
+  "Enacted municipal ordinances, executive orders, Sangguniang Bayan resolutions, and DA mandates governing Silago's rice farms, irrigation buffers, and certified seed programs.":
+    'Mga ordinansa sa munisipyo, executive order, resolusyon sa Sangguniang Bayan, ug mando sa DA alang sa humayan, irigasyon, ug programa sa sertipikadong binhi sa Silago.',
+  'Search ordinance or law...': 'Pangitaa ang ordinansa o balaod...',
+  'All Documents': 'Tanang Dokumento',
+  'Municipal Ordinances': 'Mga Ordinansa sa Munisipyo',
+  'Resolutions': 'Mga Resolusyon',
+  'Executive Orders': 'Mga Executive Order',
+  'DA Memorandum Orders': 'Mga Memorandum Order sa DA',
+  'National Laws & References': 'Mga Nasudnong Balaod ug Reperensya',
+  'Read Provisions': 'Basaha ang Balaod',
+  'No legal decrees match your current filter. Try selecting “All Documents” or clearing your search.':
+    'Walay balaod nga mitugma. Pilia ang “Tanang Dokumento” o papasa ang gipangita.',
+  'Enacted': 'Gipasa',
+  'Close': 'Sirad-i',
+  'Close decree dialog': 'Sirad-i ang dokumento',
+
+  // Contact
+  'OFFICE HOURS & HOTLINE': 'ORAS SA OPISINA UG HOTLINE',
+  'OFFICE CONTACT': 'KONTAK SA OPISINA',
+};
+
+export function landingText(language: Language, text: string): string {
+  return language === 'CEB' && Object.hasOwn(CEBUANO, text) ? CEBUANO[text] : text;
+}
