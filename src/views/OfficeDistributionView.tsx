@@ -8,16 +8,17 @@ import { farmerAid, matchesWords, releaseDate, seasonKey, suggestedAmount } from
 import { distributionBoard } from '../data/distributionBoard';
 import { openRequests } from '../data/aidRequests';
 import { otherRegistrations } from '../data/samePerson';
+import { DeleteRecord, FarmerAidDialog } from '../components/AidRecords';
 import { DistributionBoard } from '../components/DistributionBoard';
 import { AidGuide } from '../components/AidGuide';
-import type { PortalTab } from '../types';
+import type { FarmParcel, PortalTab } from '../types';
 import { SupplyPlan } from '../components/SupplyPlan';
 import { saveCsv } from '../utils/download';
 import { PageHead } from './OfficeViews';
 import { ACTIVE_SEASON, getParcelSeasonOptions } from '../data/seasonalProduction';
 import { supabaseClient } from '../utils/supabaseClient';
 import {
-  DISTRIBUTION_QUEUE_EVENT, distributionQueueKey, loadDistribution, printOfficeDocument,
+  cancelDistribution, DISTRIBUTION_QUEUE_EVENT, distributionQueueKey, loadDistribution, printOfficeDocument,
   readDistributionQueue, submitDistribution, syncDistributionQueue
 } from '../utils/officeDistribution';
 import type { DistributionDraft, DistributionEntry, StockItem } from '../utils/officeDistribution';
@@ -64,6 +65,9 @@ export function OfficeDistributionView({ onOpen, target, section = 'release' }: 
   const [stock, setStock] = useState<StockItem[]>([]);
   const [queue, setQueue] = useState<DistributionDraft[]>([]);
   const [query, setQuery] = useState('');
+  const [historyOf, setHistoryOf] = useState<FarmParcel | null>(null);
+  const movements = useRef<HTMLElement>(null);
+  const removeEntry = async (id: string, why: string) => { await cancelDistribution(id, why); await sync(); setStatus('Record deleted. The stock is corrected.'); };
   const [status, setStatus] = useState('');
   const [savedId, setSavedId] = useState('');
   const [error, setError] = useState('');
@@ -300,6 +304,8 @@ export function OfficeDistributionView({ onOpen, target, section = 'release' }: 
   };
   const visibleLog = log.filter((entry) => (section === 'stock' ? entry.entry_type !== 'Request' : entry.entry_type !== 'Restock') &&
     matchesWords([entry.item, entry.farmer_name, entry.farm_label, entry.acknowledgment, entry.allocation_reason, entry.barangay, entry.season].filter(Boolean).join(' '), query));
+  const farmButton = (entry: DistributionEntry) => { const farm = available.find((other) => other.tagNumber === entry.parcel_id);
+    return farm ? <button type="button" title="See what this farmer received" className="cursor-pointer text-left font-bold text-gov-green underline" onClick={() => setHistoryOf(farm)}>{entry.farmer_name}</button> : <strong>{entry.farmer_name || 'a farmer'}</strong>; };
   const savedEntry = log.find((entry) => entry.id === savedId);
   const nextUp = useMemo(() => {
     if (!savedEntry || !boardProgram) return undefined;
@@ -338,12 +344,14 @@ export function OfficeDistributionView({ onOpen, target, section = 'release' }: 
       <ul className="max-h-96 divide-y divide-gov-line overflow-auto">{requests.map(({ entry, parcel: farm, received: got }) => { const open = programFor(entry.category, farm.barangay); return <li key={entry.id} className="flex flex-wrap items-center justify-between gap-3 p-4 text-sm">
         <span><strong className="text-base">{farm.raiserName}</strong><span className="block text-gov-muted">{farm.barangay}, asked on {releaseDate(entry.recorded_at)}</span><span className="mt-1 block">{entry.item}, {amountText(entry.quantity, entry.unit)}</span>
           {got ? <span className="block font-semibold text-amber-900">Already received {got.item} this season, on {releaseDate(got.recorded_at)}</span> : !open && <span className="block font-semibold text-amber-900">No open program for {entry.category.toLowerCase()} yet</span>}</span>
-        {open && <button type="button" className={`gov-btn ${got ? 'gov-btn-secondary' : 'gov-btn-primary'}`} onClick={() => { choose(farmerKey(farm)); setProgram(open.id); setParcelId(farm.tagNumber); setBasis(got ? '' : reasons[3]); }}>{got ? 'Check' : 'Give now'}</button>}</li>; })}</ul>
+        {open && <button type="button" className={`gov-btn ${got ? 'gov-btn-secondary' : 'gov-btn-primary'}`} onClick={() => { choose(farmerKey(farm)); setProgram(open.id); setParcelId(farm.tagNumber); setBasis(got ? '' : reasons[3]); }}>{got ? 'Check' : 'Give now'}</button>}
+        {isAdmin && <DeleteRecord about={`the request of ${farm.raiserName}`} signed onDelete={(why) => removeEntry(entry.id, why)} />}</li>; })}</ul>
     </section>}
     {showBoard && (loading ? <p role="status" className={card}>Loading the distribution list…</p> : !loaded ? <p className={card}>Past releases could not be loaded, so the list would be wrong. <button type="button" className="font-semibold text-gov-green underline" onClick={() => void sync()}>Try again</button></p> :
       <DistributionBoard programs={openPrograms} program={boardProgram} onProgram={setProgram} parcels={available} stock={stock} isAdmin={isAdmin}
         sources={{ releases: log, history: isAdmin ? subsidyHistory : noHistory, claims: isAdmin ? subsidyClaims : noClaims }}
-        onGive={(key, tag) => { choose(key); setProgram(boardProgram.id); setParcelId(tag); }} onReceipt={(id) => { const entry = log.find((other) => other.id === id); if (entry) receipt(entry); }} />)}
+        onGive={(key, tag) => { choose(key); setProgram(boardProgram.id); setParcelId(tag); }} onReceipt={(id) => { const entry = log.find((other) => other.id === id); if (entry) receipt(entry); }} onHistory={setHistoryOf} />)}
+    <FarmerAidDialog parcel={historyOf} onClose={() => setHistoryOf(null)} onChanged={() => void sync()} onGive={section === 'release' ? (farm) => choose(farmerKey(farm)) : undefined} />
     {section === 'release' && !showBoard && <Step number={1} title={chosen ? 'Farmer' : 'Choose the farmer'}>
       {chosen ? <div className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -434,7 +442,8 @@ export function OfficeDistributionView({ onOpen, target, section = 'release' }: 
             <p className="mt-2 text-3xl font-extrabold tabular-nums">{amountText(entry.quantity, entry.unit)}</p>
             <p className="text-sm text-gov-muted">{entry.category}{delivered > 0 && `, left from ${amountText(delivered, entry.unit)} delivered`}{given > 0 && `, ${amountText(given, entry.unit)} given out`}</p>
             {delivered > 0 && <div aria-hidden="true" className="mt-3 h-2 rounded bg-slate-200"><div className={`h-2 rounded ${share <= 0.2 ? 'bg-amber-500' : 'bg-gov-green'}`} style={{ width: `${share * 100}%` }} /></div>}
-            {isAdmin && <button type="button" className="gov-btn gov-btn-secondary mt-4" onClick={() => { setDelivery({ item: entry.item, category: entry.category, unit: entry.unit }); quantityInput.current?.focus(); }}>Add more</button>}
+            <div className="mt-4 flex flex-wrap gap-2">{isAdmin && <button type="button" className="gov-btn gov-btn-secondary" onClick={() => { setDelivery({ item: entry.item, category: entry.category, unit: entry.unit }); quantityInput.current?.focus(); }}>Add more</button>}
+              <button type="button" className="gov-btn gov-btn-secondary" onClick={() => { setQuery(entry.item); movements.current?.scrollIntoView(); }}>See in and out</button></div>
           </li>;
         })}</ul>}
     </section>}
@@ -448,21 +457,22 @@ export function OfficeDistributionView({ onOpen, target, section = 'release' }: 
       </form>
     </section>}
 
-    {(section === 'stock' || !isAdmin) && <section className={card}>
+    {(section === 'stock' || !isAdmin) && <section ref={movements} aria-label={section === 'stock' ? 'Stock in and out' : 'All releases and requests'} className={`${card} scroll-mt-4`}>
       <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
         <h2 className="text-lg font-bold">{section === 'stock' ? 'Stock in and out' : 'All releases and requests'}</h2>
         <label className={label}>Search<input type="search" className={field} value={query} onChange={(event) => setQuery(event.target.value)} /></label>
       </div>
       {loading ? <p role="status">Loading records…</p> : visibleLog.length === 0 ? <p className="text-sm">No records yet.</p> :
         <div className="max-h-[32rem] overflow-auto"><table className="w-full min-w-[560px] text-left text-sm">
-          <thead className="sticky top-0 bg-slate-100"><tr>{(section === 'stock' ? ['Date', 'What happened', 'Item', 'Quantity'] : ['Date', 'Farmer', 'What was given', 'Receipt']).map((name) => <th key={name} scope="col" className="p-3">{name}</th>)}</tr></thead>
+          <thead className="sticky top-0 bg-slate-100"><tr>{(section === 'stock' ? ['Date', 'What happened', 'Item', 'Quantity', ...(isAdmin ? ['Delete'] : [])] : ['Date', 'Farmer', 'What was given', 'Receipt']).map((name) => <th key={name} scope="col" className="p-3">{name}</th>)}</tr></thead>
           <tbody>{visibleLog.map((entry) => <tr key={entry.id} className="border-b border-gov-line align-top">
             <td className="whitespace-nowrap p-3">{new Date(entry.recorded_at).toLocaleDateString()}</td>
             {section === 'stock' ? <>
-              <td className="p-3">{entry.entry_type === 'Restock' ? 'Delivery added' : `Given to ${entry.farmer_name || 'a farmer'}`}{entry.recorded_by && <span className="block text-gov-muted">Recorded by {entry.recorded_by}</span>}</td><td className="p-3">{entry.item}</td>
+              <td className="p-3">{entry.entry_type === 'Restock' ? 'Delivery added' : <>Given to {farmButton(entry)}</>}{entry.recorded_by && <span className="block text-gov-muted">Recorded by {entry.recorded_by}</span>}</td><td className="p-3">{entry.item}</td>
               <td className={`p-3 font-semibold tabular-nums ${entry.entry_type === 'Restock' ? 'text-emerald-800' : ''}`}>{entry.entry_type === 'Restock' ? '+' : '−'}{amountText(entry.quantity, entry.unit)}</td>
+              {isAdmin && <td className="p-3"><DeleteRecord about={entry.entry_type === 'Restock' ? `the delivery of ${amountText(entry.quantity, entry.unit)}, ${entry.item}` : `the release to ${entry.farmer_name}`} signed onDelete={(why) => removeEntry(entry.id, why)} /></td>}
             </> : <>
-              <td className="p-3"><strong>{entry.farmer_name}</strong><span className="block text-gov-muted">{entry.barangay}</span></td>
+              <td className="p-3">{farmButton(entry)}<span className="block text-gov-muted">{entry.barangay}</span></td>
               <td className="p-3">{entry.item}, {amountText(entry.quantity, entry.unit)}<span className="block text-gov-muted">{entry.entry_type === 'Request' && 'Request only, '}{entry.season}</span></td>
               <td className="p-3">{entry.entry_type === 'Release' && <>{entry.acknowledgment}{entry.recorded_by && <span className="block text-gov-muted">Recorded by {entry.recorded_by}</span>}<button type="button" className="mt-1 block cursor-pointer font-semibold text-gov-green underline" onClick={() => receipt(entry)}>Print receipt</button></>}</td>
             </>}

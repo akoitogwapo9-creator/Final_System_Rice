@@ -2180,7 +2180,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode; syncPortalNaviga
 
   const deleteSubsidyHistoryEntry = (entryId: string) => {
     if (!currentUser) return;
-    const target = subsidyHistory.find((h) => h.id === entryId);
+    const target = subsidyHistory.find((h) => h.id === entryId) || (entryId.startsWith('hist::') ? subsidyClaims.find((claim) => claim.id === entryId.slice(6)) : undefined);
     if (!target || !isUserAuthorizedForBarangay(currentUser, target.barangay)) return;
     persistSubsidyHistory(subsidyHistory.filter((h) => h.id !== entryId));
     // An entry made from a claim comes back unless the claim goes too.

@@ -18,16 +18,20 @@ const tone: Record<AidStatus, string> = {
 
 const saved = (id: string) => { try { return localStorage.getItem('silago_slots_' + id) || '100'; } catch { return '100'; } };
 
-export function AidPriority({ program, picker, parcels, aid, ledgerError, onRelease }: {
+export function AidPriority({ program, picker, parcels, aid, ledgerError, onRelease, onHistory }: {
   program: GovernmentSubsidyProgram;
   picker: ReactNode;
   parcels: FarmParcel[];
   aid: AidRecord[];
   ledgerError: boolean;
   onRelease: (program: string, parcel: string) => void;
+  onHistory: (parcel: FarmParcel) => void;
 }) {
   const [slots, setSlots] = useState(() => saved(program.id));
   useEffect(() => { try { localStorage.setItem('silago_slots_' + program.id, slots); } catch {} }, [program.id, slots]);
+  // The list stays closed until someone clicks Prioritize, here or beside a program.
+  const [open, setOpen] = useState(() => { try { return sessionStorage.getItem('silago_prioritize') === program.id; } catch { return false; } });
+  useEffect(() => { try { sessionStorage.removeItem('silago_prioritize'); } catch {} }, []);
   const [share, setShare] = useState(false);
   const [status, setStatus] = useState<AidStatus | ''>('Suggested');
   const [query, setQuery] = useState('');
@@ -91,14 +95,15 @@ export function AidPriority({ program, picker, parcels, aid, ledgerError, onRele
         <label className="block text-sm font-semibold">How many farmers can be served?
           <input type="number" min="0" step="1" inputMode="numeric" value={slots} onChange={(event) => setSlots(event.target.value)} className={`${OFFICE_INPUT_CLASS} mt-1 block !py-2.5 !text-base`} /></label></div>
       <label className="mt-4 flex items-start gap-2 text-sm"><input type="checkbox" className="mt-1" checked={share} onChange={(event) => setShare(event.target.checked)} /> Divide the slots among barangays, based on how many farmers each one has</label>
-      {need && suggestedRows.length > 0 && <p className={`mt-4 rounded-md p-3 text-sm ${onHand !== null && onHand < need.amount ? 'bg-red-50 text-red-950' : 'bg-gov-green-soft'}`}>
+      {!open && <button type="button" className="gov-btn gov-btn-primary mt-4 min-h-11 text-base" onClick={() => setOpen(true)}>Prioritize</button>}
+      {open && need && suggestedRows.length > 0 && <p className={`mt-4 rounded-md p-3 text-sm ${onHand !== null && onHand < need.amount ? 'bg-red-50 text-red-950' : 'bg-gov-green-soft'}`}>
         <strong>These {suggestedRows.length} farmers need {units(need.amount)}.</strong>{onHand !== null && (onHand >= need.amount ? ` ${units(onHand)} in stock, which is enough.` : ` Only ${units(onHand)} in stock, short by ${units(need.amount - onHand)}. Lower the number of farmers or add a delivery first.`)}
         {need.unknown > 0 && ` ${need.unknown} have no farm size, so the real need is higher.`}</p>}
-      <details className="mt-4 text-sm"><summary className="cursor-pointer font-semibold text-gov-green">How many in each barangay?</summary>
+      {open && <details className="mt-4 text-sm"><summary className="cursor-pointer font-semibold text-gov-green">How many in each barangay?</summary>
         <div className="mt-2 overflow-x-auto"><table className="w-full min-w-[420px] text-left"><thead><tr>{['Barangay', 'Farmers', 'Give first', 'Already received'].map((name) => <th key={name} scope="col" className="p-2">{name}</th>)}</tr></thead>
-          <tbody>{byBarangay.map((row) => <tr key={row.name} className="border-t border-gov-line"><th scope="row" className="p-2 font-semibold">{row.name}</th><td className="p-2 tabular-nums">{row.farmers}</td><td className="p-2 tabular-nums">{row.first}</td><td className="p-2 tabular-nums">{row.received}</td></tr>)}</tbody></table></div></details>
+          <tbody>{byBarangay.map((row) => <tr key={row.name} className="border-t border-gov-line"><th scope="row" className="p-2 font-semibold">{row.name}</th><td className="p-2 tabular-nums">{row.farmers}</td><td className="p-2 tabular-nums">{row.first}</td><td className="p-2 tabular-nums">{row.received}</td></tr>)}</tbody></table></div></details>}
     </OfficePanel>
-    <OfficePanel title="Farmers in order of need" subtitle="A suggestion only. The MAO makes the final decision." noPadding
+    {open && <OfficePanel title="Farmers in order of need" subtitle="A suggestion only. The MAO makes the final decision." noPadding
     rightContent={<><button type="button" className="gov-btn gov-btn-secondary" disabled={!visible.length} onClick={exportList}>Export CSV</button><button type="button" className="gov-btn gov-btn-secondary" disabled={!count('Suggested')} onClick={print}>Print the list for approval</button></>}>
     <div className="space-y-4 border-b border-gov-line p-4">
       {error && <p role="alert" className="text-sm text-red-800">{error}</p>}
@@ -123,13 +128,13 @@ export function AidPriority({ program, picker, parcels, aid, ledgerError, onRele
       <thead className="sticky top-0 bg-slate-100"><tr>{['No.', 'Farmer', 'Why', 'Points', ''].map((label, index) => <th key={index} scope="col" className={`p-3 ${index === 2 || index === 3 ? 'hidden sm:table-cell' : ''}`}>{label || <span className="sr-only">Action</span>}</th>)}</tr></thead>
       <tbody>{visible.map((row) => <tr key={row.key} className="border-t border-gov-line align-top">
         <td className="p-3 tabular-nums">{row.rank}</td>
-        <td className="p-3"><strong>{row.parcel.raiserName}</strong><span className="block text-gov-muted">{row.parcel.barangay}, {row.parcels.length} {row.parcels.length === 1 ? 'lot' : 'lots'}</span><span className="mt-1 block sm:hidden">{row.hold || row.reasons[0]}</span>{!status && <span className={`mt-1 inline-block rounded px-2 py-1 font-semibold ${tone[row.status]}`}>{views.find(([value]) => value === row.status)?.[1]}</span>}</td>
+        <td className="p-3"><button type="button" title="See what this farmer received" className="cursor-pointer text-left font-bold text-gov-green underline" onClick={() => onHistory(row.parcel)}>{row.parcel.raiserName}</button><span className="block text-gov-muted">{row.parcel.barangay}, {row.parcels.length} {row.parcels.length === 1 ? 'lot' : 'lots'}</span><span className="mt-1 block sm:hidden">{row.hold || row.reasons[0]}</span>{!status && <span className={`mt-1 inline-block rounded px-2 py-1 font-semibold ${tone[row.status]}`}>{views.find(([value]) => value === row.status)?.[1]}</span>}</td>
         <td className="hidden max-w-md p-3 sm:table-cell">{row.reasons.join('. ')}.{row.hold && <strong className="mt-1 block text-amber-900">{row.hold}</strong>}{row.needsVerification && row.status !== 'Received' && <span className="mt-1 block text-amber-900">Registration still needs MAO verification.</span>}</td>
         <td className="hidden p-3 text-lg font-bold tabular-nums sm:table-cell">{row.score}</td>
         <td className="p-3 text-right">{row.status !== 'Received' && program.category !== 'Cash / Voucher' && program.status === 'Active' &&
           <button type="button" className={`gov-btn whitespace-nowrap ${row.status === 'Suggested' ? 'gov-btn-primary' : 'gov-btn-secondary'}`} onClick={() => onRelease(program.id, row.parcel.tagNumber)}>{row.status === 'Check first' ? 'Check and give' : 'Give now'}</button>}</td>
       </tr>)}</tbody></table></div>}
-  </OfficePanel></div>;
+  </OfficePanel>}</div>;
 }
 
 /** Past assistance for one farmer. Older manual records are visible to the Central Admin only. */

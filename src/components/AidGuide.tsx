@@ -5,15 +5,15 @@ const NAMES: Record<Page, string> = { aid_programs: 'Assistance Programs', aid_s
 
 const GUIDES: Record<Page, { steps: string[]; fair: string; next: Page[] }> = {
   aid_programs: {
-    steps: ['Click Add program. Write what will be given, how much, for which season, and the day and place.', 'Set it to Open when farmers can receive. Only open programs appear in Give Seed & Fertilizer.', 'Click a card to see who has received and who has not.', 'When the giving is done, click Mark as finished. For the next season, click Copy for a new season.'],
+    steps: ['Click Add program. Write what will be given, how much, for which season, and the day and place.', 'Set it to Open when farmers can receive. Only open programs appear in Give Seed & Fertilizer.', 'Click a program to see who has received and who has not. Click Prioritize to see who should receive first.', 'When the giving is done, click Mark as finished. For the next season, click Copy for a new season.'],
     fair: 'Turn on “Show on the landing page” so every farmer can see the item, amount, day and place. Names stay private.', next: ['aid_stock', 'aid_priority']
   },
   aid_stock: {
-    steps: ['Add each delivery when it reaches the office.', 'Check “Is the stock enough?” before you announce a release day.', 'Do not subtract by hand. Each saved release lowers the stock.'],
+    steps: ['Add each delivery when it reaches the office.', 'Check “Is the stock enough?” before you announce a release day.', 'Do not subtract by hand. Each saved release lowers the stock.', 'Click See in and out on an item to see its deliveries and who received it. A wrong delivery can be deleted there.'],
     fair: 'Every delivery and release is listed below with the staff who recorded it. Print the inventory and compare it with the actual count.', next: ['aid_priority', 'subsidies']
   },
   aid_priority: {
-    steps: ['Choose the program and type how many farmers can be served.', 'Read “Give first”. The reason is written beside each name.', 'Look into the names under “Check first” before giving.', 'Print the list and have the MAO sign it.'],
+    steps: ['Choose the program, type how many farmers can be served, then click Prioritize.', 'Read “Give first”. The reason is written beside each name.', 'Look into the names under “Check first” before giving.', 'Print the list and have the MAO sign it.'],
     fair: 'Every farmer gets points from the same rules. Name, sex, age and barangay do not add points. Open “How is the order decided?” to show anyone the rules.', next: ['subsidies']
   },
   subsidies: {
@@ -21,7 +21,7 @@ const GUIDES: Record<Page, { steps: string[]; fair: string; next: Page[] }> = {
     fair: 'A farmer who already received from the program is blocked. The same input in the same season needs approval from the Central Admin. If one person has two records, what either record received counts for both.', next: ['aid_history']
   },
   aid_history: {
-    steps: ['Look at the possible duplicates first and compare them with the signed receipts.', 'Filter by date, barangay or type, then print the report.', 'Click a farmer to see everything that farmer has received.', 'Use Add past release only for assistance given before this system was used.'],
+    steps: ['Look at the possible duplicates first and compare them with the signed receipts.', 'Filter by date, barangay or type, then print the report.', 'Click a farmer to see everything that farmer has received.', 'Delete a wrong record and write why. The stock is corrected and the farmer can receive again.', 'Use Add past release only for assistance given before this system was used.'],
     fair: 'Each record shows the date, receipt number and staff who recorded it. Records without a receipt number are counted so they can be completed.', next: ['aid_programs']
   }
 };

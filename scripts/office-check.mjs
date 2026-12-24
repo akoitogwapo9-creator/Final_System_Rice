@@ -45,7 +45,7 @@ const calls = {
 const writes = [], photos = [], files = [];
 const picture = readFileSync('public/assets/silago_seal.png');
 let aiReady = false, checksInstalled = false, keepReleases = false;
-let oldDatabase = false;
+let oldDatabase = false, cancelReady = true;
 
 function answer(request) {
   const url = new URL(request.url());
@@ -78,6 +78,14 @@ function answer(request) {
     const revision = JSON.stringify([landing, programs, decrees, contact, preferences, branding]);
     if (oldDatabase) return { json: request.postDataJSON()?.previous === revision ? null : { revision, contact, preferences, branding, landing: Object.fromEntries(['footerHoursTitle', 'heroHeadline', 'heroDescription', 'heroBgImageUrl', 'heroBgColor', 'heroBgOpacity', 'heroBgBlur', 'heroBgOverlayOpacity', 'publicLogos'].filter(key => key in landing).map(key => [key, landing[key]])) } };
     return { json: request.postDataJSON()?.previous === revision ? null : { revision, version: 4, landing, programs, decrees, contact, preferences, branding } };
+  }
+  if (name === 'cancel_distribution') {
+    if (!cancelReady) return { status: 404, json: { code: 'PGRST202', message: 'Could not find the function' } };
+    const { entry_id, why } = request.postDataJSON();
+    const entry = tables.registry_distribution.find(row => row.id === entry_id);
+    tables.registry_distribution = tables.registry_distribution.filter(row => row.id !== entry_id);
+    tables.registry_cancelled = [{ id: entry_id, entry, reason: why, cancelled_by: 'Sample Admin', cancelled_at: new Date().toISOString() }];
+    return { json: null };
   }
   if (url.pathname.includes('/rpc/')) return { json: calls[name] ?? null };
   if (!url.pathname.startsWith('/rest/v1/')) return null;
@@ -206,7 +214,7 @@ try {
 
     const open = async name => { if (width < 1024) await page.getByTitle('Open Navigation Menu').click(); await page.locator('aside').getByRole('button', { name }).click(); };
     await open('Assistance Programs');
-    await page.getByText('1 of 230 farmers served').waitFor();
+    await page.getByRole('table', { name: 'Programs' }).getByText('1 of 230').waitFor();
     assert.equal(await page.locator('main').evaluate(node => node.parentElement.scrollTop), 0, 'A page opens scrolled down');
     // Seed and fertilizer are recorded on one page only.
     assert.equal(await page.getByRole('button', { name: 'Give now' }).count(), 0, 'Releases can still start from two pages');
@@ -235,12 +243,25 @@ try {
     await page.getByText('Barangay hall ' + width).waitFor();
     await page.getByRole('button', { name: 'All 2' }).click();
     assert.deepEqual(settings.silago_subsidy_programs.map(item => [item.status, item.showPublic, item.venue]), [['Upcoming', true, 'Barangay hall ' + width], ['Active', true, 'Municipal covered court']]);
-    await page.getByRole('list', { name: 'Programs' }).getByRole('button', { name: /1 of 230/ }).click();
-    await page.getByRole('button', { name: 'See who to prioritize' }).click();
+    const programRow = page.getByRole('table', { name: 'Programs' }).getByRole('row', { name: /1 of 230/ });
+    await programRow.getByRole('button', { name: 'Certified seed assistance', exact: true }).click();
+    await page.getByText('Farmers already received from it, so it cannot be deleted.', { exact: false }).waitFor();
+    // The list opens only after Prioritize, here or on its own page.
+    await open('Who to Prioritize');
+    await page.getByRole('button', { name: 'Prioritize', exact: true }).waitFor();
+    assert.equal(await page.getByRole('heading', { name: 'Farmers in order of need' }).count(), 0, 'The list shows before Prioritize');
+    await shot('prioritize-start');
+    await page.getByRole('button', { name: 'Prioritize', exact: true }).click();
+    await page.getByRole('heading', { name: 'Farmers in order of need' }).waitFor();
+    await open('Assistance Programs');
+    await programRow.getByRole('button', { name: /^Prioritize farmers for/ }).click();
     await page.getByRole('button', { name: 'Give first 100' }).waitFor();
     await page.getByRole('button', { name: 'Next in line 128' }).waitFor();
     await page.getByRole('button', { name: 'Already received 1' }).click();
-    await page.getByRole('cell', { name: /SAMPLE002/ }).waitFor();
+    await page.getByRole('cell', { name: /SAMPLE002/ }).getByRole('button').click();
+    const received = page.getByRole('dialog', { name: /SAMPLE002/ });
+    await received.getByText('Received 1 time').waitFor();
+    await received.getByRole('button', { name: 'Close' }).click();
     await page.getByRole('button', { name: 'Check first 1' }).click();
     await page.getByText('Received the same assistance in the last 6 months.').filter({ visible: true }).waitFor();
     await page.getByRole('button', { name: 'Give first 100' }).click();
@@ -302,6 +323,8 @@ try {
     await page.getByText('Short by 129 bags').waitFor();
     await page.getByRole('button', { name: 'Print inventory' }).click();
     await page.frameLocator('iframe[title="Seed and Fertilizer Inventory"]').getByRole('cell', { name: 'CERTIFIED SEED' }).waitFor({ state: 'attached' });
+    await page.getByRole('button', { name: 'See in and out' }).click();
+    await page.getByRole('region', { name: 'Stock in and out' }).getByRole('button', { name: /SAMPLE002/ }).first().waitFor();
     await page.getByRole('button', { name: 'Add more' }).click();
     await page.getByText('This adds to the 100 bags left.', { exact: false }).waitFor();
     await page.getByLabel('Quantity').fill('20');
@@ -312,7 +335,38 @@ try {
 
     await open('Assistance History');
     await page.getByRole('heading', { name: 'Possible duplicates, 1' }).waitFor();
-    await page.getByRole('button', { name: 'Remove', exact: true }).first().click();
+    // Every farmer is in one table, and one click opens the history.
+    await page.getByRole('button', { name: 'Everyone 230' }).waitFor();
+    await page.getByRole('button', { name: /^Never received \d+$/ }).click();
+    await page.getByRole('button', { name: 'Everyone 230' }).click();
+    await fits('Farmers table');
+    await shot('history-farmers', true);
+    const everyone = page.getByRole('region', { name: 'All farmers' });
+    await everyone.getByLabel('Find a farmer').fill('sample002');
+    await everyone.getByRole('row', { name: /SAMPLE002/ }).getByRole('cell').last().click();
+    const opened = page.getByRole('dialog', { name: /SAMPLE002/ });
+    await opened.getByText('Received 1 time').waitFor();
+    await opened.getByRole('button', { name: /^Delete CERTIFIED SEED/ }).click();
+    await fits('Farmer history');
+    await shot('farmer-history');
+    // A signed record needs a reason, and an old database says what to do.
+    await opened.getByLabel('Why is it wrong?').fill('Wrong farmer chosen');
+    cancelReady = false;
+    await opened.getByRole('button', { name: 'Yes, delete' }).click();
+    await opened.getByText('Signed records cannot be deleted yet.', { exact: false }).waitFor();
+    cancelReady = true;
+    const ledgerBefore = [...tables.registry_distribution];
+    await opened.getByRole('button', { name: 'Yes, delete' }).click();
+    await opened.getByText('Has not received anything yet').waitFor();
+    assert.equal(tables.registry_cancelled[0].reason, 'Wrong farmer chosen');
+    await opened.getByRole('button', { name: 'Close' }).click();
+    await page.getByText('Deleted records (1)').click();
+    await page.getByRole('cell', { name: 'Wrong farmer chosen' }).waitFor();
+    tables.registry_distribution = ledgerBefore; tables.registry_cancelled = [];
+    await page.reload();
+    await open('Assistance History');
+    await page.getByRole('button', { name: 'Every release' }).click();
+    await page.getByRole('button', { name: /^Delete / }).first().click();
     await page.getByRole('button', { name: 'Keep it' }).first().click();
     await page.getByRole('heading', { name: 'Farmers served by barangay' }).waitFor();
     await page.getByLabel('Given from').fill(day(-100));
@@ -321,6 +375,7 @@ try {
     await page.getByText('4 of 4 records').waitFor();
     await page.getByText('Recorded by MAO').first().waitFor();
     await page.getByRole('cell', { name: /SAMPLE005/ }).first().getByRole('button').click();
+    await page.getByRole('dialog', { name: /SAMPLE005/ }).waitFor();
     await page.keyboard.press('Escape');
     await fits('History');
     await shot('history', true);

@@ -12,7 +12,7 @@ const field = 'mt-1 block w-full rounded border border-gov-line-strong bg-white 
 const PAGE = 8;
 
 /** One page for a program: who is next, who already received, and how each barangay is doing. */
-export function DistributionBoard({ programs, program, onProgram, parcels, stock, sources, isAdmin, onGive, onReceipt }: {
+export function DistributionBoard({ programs, program, onProgram, parcels, stock, sources, isAdmin, onGive, onReceipt, onHistory }: {
   programs: GovernmentSubsidyProgram[];
   program: GovernmentSubsidyProgram;
   onProgram: (id: string) => void;
@@ -22,6 +22,7 @@ export function DistributionBoard({ programs, program, onProgram, parcels, stock
   isAdmin: boolean;
   onGive: (farmer: string, parcel: string) => void;
   onReceipt: (id: string) => void;
+  onHistory: (parcel: FarmParcel) => void;
 }) {
   const [search, setSearch] = useState('');
   const [shown, setShown] = useState([PAGE, PAGE]);
@@ -88,7 +89,7 @@ export function DistributionBoard({ programs, program, onProgram, parcels, stock
         {!next.length ? <p className="p-4 text-sm">{board.next.length ? 'No one here matches. Check the other list.' : 'Everyone in this program has received.'}</p> :
           <ol className="divide-y divide-gov-line">{next.slice(0, shown[0]).map((row) => <li key={row.key} className="flex items-start gap-3 p-4 text-sm">
             {isAdmin && <span className="w-8 shrink-0 text-lg font-bold tabular-nums text-gov-gold">{row.place}</span>}
-            <div className="min-w-0 flex-1"><strong className="text-base">{row.parcel.raiserName}</strong><span className="block text-gov-muted">{row.parcel.barangay}, {row.areaHa.toFixed(2)} ha</span>
+            <div className="min-w-0 flex-1"><button type="button" title="See what this farmer received" className="cursor-pointer text-left text-base font-bold text-gov-green underline" onClick={() => onHistory(row.parcel)}>{row.parcel.raiserName}</button><span className="block text-gov-muted">{row.parcel.barangay}, {row.areaHa.toFixed(2)} ha</span>
               {row.hold ? <span className="mt-1 block font-semibold text-amber-900">Check first: {row.hold}</span> : isAdmin && <span className="mt-1 block">{row.reasons[0]}</span>}
               {isAdmin && board.reach !== null && row.status === 'Waiting' && row.place === board.reach && board.reach < waiting && <strong className="mt-1 block text-red-800">The stock runs out after this farmer.</strong>}</div>
             <button type="button" className={`gov-btn shrink-0 ${row.hold ? 'gov-btn-secondary' : 'gov-btn-primary'}`} onClick={() => onGive(row.key, row.parcel.tagNumber)}>{row.hold ? 'Check' : 'Give'}</button></li>)}</ol>}
@@ -98,7 +99,7 @@ export function DistributionBoard({ programs, program, onProgram, parcels, stock
         <div className="border-b border-gov-line p-4"><h2 id="received-title" className="text-lg font-bold">Already received ({board.received.length})</h2><p className="text-sm text-gov-muted">These farmers cannot receive again from this program.</p></div>
         {!received.length ? <p className="p-4 text-sm">{board.received.length ? 'No one here matches. Check the other list.' : 'No one yet. The first farmer you give to will appear here.'}</p> :
           <ul className="divide-y divide-gov-line">{received.slice(0, shown[1]).map((row) => <li key={row.key} className="flex items-start justify-between gap-3 p-4 text-sm">
-            <div className="min-w-0"><strong className="text-base">{row.name}</strong><span className="block text-gov-muted">{row.barangay}{!row.parcel && ', no longer in the active list'}</span>
+            <div className="min-w-0">{row.parcel ? <button type="button" title="See what this farmer received" className="cursor-pointer text-left text-base font-bold text-gov-green underline" onClick={() => onHistory(row.parcel!)}>{row.name}</button> : <strong className="text-base">{row.name}</strong>}<span className="block text-gov-muted">{row.barangay}{!row.parcel && ', no longer in the active list'}</span>
               {row.items.map((item) => <span key={item.id} className="mt-1 block">{item.text}, {item.date || 'no date'}{item.receipt && `, receipt ${item.receipt}`}{item.ledger && <> <button type="button" className="cursor-pointer font-semibold text-gov-green underline" onClick={() => onReceipt(item.id)}>Print receipt</button></>}</span>)}</div>
             {row.partial && row.parcel && <button type="button" className="gov-btn gov-btn-secondary shrink-0" onClick={() => onGive(row.key, row.parcel!.tagNumber)}>Give the other item</button>}</li>)}</ul>}
         {more(1, received.length)}

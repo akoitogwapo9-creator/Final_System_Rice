@@ -174,3 +174,19 @@ export function printOfficeDocument(report: OfficeDocument) {
   printWindow.focus();
   printWindow.print();
 }
+
+export interface CancelledEntry { id: string; entry: DistributionEntry; reason: string; cancelled_by: string; cancelled_at: string }
+
+/** Deletes one wrong release, request or delivery. The database puts the stock right and keeps a copy with the reason. */
+export async function cancelDistribution(id: string, why: string) {
+  const { error } = await supabaseClient.rpc('cancel_distribution', { entry_id: id, why });
+  if (!error) return;
+  throw new Error(error.code === 'PGRST202' || error.code === '42883' ? 'Signed records cannot be deleted yet. Run the newest SUPABASE_UPDATE.sql once in the Supabase SQL Editor, then try again.' :
+    error.message || 'The record was not deleted. Check the connection and try again.');
+}
+
+/** Deleted records, newest first. Empty until the newest SQL is run. */
+export async function loadCancelled(): Promise<CancelledEntry[]> {
+  const { data, error } = await supabaseClient.from('registry_cancelled').select('*').order('cancelled_at', { ascending: false }).limit(200);
+  return error || !data ? [] : data;
+}
