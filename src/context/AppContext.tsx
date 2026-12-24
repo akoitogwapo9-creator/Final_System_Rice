@@ -1022,7 +1022,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode; syncPortalNaviga
           ...DEFAULT_LANDING_PAGE_CONFIG,
           ...prev,
           ...value,
-          mandateCards: Array.isArray(value.mandateCards) && value.mandateCards.length > 0
+          mandateCards: Array.isArray(value.mandateCards)
             ? value.mandateCards
             : prev.mandateCards
         };
@@ -1833,7 +1833,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode; syncPortalNaviga
           return {
             ...DEFAULT_LANDING_PAGE_CONFIG,
             ...parsed,
-            mandateCards: Array.isArray(parsed.mandateCards) && parsed.mandateCards.length > 0
+            mandateCards: Array.isArray(parsed.mandateCards)
               ? parsed.mandateCards
               : DEFAULT_LANDING_PAGE_CONFIG.mandateCards
           };
@@ -2583,7 +2583,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode; syncPortalNaviga
           const mergedLanding: LandingPageConfig = {
             ...DEFAULT_LANDING_PAGE_CONFIG,
             ...cloudLandingPageConfig,
-            mandateCards: Array.isArray(cloudLandingPageConfig.mandateCards) && cloudLandingPageConfig.mandateCards.length > 0
+            mandateCards: Array.isArray(cloudLandingPageConfig.mandateCards)
               ? cloudLandingPageConfig.mandateCards
               : DEFAULT_LANDING_PAGE_CONFIG.mandateCards
           };

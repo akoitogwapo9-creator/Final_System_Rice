@@ -6,6 +6,8 @@ import { isUserAuthorizedForBarangay } from '../data/barangays';
 import { landConflicts } from '../data/landOverlap';
 import { farmerAid, matchesWords, releaseDate, seasonKey, suggestedAmount } from '../data/aidPriority';
 import { DistributionBoard } from '../components/DistributionBoard';
+import { AidGuide } from '../components/AidGuide';
+import type { PortalTab } from '../types';
 import { SupplyPlan } from '../components/SupplyPlan';
 import { saveCsv } from '../utils/download';
 import { PageHead } from './OfficeViews';
@@ -35,7 +37,7 @@ function Step({ number, title, children }: { number: number; title: string; chil
   </section>;
 }
 
-export function OfficeDistributionView({ onOpenCrops, target, section = 'release' }: { target?: { program: string; parcel: string }; onOpenCrops: () => void; section?: 'release' | 'stock' }) {
+export function OfficeDistributionView({ onOpenCrops, onOpen, target, section = 'release' }: { target?: { program: string; parcel: string }; onOpenCrops: () => void; onOpen: (tab: PortalTab) => void; section?: 'release' | 'stock' }) {
   const { parcels, currentUser, subsidyPrograms: adminPrograms, subsidyClaims, subsidyHistory } = useApp();
   const isAdmin = currentUser?.role === 'Central Admin';
   const [staffPrograms, setStaffPrograms] = useState<typeof adminPrograms>([]);
@@ -292,12 +294,13 @@ export function OfficeDistributionView({ onOpenCrops, target, section = 'release
   const unitField = <label className={label}>Unit<select value={delivery.unit} onChange={(event) => setDelivery({ ...delivery, unit: event.target.value as StockItem['unit'] })} className={field}>{units.map((unit) => <option key={unit}>{unit}</option>)}</select></label>;
 
   return <div className="mx-auto max-w-7xl space-y-6">
-    {section === 'stock' ? <PageHead title="Seed & Fertilizer Stock" text={isAdmin ? 'What is left in the office. Add each delivery here before giving it out.' : 'What is left in the office.'}>
+    {section === 'stock' ? <PageHead title="Seed & Fertilizer Stock" text={isAdmin ? 'See what is left in the office and add each delivery. Saved releases are subtracted for you.' : 'See what is left in the office before you visit farmers.'}>
       <button className="gov-btn gov-btn-secondary" type="button" disabled={!loaded || !stock.length} onClick={() => saveCsv('silago-inventory', inventory())}>Export CSV</button>
       <button className="gov-btn gov-btn-secondary" type="button" disabled={!loaded || !stock.length} onClick={printInventory}>Print inventory</button></PageHead> :
-      <PageHead title={release ? 'Give Seed & Fertilizer' : 'Record a Request'} text={release ? 'See who has received and who is next, then give and record it.' : 'Note what a farmer is asking for. This does not take anything from the stock.'}>
+      <PageHead title={release ? 'Give Seed & Fertilizer' : 'Record a Request'} text={release ? 'Record each release here after the farmer signs. The system stops a repeat.' : 'Note what a farmer is asking for. This does not take anything from the stock.'}>
         <button className="gov-btn gov-btn-secondary" type="button" onClick={() => { setEntryType(release ? 'Request' : 'Release'); setAmount(null); setItem(''); setError(''); setStatus(''); setSavedId(''); }}>{release ? 'Record a request instead' : 'Back to giving'}</button>
         <button className="gov-btn gov-btn-secondary" type="button" onClick={onOpenCrops}>Record crop planting</button></PageHead>}
+    {(section === 'stock' || release) && !chosen && <AidGuide page={section === 'stock' ? 'aid_stock' : 'subsidies'} isAdmin={isAdmin} onOpen={onOpen} />}
 
     {(status || error) && <div ref={notice} className="space-y-3">{status && <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-emerald-300 bg-emerald-50 p-4 text-emerald-950">
       <strong>{status}</strong>{savedEntry && <button type="button" className="gov-btn gov-btn-secondary" onClick={() => receipt(savedEntry)}>Print receipt</button>}</div>}
@@ -420,12 +423,12 @@ export function OfficeDistributionView({ onOpenCrops, target, section = 'release
           <tbody>{visibleLog.map((entry) => <tr key={entry.id} className="border-b border-gov-line align-top">
             <td className="whitespace-nowrap p-3">{new Date(entry.recorded_at).toLocaleDateString()}</td>
             {section === 'stock' ? <>
-              <td className="p-3">{entry.entry_type === 'Restock' ? 'Delivery added' : `Given to ${entry.farmer_name || 'a farmer'}`}</td><td className="p-3">{entry.item}</td>
+              <td className="p-3">{entry.entry_type === 'Restock' ? 'Delivery added' : `Given to ${entry.farmer_name || 'a farmer'}`}{entry.recorded_by && <span className="block text-gov-muted">Recorded by {entry.recorded_by}</span>}</td><td className="p-3">{entry.item}</td>
               <td className={`p-3 font-semibold tabular-nums ${entry.entry_type === 'Restock' ? 'text-emerald-800' : ''}`}>{entry.entry_type === 'Restock' ? '+' : '−'}{amountText(entry.quantity, entry.unit)}</td>
             </> : <>
               <td className="p-3"><strong>{entry.farmer_name}</strong><span className="block text-gov-muted">{entry.barangay}</span></td>
               <td className="p-3">{entry.item}, {amountText(entry.quantity, entry.unit)}<span className="block text-gov-muted">{entry.entry_type === 'Request' && 'Request only, '}{entry.season}</span></td>
-              <td className="p-3">{entry.entry_type === 'Release' && <>{entry.acknowledgment}<button type="button" className="mt-1 block cursor-pointer font-semibold text-gov-green underline" onClick={() => receipt(entry)}>Print receipt</button></>}</td>
+              <td className="p-3">{entry.entry_type === 'Release' && <>{entry.acknowledgment}{entry.recorded_by && <span className="block text-gov-muted">Recorded by {entry.recorded_by}</span>}<button type="button" className="mt-1 block cursor-pointer font-semibold text-gov-green underline" onClick={() => receipt(entry)}>Print receipt</button></>}</td>
             </>}
           </tr>)}</tbody>
         </table></div>}

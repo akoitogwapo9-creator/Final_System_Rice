@@ -237,6 +237,20 @@ export const CEBUANO: Record<string, string> = {
   'OFFICE HOURS & HOTLINE': 'ORAS SA OPISINA UG HOTLINE',
   'OFFICE CONTACT': 'KONTAK SA OPISINA',
 
+  // About, photos and videos
+  'About the Silago Rice Farm Registry': 'Mahitungod sa Rehistro sa Humayan sa Silago',
+  'The registry keeps one record for every rice farmer and farm lot in Silago. The Municipal Agriculture Office uses it to plan seed and fertilizer, follow the crop in each barangay, and make sure help is shared fairly.':
+    'Ang rehistro adunay usa ka rekord sa matag mag-uuma sa humay ug luna sa Silago. Gigamit kini sa Municipal Agriculture Office sa pagplano sa binhi ug abono, pagsubay sa tanom sa matag barangay, ug pagsiguro nga patas ang pagpanghatag sa tabang.',
+  'Photos from the field': 'Mga hulagway gikan sa uma',
+  'Farm visits, trainings and releases in the barangays of Silago.': 'Mga pagbisita sa uma, pagbansay ug pagpanghatag sa mga barangay sa Silago.',
+  'Rice farming videos': 'Mga video sa pagpananom og humay',
+  'Guides chosen by the Municipal Agriculture Office.': 'Mga giya nga gipili sa Municipal Agriculture Office.',
+  'Rice fields and communities of Silago': 'Mga humayan ug komunidad sa Silago',
+  'View larger photo': 'Tan-awa ang mas dako nga hulagway',
+  'Rice farming video': 'Video sa pagpananom og humay',
+  'Play video': 'Ipadagan ang video',
+  'Watch on Facebook': 'Tan-awa sa Facebook',
+
   // Published assistance programs
   'Seed and fertilizer programs': 'Mga programa sa binhi ug abono',
   'Open now': 'Bukas na karon',

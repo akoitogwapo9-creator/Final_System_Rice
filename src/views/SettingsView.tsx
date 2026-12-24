@@ -7,6 +7,8 @@ import { InterfaceEditor } from '../components/InterfaceEditor';
 import { AnnouncementsEditor } from '../components/AnnouncementsEditor';
 import { LandingContentEditor, PublicPageStatus, SectionSwitches } from '../components/LandingContentEditor';
 import type { LandingContent } from '../components/LandingContentEditor';
+import { LandingMediaEditor, mediaProblem } from '../components/LandingMediaEditor';
+import { deleteLandingPhotos } from '../utils/landingMedia';
 import { landingSteps } from '../data/landingContent';
 import { DEFAULT_LANDING_PAGE_CONFIG, DEFAULT_MUNICIPAL_BRANDING, DEFAULT_OFFICE_CONTACT_INFO, useApp } from '../context/AppContext';
 import { SilagoSeal, DaLogo, BagOngSilagoLogo, SlsuBadge, OfficialSealsTrio } from '../components/Seals';
@@ -131,13 +133,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onNavigateToLanding,
   const [landingForm, setLandingForm] = useState<Pick<LandingPageConfig, 'heroHeadline' | 'heroDescription' | 'heroBgImageUrl' | 'heroBgOpacity' | 'heroBgOverlayOpacity' | 'heroBgBlur'>>(
     () => ({ heroHeadline, heroDescription, heroBgImageUrl, heroBgOpacity, heroBgOverlayOpacity, heroBgBlur })
   );
-  const landingContent = ({ sections, assistanceIntro, assistanceSteps, priorityNote, mandateCards, coverageTitle, footerOfficeName, footerOfficeSubtitle, footerOfficeAddress, footerCopyright }: LandingPageConfig): LandingContent =>
-    ({ sections, assistanceIntro, assistanceSteps: landingSteps(assistanceSteps), priorityNote, mandateCards, coverageTitle, footerOfficeName, footerOfficeSubtitle, footerOfficeAddress, footerCopyright });
+  const landingContent = ({ sections, assistanceIntro, assistanceSteps, priorityNote, mandateCards, aboutTitle, aboutText, aboutImage, galleryTitle, galleryText, gallery, videosTitle, videosText, videos, coverageTitle, footerOfficeName, footerOfficeSubtitle, footerOfficeAddress, footerCopyright }: LandingPageConfig): LandingContent =>
+    ({ sections, assistanceIntro, assistanceSteps: landingSteps(assistanceSteps), priorityNote, mandateCards, aboutTitle, aboutText, aboutImage, galleryTitle, galleryText, gallery: gallery || [], videosTitle, videosText, videos: videos || [], coverageTitle, footerOfficeName, footerOfficeSubtitle, footerOfficeAddress, footerCopyright });
   const savedContent = JSON.stringify(landingContent(landingPageConfig));
   const [contentForm, setContentForm] = useState<LandingContent>(() => JSON.parse(savedContent));
   // Compared as text, so a background sync with the same content keeps what is being typed.
   useEffect(() => setContentForm(JSON.parse(savedContent)), [savedContent]);
-  const changeContent = (change: Partial<LandingContent>) => setContentForm((draft) => ({ ...draft, ...change }));
+  const changeContent = (change: Partial<LandingContent> | ((draft: LandingContent) => Partial<LandingContent>)) => setContentForm((draft) => ({ ...draft, ...(typeof change === 'function' ? change(draft) : change) }));
   const [uploadingLandingImage, setUploadingLandingImage] = useState(false);
 
   useEffect(() => {
@@ -1045,7 +1047,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onNavigateToLanding,
       setContactForm(officeFields(DEFAULT_OFFICE_CONTACT_INFO));
     }
     if (activeSubTab === 'landing') {
-      setContentForm(landingContent(DEFAULT_LANDING_PAGE_CONFIG));
+      // Photos and videos have no default to go back to, so they stay.
+      setContentForm((draft) => ({ ...landingContent(DEFAULT_LANDING_PAGE_CONFIG), aboutImage: draft.aboutImage, gallery: draft.gallery, videos: draft.videos }));
       setLandingForm({
 
         heroHeadline: DEFAULT_LANDING_PAGE_CONFIG.heroHeadline,
@@ -1072,6 +1075,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onNavigateToLanding,
         showToast('error','Use an HTTPS image link or upload a photo.');
         return;
       }
+      if (activeSubTab === 'landing' && mediaProblem(contentForm)) { showToast('error', mediaProblem(contentForm)); return; }
+      const photosBefore = [landingPageConfig.aboutImage, ...(landingPageConfig.gallery || []).map((photo) => photo.url)];
       if (activeSubTab === 'landing') updateLandingPageConfig({
         ...landingForm,
         ...contentForm,
@@ -1087,6 +1092,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onNavigateToLanding,
       setSettingsDraft((draft) => ({ ...draft, ...changes }));
       const synced = await saveRegistryPreferences(changes);
       const contentSynced = await flushAdminSettings();
+      if (activeSubTab === 'landing' && contentSynced) await deleteLandingPhotos(photosBefore, [contentForm.aboutImage, ...(contentForm.gallery || []).map((photo) => photo.url)]).catch(() => {});
       showToast('success', synced && contentSynced ? 'Settings saved.' : 'Settings saved on this device. Cloud sync is pending.');
     } catch {
       showToast('error', 'Settings could not be saved. Please try again.');
@@ -1180,12 +1186,17 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onNavigateToLanding,
       </section>}
 
       {activeSubTab === 'landing' && <PublicPageStatus />}
-      {activeSubTab === 'landing' && <AnnouncementsEditor />}
+      {activeSubTab === 'landing' && <nav aria-label="Parts of the landing page" className="flex flex-wrap items-center gap-2 rounded-xl border border-blue-100 bg-white p-3 text-sm shadow-sm">
+        <span className="mr-1 font-semibold">Go to</span>
+        {([['edit-updates', 'Updates'], ['edit-headline', 'Headline and background'], ['edit-visibility', 'Show or hide'], ['edit-about', 'About'], ['edit-gallery', 'Photos'], ['edit-videos', 'Videos'], ['edit-steps', 'How to get help'], ['edit-cards', 'Information cards'], ['edit-footer', 'Footer']] as const).map(([id, name]) =>
+          <button key={id} type="button" className="rounded-md px-2 py-1.5 font-semibold text-blue-800 underline hover:bg-blue-50" onClick={() => document.getElementById(id)?.scrollIntoView({ block: 'start' })}>{name}</button>)}
+      </nav>}
+      {activeSubTab === 'landing' && <div id="edit-updates" className="scroll-mt-80 sm:scroll-mt-44"><AnnouncementsEditor /></div>}
       {activeSubTab === 'landing' && <section className={panelStyle} aria-label="Landing Page & Public Portal">
         <div className="space-y-2"><LogoRow logos={landingPageConfig.publicLogos}/><button type="button" className="text-sm font-semibold text-emerald-800 underline" onClick={()=>setActiveSubTab('appearance')}>Manage shared logos in Logos &amp; Interface</button>
           <button type="button" className="ml-4 text-sm font-semibold text-emerald-800 underline" onClick={()=>setActiveSubTab('municipal')}>Edit office name, hours and contact numbers</button></div>
         <LandingBarangays/>
-        <div className="grid gap-3">
+        <div id="edit-headline" className="scroll-mt-80 sm:scroll-mt-44 grid gap-3">
           <label className="text-sm font-semibold text-slate-800">Hero Headline
             <input className={inputStyle} value={landingForm.heroHeadline} onChange={(e) => setLandingForm((draft) => ({ ...draft, heroHeadline: e.target.value }))} />
           </label>
@@ -1193,18 +1204,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onNavigateToLanding,
             <textarea rows={3} className={inputStyle} value={landingForm.heroDescription} onChange={(e) => setLandingForm((draft) => ({ ...draft, heroDescription: e.target.value }))} />
           </label>
         </div>
-        <fieldset className="border-t border-slate-100 pt-3">
-          <legend className="pr-2 text-sm font-semibold text-blue-950">Public Section Visibility</legend>
-          <div className="flex flex-wrap gap-4 text-sm">
-            {([
-              ['showBarangayDirectory', 'Barangay Directory'],
-              ['showLegalRepository', 'Law Repository']
-            ] as const).map(([key, label]) => <label key={key} className="flex items-center gap-2"><input type="checkbox" checked={settingsDraft[key]} onChange={(e) => changePreference(key, e.target.checked)} />{label}</label>)}
-            <SectionSwitches form={contentForm} onChange={changeContent} />
-          </div>
-          <p className="mt-2 text-xs text-slate-600">Open assistance programs come from Assistance Programs. Turn on “Show on the landing page” in the program.</p>
-        </fieldset>
-        <LandingContentEditor form={contentForm} onChange={changeContent} />
         <div className="space-y-2 border-t border-slate-100 pt-3">
           <label className="block text-sm font-semibold text-blue-950">Background Showcase Image
             <input type="url" className={inputStyle} value={landingForm.heroBgImageUrl?.startsWith('data:') ? '' : landingForm.heroBgImageUrl || ''}
@@ -1235,6 +1234,19 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onNavigateToLanding,
               onClick={() => setLandingForm((draft) => ({ ...draft, heroBgImageUrl: '' }))}>Remove Image</button>}
           </div>
         </div>
+        <fieldset id="edit-visibility" className="scroll-mt-80 sm:scroll-mt-44 border-t border-slate-100 pt-3">
+          <legend className="pr-2 text-sm font-semibold text-blue-950">Public Section Visibility</legend>
+          <div className="flex flex-wrap gap-4 text-sm">
+            {([
+              ['showBarangayDirectory', 'Barangay Directory'],
+              ['showLegalRepository', 'Law Repository']
+            ] as const).map(([key, label]) => <label key={key} className="flex items-center gap-2"><input type="checkbox" checked={settingsDraft[key]} onChange={(e) => changePreference(key, e.target.checked)} />{label}</label>)}
+            <SectionSwitches form={contentForm} onChange={changeContent} />
+          </div>
+          <p className="mt-2 text-xs text-slate-600">Open assistance programs come from Assistance Programs. Turn on “Show on the landing page” in the program.</p>
+        </fieldset>
+        <LandingMediaEditor form={contentForm} onChange={changeContent} onBusy={setUploadingLandingImage} />
+        <LandingContentEditor form={contentForm} onChange={changeContent} />
         <button type="button" className={actionStyle} onClick={onManageBarangays}>Open full barangay directory →</button>
       </section>}
 

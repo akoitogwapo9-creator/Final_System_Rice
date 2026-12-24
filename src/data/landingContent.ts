@@ -7,7 +7,9 @@ export const LANDING_SECTIONS = [
   ['harvest', 'Harvest date estimate'],
   ['progress', 'How many farmers have received'],
   ['assistance', 'How to get seed and fertilizer'],
-  ['about', 'Information cards']
+  ['about', 'About the registry'],
+  ['gallery', 'Photo gallery'],
+  ['videos', 'Videos']
 ] as const;
 
 export type LandingSection = typeof LANDING_SECTIONS[number][0];
@@ -46,4 +48,51 @@ export function publicPrograms(value: unknown): PublicProgram[] {
       date: /^\d{4}-\d{2}-\d{2}$/.test(item.date) ? item.date : '', venue: text(item.venue, 160), bring: text(item.bring, 300), open: item.status === 'Active'
     }];
   }).sort((a, b) => Number(b.open) - Number(a.open) || (a.date || '9999').localeCompare(b.date || '9999'));
+}
+
+export interface LandingPhoto { id: string; url: string; title: string; text: string; tag: string }
+export interface LandingVideo { id: string; url: string; title: string; text: string }
+export const MAX_PHOTOS = 12;
+export const MAX_VIDEOS = 9;
+
+export const DEFAULT_ABOUT_TITLE = 'About the Silago Rice Farm Registry';
+export const DEFAULT_ABOUT_TEXT = 'The registry keeps one record for every rice farmer and farm lot in Silago. The Municipal Agriculture Office uses it to plan seed and fertilizer, follow the crop in each barangay, and make sure help is shared fairly.';
+export const DEFAULT_GALLERY_TITLE = 'Photos from the field';
+export const DEFAULT_GALLERY_TEXT = 'Farm visits, trainings and releases in the barangays of Silago.';
+export const DEFAULT_VIDEOS_TITLE = 'Rice farming videos';
+export const DEFAULT_VIDEOS_TEXT = 'Guides chosen by the Municipal Agriculture Office.';
+
+/** Only secure web addresses can be shown to the public. */
+export const photoUrl = (value: unknown) => {
+  try { const url = new URL(text(value, 1000)); return url.protocol === 'https:' && !url.username && !url.password ? url.href : ''; } catch { return ''; }
+};
+
+const rows = (value: unknown): Record<string, unknown>[] => Array.isArray(value) ? value.filter((item) => item && typeof item === 'object') : [];
+
+export const landingPhotos = (value: unknown): LandingPhoto[] => rows(value).flatMap((item, index) => {
+  const url = photoUrl(item.url);
+  return url ? [{ id: text(item.id, 60) || 'photo-' + index, url, title: text(item.title, 120), text: text(item.text, 300), tag: text(item.tag, 40) }] : [];
+}).slice(0, MAX_PHOTOS);
+
+/** YouTube videos play on the page. Facebook videos open on Facebook. Other links are refused. */
+export function videoSource(value: unknown): { kind: 'youtube'; id: string } | { kind: 'facebook'; url: string } | null {
+  const href = photoUrl(value);
+  if (!href) return null;
+  const url = new URL(href), host = url.hostname.replace(/^(www|m|web)\./, '');
+  if (host === 'facebook.com' || host === 'fb.watch') return url.pathname.length > 1 ? { kind: 'facebook', url: href } : null;
+  const id = host === 'youtu.be' ? url.pathname.slice(1).split('/')[0] : host === 'youtube.com' || host === 'youtube-nocookie.com'
+    ? url.searchParams.get('v') || url.pathname.match(/^\/(?:embed|shorts|live)\/([^/]+)/)?.[1] || '' : '';
+  return /^[\w-]{11}$/.test(id) ? { kind: 'youtube', id } : null;
+}
+
+export const landingVideos = (value: unknown): LandingVideo[] => rows(value).flatMap((item, index) => videoSource(item.url) ?
+  [{ id: text(item.id, 60) || 'video-' + index, url: photoUrl(item.url), title: text(item.title, 120), text: text(item.text, 300) }] : []).slice(0, MAX_VIDEOS);
+
+/** Moves one list item up or down. Out of range moves leave the list as it is. */
+export function moveItem<T>(list: T[], index: number, step: number): T[] {
+  const to = index + step;
+  if (index < 0 || index >= list.length || to < 0 || to >= list.length) return list;
+  const next = [...list];
+  [next[index], next[to]] = [next[to], next[index]];
+  return next;
 }

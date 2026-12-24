@@ -41,7 +41,8 @@ const calls = {
   public_distribution_progress: [{ title: program.title, category: program.category, season: program.season, status: 'Active', barangays: barangays.map((name, i) => ({ name, farmers: 46, received: i * 9 })) }],
   rice_public_totals: { farmers: 230, parcels: 230, hectares: 427.8, updated: day(-1) }
 };
-const writes = [], photos = [];
+const writes = [], photos = [], files = [];
+const picture = readFileSync('public/assets/silago_seal.png');
 let aiReady = false, checksInstalled = false;
 
 function answer(request) {
@@ -56,7 +57,13 @@ function answer(request) {
   }
   if (url.hostname === 'api.open-meteo.com') return { json: { daily: { time: Array.from({ length: 7 }, (_, i) => new Date(Date.now() + 28800000 + i * 86400000).toISOString().slice(0, 10)),
     precipitation_sum: [2, 4, 26, 8, 3, 1, 0], temperature_2m_max: Array(7).fill(30), wind_speed_10m_max: Array(7).fill(12) } } };
+  if (url.hostname === 'i.ytimg.com') return { body: picture, contentType: 'image/png' };
   if (!url.hostname.endsWith('.supabase.co')) return null;
+  if (url.pathname.startsWith('/storage/v1/object/public/landing-media/')) return { body: picture, contentType: 'image/png' };
+  if (url.pathname.startsWith('/storage/v1/object/landing-media')) {
+    files.push([request.method(), url.pathname.split('/').pop(), request.headers()['content-type']]);
+    return { json: request.method() === 'DELETE' ? [] : { Key: 'landing-media/x.jpg', Id: 'x' } };
+  }
   if (request.method() === 'OPTIONS') return { status: 204, body: '' };
   if (url.pathname === '/auth/v1/user') return { json: user };
   if (url.pathname === '/auth/v1/settings') return { json: { external: { google: false } } };
@@ -65,7 +72,7 @@ function answer(request) {
     const landing = settings.silago_landing_page_config, programs = settings.silago_subsidy_programs.filter(p => p.showPublic && p.status !== 'Completed')
       .map(p => ({ title: p.title, item: p.itemDescription, amount: p.defaultQuantity, season: p.season, barangay: p.targetBarangay, date: p.distributionDate, venue: p.venue, bring: p.bring, status: p.status }));
     const revision = JSON.stringify([landing, programs]);
-    return { json: request.postDataJSON()?.previous === revision ? null : { revision, version: 2, landing, programs, preferences: {} } };
+    return { json: request.postDataJSON()?.previous === revision ? null : { revision, version: 3, landing, programs, preferences: {} } };
   }
   if (url.pathname.includes('/rpc/')) return { json: calls[name] ?? null };
   if (!url.pathname.startsWith('/rest/v1/')) return null;
@@ -99,7 +106,7 @@ try {
   for (const width of process.env.WIDTH ? [Number(process.env.WIDTH)] : [1440, 390]) {
     const page = await browser.newPage({ viewport: { width, height: 900 } });
     page.setDefaultTimeout(8000);
-    await page.addInitScript(() => localStorage.setItem('registry-visitor-opt-out', 'yes'));
+    await page.addInitScript(() => { if (window === top) localStorage.setItem('registry-visitor-opt-out', 'yes'); });
     await page.route('**/*', async route => {
       const reply = answer(route.request());
       if (!reply) return route.abort();
@@ -184,7 +191,16 @@ try {
     await open('Assistance Programs');
     await page.getByText('1 of 230 farmers served').waitFor();
     assert.equal(await page.locator('main').evaluate(node => node.parentElement.scrollTop), 0, 'A page opens scrolled down');
-    assert.ok(await page.getByRole('button', { name: 'Give now' }).first().evaluate(node => node.getBoundingClientRect().right <= innerWidth), 'Give now is off screen');
+    // Seed and fertilizer are recorded on one page only.
+    assert.equal(await page.getByRole('button', { name: 'Give now' }).count(), 0, 'Releases can still start from two pages');
+    await page.getByText('How to use this page').click();
+    await page.getByRole('button', { name: 'Who to Prioritize' }).last().waitFor();
+    await fits('Guide');
+    await shot('guide');
+    await page.getByText('How to use this page').click();
+    await page.getByRole('button', { name: 'Give to farmers' }).click();
+    await page.getByRole('heading', { name: 'Not yet received (229)' }).waitFor();
+    await open('Assistance Programs');
     assert.equal(await page.getByRole('button', { name: 'Delete program' }).count(), 0, 'A program with recipients can be deleted');
     await fits('Programs');
     await page.waitForTimeout(400);
@@ -286,6 +302,7 @@ try {
     await page.getByText('2 of 4 records').waitFor();
     await page.getByRole('button', { name: 'Clear filters' }).click();
     await page.getByText('4 of 4 records').waitFor();
+    await page.getByText('Recorded by MAO').first().waitFor();
     await page.getByRole('cell', { name: /SAMPLE005/ }).first().getByRole('button').click();
     await page.keyboard.press('Escape');
     await fits('History');
@@ -425,8 +442,9 @@ try {
     assert.equal(tables.registry_crop_checks.length, 2);
     assert.equal(await page.getByText('On this device only').count(), 0);
     await page.getByLabel('Checked in the field?').selectOption('Confirmed');
-    await page.waitForTimeout(200);
-    assert.ok(tables.registry_crop_checks.some(row => row.kind === 'Pest' && row.status === 'Confirmed' && row.result === 'Tungro' && row.parcel_id === 'TEST-21'));
+    const confirmed = () => tables.registry_crop_checks.some(row => row.kind === 'Pest' && row.status === 'Confirmed' && row.result === 'Tungro' && row.parcel_id === 'TEST-21');
+    for (let wait = 0; wait < 60 && !confirmed(); wait++) await page.waitForTimeout(100);
+    assert.ok(confirmed());
     await fits('Crop history');
     await shot('advisor-history');
     await open('Barangay Crop Health');
@@ -473,6 +491,24 @@ try {
     await page.getByRole('textbox', { name: 'Step 1' }).fill('Visit your LFT ' + width);
     await page.getByRole('button', { name: 'Add a card' }).click();
     await page.getByLabel('Card title').last().fill('Field school ' + width);
+    await page.getByLabel('About heading').fill('About our rice ' + width);
+    await page.getByLabel('Upload photo', { exact: true }).setInputFiles('public/assets/silago_seal.png');
+    await page.getByRole('img', { name: 'About photo preview' }).waitFor();
+    await page.getByLabel('Upload photos').setInputFiles(['public/assets/silago_seal.png', 'public/assets/silago_seal.png']);
+    await page.getByText('2 of 12 photos').waitFor();
+    assert.ok(files.length >= 3 && files.every(([, name]) => name.endsWith('.jpg')), 'Photos were not prepared before upload');
+    await page.getByLabel('Photo title').nth(0).fill('First visit');
+    await page.getByLabel('Topic (optional)').nth(0).fill('Training');
+    await page.getByLabel('Photo title').nth(1).fill('Seed release ' + width);
+    await page.getByRole('listitem', { name: 'Photo 2' }).getByRole('button', { name: 'Move up' }).click();
+    assert.equal(await page.getByLabel('Photo title').nth(0).inputValue(), 'Seed release ' + width);
+    await page.getByRole('button', { name: 'Add a video' }).click();
+    await page.getByRole('button', { name: 'Save All Changes' }).click();
+    await page.getByText('Video 1 needs a YouTube or Facebook link, or delete it.').waitFor();
+    await page.getByLabel('Video link').fill('https://youtu.be/abcdefghi_1');
+    await page.getByLabel('Video title').fill('Transplanting guide');
+    await page.locator('#edit-gallery').evaluate(node => node.scrollIntoView());
+    await shot('settings-gallery');
     await page.getByLabel('Office name in the footer').fill('Sample Office ' + width);
     await fits('Settings');
     await shot('settings', true);
@@ -483,11 +519,31 @@ try {
     await page.getByRole('heading', { name: 'Visit your LFT ' + width }).waitFor();
     await page.getByRole('heading', { name: 'Field school ' + width }).waitFor();
     await page.getByText('Sample Office ' + width).waitFor();
+    await page.getByRole('heading', { name: 'About our rice ' + width }).waitFor();
+    const gallery = page.getByRole('region', { name: 'Photos from the field' });
+    assert.deepEqual(await gallery.getByRole('heading', { level: 3 }).allTextContents(), ['Seed release ' + width, 'First visit']);
+    await gallery.getByRole('button', { name: 'View larger photo: First visit' }).click();
+    await page.getByRole('dialog', { name: 'First visit' }).waitFor();
+    await page.keyboard.press('Escape');
+    await page.getByRole('dialog', { name: 'First visit' }).waitFor({ state: 'hidden' });
+    await page.getByRole('button', { name: 'Play video: Transplanting guide' }).click();
+    assert.match(await page.locator('iframe[title="Transplanting guide"]').getAttribute('src'), /^https:\/\/www\.youtube-nocookie\.com\/embed\/abcdefghi_1\?/);
+    for (const id of ['about-section', 'gallery', 'videos']) { await page.locator('#' + id).evaluate(node => node.scrollIntoView()); await shot('public-' + id); }
     await page.getByText('Barangay hall ' + width).waitFor();
     await page.getByRole('heading', { name: 'When is the harvest?' }).waitFor();
     assert.equal(await page.getByRole('heading', { name: 'Farm weather' }).count(), 0, 'A hidden section is still public');
     await fits('Edited landing page');
     await shot('landing-edited', true);
+    // Delete a photo. The page and the stored file both go.
+    await gallery.getByRole('button', { name: 'Edit photos' }).click();
+    const stored = files.filter(([method]) => method === 'DELETE').length;
+    await page.getByRole('listitem', { name: 'Photo 2' }).getByRole('button', { name: 'Delete photo' }).click();
+    await page.getByRole('button', { name: 'Delete video' }).click();
+    await page.getByRole('button', { name: 'Save All Changes' }).click();
+    await page.waitForFunction(() => true);
+    for (let wait = 0; wait < 40 && files.filter(([method]) => method === 'DELETE').length === stored; wait++) await page.waitForTimeout(100);
+    assert.equal(files.filter(([method]) => method === 'DELETE').length, stored + 1, 'The stored photo was not deleted');
+    assert.deepEqual([settings.silago_landing_page_config.gallery.length, settings.silago_landing_page_config.videos.length], [1, 0]);
     assert.deepEqual(errors, []);
     console.log('Landing, dashboard, priority list, release, records, harvest, crop health, activity, import, messages and notices passed at ' + width + 'px');
     await page.close();

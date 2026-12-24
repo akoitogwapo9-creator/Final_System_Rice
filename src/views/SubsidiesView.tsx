@@ -1,4 +1,5 @@
 import { farmerKey, rsbsaReference } from '../data/officeRegistry';
+import { AidGuide } from '../components/AidGuide';
 import { AidPriority } from '../components/AidPriority';
 import { AidTotals, AID_LABELS } from '../components/AidTotals';
 import { barangayTotals } from '../data/aidSummary';
@@ -11,6 +12,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { useApp } from '../context/AppContext';
 import { BARANGAYS, getUserAssignedBarangays, isUserAuthorizedForBarangay, matchBarangay } from '../data/barangays';
 import { SUBSIDY_CATEGORIES } from '../data/subsidies';
+import type { PortalTab } from '../types';
 import {
   FarmParcel,
   GovernmentSubsidyProgram,
@@ -174,7 +176,7 @@ const csvCell = (val: unknown) => `"${String(val ?? '').replace(/"/g, '""')}"`;
  * government-provided seedlings, fertilizer, and farm input distributions across
  * registered riceland owners, including release dates, voucher numbers, and full history.
  */
-export const SubsidiesView: React.FC<{section:SubsidiesViewMode;onOpenPriority:()=>void;onRelease:(program:string,parcel:string)=>void}> = ({section,onOpenPriority,onRelease}) => {
+export const SubsidiesView: React.FC<{section:SubsidiesViewMode;onOpen:(tab:PortalTab)=>void;onRelease:(program:string,parcel:string)=>void}> = ({section,onOpen,onRelease}) => {
   const {
     currentUser,
     municipalBranding,
@@ -251,6 +253,7 @@ export const SubsidiesView: React.FC<{section:SubsidiesViewMode;onOpenPriority:(
   const [programStatus, setProgramStatus] = useState<'' | GovernmentSubsidyProgram['status']>('');
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
+  const [noReceipt, setNoReceipt] = useState(false);
   const [historyTypeFilter, setHistoryTypeFilter] = useState<'All' | SubsidyCategory>('All');
   const [selectedTags, setSelectedTags] = useState<string[]>([]);
   const [notice, setNotice] = useState<string | null>(null);
@@ -459,6 +462,7 @@ export const SubsidiesView: React.FC<{section:SubsidiesViewMode;onOpenPriority:(
   const filteredHistoryEntries = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return unifiedHistoryEntries.filter((entry) => {
+      if (noReceipt && entry.slipOrVoucherNo?.trim()) return false;
       if (historyTypeFilter !== 'All' && entry.inputType !== historyTypeFilter) return false;
       if (dateFrom && !(entry.dateGiven >= dateFrom) || dateTo && !(entry.dateGiven && entry.dateGiven <= dateTo)) return false;
       if (barangayFilter === 'ASSIGNED') {
@@ -470,7 +474,8 @@ export const SubsidiesView: React.FC<{section:SubsidiesViewMode;onOpenPriority:(
       const haystack = `${entry.ownerName.toUpperCase()} ${entry.rsbsaNo} ${entry.parcelTag} ${entry.barangay} ${entry.inputType} ${entry.itemGiven} ${entry.programTitle} ${entry.fundingSource} ${entry.slipOrVoucherNo || ''} ${entry.recipientName || ''}`.toLowerCase();
       return haystack.includes(q);
     });
-  }, [unifiedHistoryEntries, historyTypeFilter, barangayFilter, searchQuery, currentUser, dateFrom, dateTo]);
+  }, [unifiedHistoryEntries, historyTypeFilter, barangayFilter, searchQuery, currentUser, dateFrom, dateTo, noReceipt]);
+  const withoutReceipt = unifiedHistoryEntries.filter((entry) => !entry.slipOrVoucherNo?.trim()).length;
 
   const historyTotals = useMemo(() => {
     const byTag = new Map(parcels.map((p) => [p.tagNumber, farmerKey(p)]));
@@ -900,21 +905,22 @@ export const SubsidiesView: React.FC<{section:SubsidiesViewMode;onOpenPriority:(
         </div>
       )}
 
-      {viewMode === 'checklist' ? <PageHead title="Assistance Programs" text="Each card is one giveaway. Open it to see who has received it and who has not.">
+      {viewMode === 'checklist' ? <PageHead title="Assistance Programs" text="Plan each giveaway here: what, how much, when and where. Click a card to see who has received.">
         <button type="button" onClick={openCreateProgram} className="gov-btn gov-btn-primary"><Plus className="h-4 w-4" /> Add program</button></PageHead> :
-      viewMode === 'priority' ? <PageHead title="Who to Prioritize" text="The system lists the farmers who need it most, using the same rules for everyone." /> :
-      <PageHead title="Assistance History" text="Everything given to farmers. Records that may be repeated are listed first.">
+      viewMode === 'priority' ? <PageHead title="Who to Prioritize" text="Decide who receives first. The same rules score every farmer, and the MAO approves the list." /> :
+      <PageHead title="Assistance History" text="Check everything that was given, who received it and who recorded it. Possible duplicates are listed first.">
         <button type="button" onClick={handleExportCsv} className="gov-btn gov-btn-secondary"><Download className="h-4 w-4" /> Export CSV</button>
         <button type="button" onClick={printHistory} disabled={!filteredHistoryEntries.length} className="gov-btn gov-btn-secondary"><Printer className="h-4 w-4" /> Print report</button>
         <button type="button" onClick={() => setImportOpen(true)} className="gov-btn gov-btn-secondary">Import past assistance</button>
         <button type="button" onClick={() => openLogPreviousGiveaway()} className="gov-btn gov-btn-primary"><Plus className="h-4 w-4" /> Add past release</button></PageHead>}
+      <AidGuide page={viewMode === 'checklist' ? 'aid_programs' : viewMode === 'priority' ? 'aid_priority' : 'aid_history'} isAdmin={permissions.isCentralAdmin} onOpen={onOpen} />
 
       {viewMode !== 'history' ? (
         <>
           {viewMode === 'priority' ? (selectedProgram ? <AidPriority key={selectedProgram.id} program={selectedProgram} parcels={parcels} aid={aidRecords} ledgerError={ledgerError} onRelease={onRelease}
             picker={<label className="block text-sm font-semibold">Program
               <select value={selectedProgram.id} onChange={(event) => setSelectedProgramId(event.target.value)} className={`${OFFICE_SELECT_CLASS} mt-1 block !py-2.5 !text-base`}>
-                {subsidyPrograms.map((program) => <option key={program.id} value={program.id}>{program.title}, {program.season}{program.status === 'Active' ? '' : ` (${program.status})`}</option>)}</select></label>} /> :
+                {subsidyPrograms.map((program) => <option key={program.id} value={program.id}>{program.title}, {program.season}{program.status === 'Active' ? '' : ` (${program.status === 'Completed' ? 'finished' : 'coming soon'})`}</option>)}</select></label>} /> :
             <OfficePanel title="No program yet"><p className="text-sm">Set up a program first, then come back to see who to prioritize.</p></OfficePanel>) : <>
           {!subsidyPrograms.length && <OfficePanel title="No program yet"><p className="text-sm">Click Add program to set up the first giveaway.</p></OfficePanel>}
           {subsidyPrograms.length > 0 && <ProgramSummary programs={subsidyPrograms} served={servedByOpen} />}
@@ -941,7 +947,9 @@ export const SubsidiesView: React.FC<{section:SubsidiesViewMode;onOpenPriority:(
             </button></li>;
           })}</ul>
           {selectedProgram && <div className="flex flex-wrap items-center gap-2.5">
-            <button type="button" onClick={onOpenPriority} className="gov-btn gov-btn-primary"><Users className="h-4 w-4" /> See who to prioritize</button>
+            <button type="button" onClick={() => onOpen('aid_priority')} className="gov-btn gov-btn-primary"><Users className="h-4 w-4" /> See who to prioritize</button>
+            {selectedProgram.status === 'Active' && selectedProgram.category !== 'Cash / Voucher' && <button type="button" onClick={() => onOpen('subsidies')} className="gov-btn gov-btn-primary">Give to farmers</button>}
+            <span aria-hidden="true" className="hidden h-8 w-px bg-gov-line-strong lg:block" />
             <button type="button" onClick={() => setPrintModalOpen(true)} className="gov-btn gov-btn-secondary"><Printer className="h-4 w-4" /> Print official list</button>
             <button type="button" onClick={handleExportCsv} className="gov-btn gov-btn-secondary"><Download className="h-4 w-4" /> Export CSV</button>
             {permissions.isCentralAdmin && <button type="button" onClick={() => openEditProgram(selectedProgram)} className="gov-btn gov-btn-secondary"><Pencil className="h-4 w-4" /> Edit program</button>}
@@ -956,8 +964,8 @@ export const SubsidiesView: React.FC<{section:SubsidiesViewMode;onOpenPriority:(
 
           {/* STEP 2. OFFICIAL RICELAND OWNER DISTRIBUTION TALAAN */}
           <OfficePanel
-            title={selectedProgram?.title || 'Farmers'}
-            subtitle={`${filteredParcels.length} ${filteredParcels.length === 1 ? 'farmer' : 'farmers'} listed`}
+            title={selectedProgram ? 'Who has received: ' + selectedProgram.title : 'Farmers'}
+            subtitle={(!selectedProgram ? '' : selectedProgram.category === 'Cash / Voucher' ? 'Record cash here after the farmer signs. ' : 'This list is for checking. Releases are recorded in Give Seed & Fertilizer. ') + `${filteredParcels.length} ${filteredParcels.length === 1 ? 'farmer' : 'farmers'} listed`}
             noPadding
             rightContent={
               <div className="flex items-center gap-1 flex-wrap">
@@ -1117,9 +1125,7 @@ export const SubsidiesView: React.FC<{section:SubsidiesViewMode;onOpenPriority:(
                                 Outside Assigned Sector
                               </span>
                             ) : selectedProgram && selectedProgram.category !== 'Cash / Voucher' ? (
-                              ledgerError ? <span>Past releases not loaded</span> : isClaimed ? (claim?.slipOrVoucherNo ? <span className="text-gov-muted">Receipt {claim.slipOrVoucherNo}</span> : null) :
-                              selectedProgram.status==='Active' && <button type="button" className="gov-btn gov-btn-primary"
-                                onClick={()=>onRelease(selectedProgram.id,parcel.tagNumber)}>Give now</button>
+                              ledgerError ? <span>Past releases not loaded</span> : isClaimed ? <span className="text-gov-muted">{claim?.slipOrVoucherNo ? 'Receipt ' + claim.slipOrVoucherNo : 'No receipt number'}</span> : null
                             ) : isClaimed ? (
                               <div className="inline-flex items-center gap-1">
                                 <button
@@ -1187,7 +1193,8 @@ export const SubsidiesView: React.FC<{section:SubsidiesViewMode;onOpenPriority:(
             <div className="flex flex-wrap items-end gap-3 px-4 pt-3 text-sm">
               <label className="font-semibold">Given from<input type="date" value={dateFrom} onChange={(event) => setDateFrom(event.target.value)} className={`${OFFICE_INPUT_CLASS} mt-1`} /></label>
               <label className="font-semibold">Given until<input type="date" value={dateTo} onChange={(event) => setDateTo(event.target.value)} className={`${OFFICE_INPUT_CLASS} mt-1`} /></label>
-              {(dateFrom || dateTo || searchQuery || historyTypeFilter !== 'All') && <button type="button" className="gov-btn gov-btn-secondary" onClick={() => { setDateFrom(''); setDateTo(''); setSearchQuery(''); setHistoryTypeFilter('All'); }}>Clear filters</button>}
+              {withoutReceipt > 0 && <button type="button" aria-pressed={noReceipt} className={'gov-btn ' + (noReceipt ? 'gov-btn-primary' : 'gov-btn-secondary')} onClick={() => setNoReceipt(!noReceipt)}>No receipt number ({withoutReceipt})</button>}
+              {(noReceipt || dateFrom || dateTo || searchQuery || historyTypeFilter !== 'All') && <button type="button" className="gov-btn gov-btn-secondary" onClick={() => { setDateFrom(''); setDateTo(''); setSearchQuery(''); setHistoryTypeFilter('All'); setNoReceipt(false); }}>Clear filters</button>}
             </div>
             <div className="px-4 py-3 border-b border-slate-200 bg-white flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
               <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 flex-1">
@@ -1265,7 +1272,7 @@ export const SubsidiesView: React.FC<{section:SubsidiesViewMode;onOpenPriority:(
                       <td className="whitespace-nowrap p-3 tabular-nums">{entry.dateGiven || 'No date'}</td>
                       <td className="p-3">{parcels.some((p) => p.tagNumber === entry.parcelTag) ? <button type="button" onClick={() => openFarmer(entry)} title="See everything this farmer received" className="cursor-pointer text-left font-bold text-gov-green underline">{entry.ownerName.toUpperCase()}</button> : <strong>{entry.ownerName.toUpperCase()}</strong>}<span className="block text-gov-muted">{entry.barangay}</span></td>
                       <td className="p-3"><strong>{entry.itemGiven}</strong>, {entry.quantityGiven}<span className="block text-gov-muted">{entry.programTitle}</span></td>
-                      <td className="p-3">{entry.slipOrVoucherNo || 'None recorded'}{entry.recipientName && entry.recipientName !== 'Owner (Self)' && <span className="block text-gov-muted">Received by {entry.recipientName}</span>}</td>
+                      <td className="p-3">{entry.slipOrVoucherNo || 'None recorded'}{entry.recipientName && entry.recipientName !== 'Owner (Self)' && <span className="block text-gov-muted">Received by {entry.recipientName}</span>}{entry.releasedBy && <span className="block text-gov-muted">Recorded by {entry.releasedBy}</span>}</td>
                       <td className="p-3 text-right">{permissions.isCentralAdmin && removeButton(entry.id)}</td>
                     </tr>)}
                 </tbody>

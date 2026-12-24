@@ -917,13 +917,14 @@ const AppContent: React.FC = () => {
               {activeTab === 'messages' && currentUser && <MessagesView box={messageBox} />}
 
               {(activeTab === 'subsidies' || activeTab === 'aid_stock') && currentUser && <OfficeDistributionView section={activeTab === 'aid_stock' ? 'stock' : 'release'} target={activeTab === 'subsidies' ? releaseTarget : undefined}
+                onOpen={(tab) => { setReleaseTarget(undefined); setActiveTab(tab); }}
                 key={[currentUser.id || currentUser.username, activeTab, releaseTarget?.program, releaseTarget?.parcel].join('/')} onOpenCrops={() => {
                   setCropTargetParcel(null);
                   setIsCropPlantingOpen(true);
                 }} />}
               {(activeTab === 'aid_programs' || activeTab === 'aid_priority' || activeTab === 'aid_history') && isCentralAdmin && <SubsidiesView key={activeTab}
                 section={activeTab === 'aid_programs' ? 'checklist' : activeTab === 'aid_priority' ? 'priority' : 'history'}
-                onOpenPriority={() => setActiveTab('aid_priority')} onRelease={(program,parcel)=>{setReleaseTarget({program,parcel});setActiveTab('subsidies')}} />}
+                onOpen={(tab) => { setReleaseTarget(undefined); setActiveTab(tab); }} onRelease={(program,parcel)=>{setReleaseTarget({program,parcel});setActiveTab('subsidies')}} />}
 
               {activeTab === 'reports' && <ReportsView initialBarangay={reportBarangayFilter} />}
 

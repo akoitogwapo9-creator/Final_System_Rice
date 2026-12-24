@@ -366,6 +366,15 @@ export interface LandingPageConfig {
 
   // Dynamic Mandate / Partnership / Information Cards (Editable + Addable)
   mandateCards: MandateCardItem[];
+  aboutTitle?: string;
+  aboutText?: string;
+  aboutImage?: string;
+  galleryTitle?: string;
+  galleryText?: string;
+  gallery?: import('./data/landingContent').LandingPhoto[];
+  videosTitle?: string;
+  videosText?: string;
+  videos?: import('./data/landingContent').LandingVideo[];
   announcements?: import('./data/announcements').Announcement[];
   sections?: import('./data/landingContent').LandingSections;
   assistanceIntro?: string;

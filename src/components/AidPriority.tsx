@@ -84,6 +84,8 @@ export function AidPriority({ program, picker, parcels, aid, ledgerError, onRele
   ];
 
   return <div className="space-y-6">
+    {program.status !== 'Active' && <p role="status" className="rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950">{program.status === 'Completed' ? 'This program is finished. You can review the list, but no one can receive from it.' : 'This program is not open yet. You can prepare the list now. Open it in Assistance Programs when giving starts.'}</p>}
+    {program.status === 'Active' && program.category === 'Cash / Voucher' && <p role="status" className="rounded-lg border border-gov-line bg-white p-4 text-sm">Record cash releases in Assistance Programs. Give Seed & Fertilizer is for items from the stock.</p>}
     <OfficePanel title="What are you giving, and to how many?">
       <div className="grid gap-4 md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">{picker}
         <label className="block text-sm font-semibold">How many farmers can be served?

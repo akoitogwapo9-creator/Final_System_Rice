@@ -1,5 +1,6 @@
 import { FairShare } from './FairShare';
 import { OpenPrograms } from './OpenPrograms';
+import { AboutRegistry, PhotoGallery, VideoList } from './LandingMedia';
 import { DEFAULT_ASSISTANCE_INTRO, DEFAULT_PRIORITY_NOTE, landingSteps, publicPrograms, showsSection } from '../data/landingContent';
 import type { LandingSection } from '../data/landingContent';
 import { FarmerAdvice } from './FarmerAdvice';
@@ -85,7 +86,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
   const landingPageConfig={...DEFAULT_LANDING_PAGE_CONFIG,...published.landing};
   const show=(id:LandingSection)=>showsSection(landingPageConfig.sections,id);
   const showPrograms=show('programs') && publicPrograms(published.programs).length>0;
-  const cards=(landingPageConfig.mandateCards||[]).filter(card=>card.title?.trim());
+  const editLanding=currentUser?.role==='Central Admin' ? ()=>onNavigateToPortalTab('settings','landing') : undefined;
   const registryPreferences={...DEFAULT_REGISTRY_PREFERENCES,...published.preferences};
   const municipalBranding={...DEFAULT_MUNICIPAL_BRANDING,...published.branding};
   const officeContactInfo=officeFields(published.contact ?? (published.revision?DEFAULT_OFFICE_CONTACT_INFO:{}));
@@ -154,7 +155,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
           <div className="flex items-center gap-2 sm:gap-3 text-xs font-semibold">
             {/* Anchor Links */}
             <div className="hidden xl:flex items-center gap-5 text-gov-muted">
-              {show('about') && cards.length > 0 && <button
+              {show('about') && <button
                 type="button"
                 onClick={() => scrollToSection('about-section')}
                 className="hover:text-gov-green transition cursor-pointer"
@@ -295,7 +296,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             </div>
 
             <div className="flex flex-col space-y-2 text-sm font-semibold text-slate-700">
-              {show('about') && cards.length > 0 && <button
+              {show('about') && <button
                 type="button"
                 onClick={() => scrollToSection('about-section')}
                 className="text-left py-2 px-3 rounded-xl hover:bg-slate-100 transition"
@@ -464,6 +465,9 @@ export const LandingPage: React.FC<LandingPageProps> = ({
           <p className="rounded-md bg-gov-gold-soft p-4 leading-relaxed lg:col-span-2"><strong>{t('Who goes first?')}</strong> {t(landingPageConfig.priorityNote?.trim() || DEFAULT_PRIORITY_NOTE)}</p>
         </div>
       </section>}
+      {show('about') && <AboutRegistry config={landingPageConfig} language={language} onEdit={editLanding} />}
+      {show('gallery') && <PhotoGallery config={landingPageConfig} language={language} onEdit={editLanding} />}
+      {show('videos') && <VideoList config={landingPageConfig} language={language} onEdit={editLanding} />}
       {registryPreferences.showBarangayDirectory && (
       <section id="barangays-section" className="py-10 px-4 sm:px-6 max-w-7xl mx-auto w-full">
         {/* Header Row */}
@@ -522,25 +526,6 @@ export const LandingPage: React.FC<LandingPageProps> = ({
         </div>
       </section>
       )}
-
-      {/* Dynamic Information Mandate & Partnership Columns (Editable & Addable) */}
-      {show('about') && cards.length > 0 && <section id="about-section" className="py-12 px-4 sm:px-6 max-w-7xl mx-auto w-full">
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
-          {cards.map((card) => (
-            <div key={card.id} className="space-y-2 p-5 bg-white/70 border border-slate-200/80 rounded-2xl shadow-xs hover:border-emerald-300 transition">
-              <span className="text-emerald-700 font-semibold text-sm block">
-                {t(card.tag)}
-              </span>
-              <h3 className="font-serif font-bold text-base sm:text-lg text-[#173b2c]">
-                {t(card.title)}
-              </h3>
-              <p className="text-xs text-slate-600 leading-relaxed">
-                {t(card.description)}
-              </p>
-            </div>
-          ))}
-        </div>
-      </section>}
 
       {/* Official Legal Decrees & Rice Policies (Live synced from Central Law Registry) */}
       {registryPreferences.showLegalRepository && (
@@ -664,7 +649,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             </h4>
             <ul className="space-y-2 text-slate-400">
               <li>
-                {show('about') && cards.length > 0 && <button
+                {show('about') && <button
                   type="button"
                   onClick={() => scrollToSection('about-section')}
                   className="hover:text-white transition cursor-pointer"

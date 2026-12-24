@@ -17,7 +17,7 @@ test('text customized by the office is shown as written',()=>{
 });
 
 test('every fixed landing label has a Cebuano translation',()=>{
- for (const name of ['LandingPage.tsx','FarmerBoard.tsx','Bulletin.tsx','FarmerAdvice.tsx','FairShare.tsx','OpenPrograms.tsx','CropGuide.tsx','../views/CropAdvisorView.tsx']) {
+ for (const name of ['LandingPage.tsx','FarmerBoard.tsx','Bulletin.tsx','FarmerAdvice.tsx','FairShare.tsx','OpenPrograms.tsx','LandingMedia.tsx','CropGuide.tsx','../views/CropAdvisorView.tsx']) {
   const labels=[...source(name).matchAll(/\bt\((?:'([^']+)'|"([^"]+)")\)/g)].map(m=>m[1]||m[2]);
   assert.ok(labels.length>5,name+' does not use the selected language');
   assert.deepEqual(labels.filter(label=>!Object.hasOwn(CEBUANO,label)),[],name);
