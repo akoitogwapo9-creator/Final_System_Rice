@@ -18,6 +18,7 @@ import { RegistrationLocationMap } from './RegistrationLocationMap';
 import { SafeImage } from './SafeImage';
 import { useApp } from '../context/AppContext';
 import { sharesLand } from '../data/landOverlap';
+import { samePerson } from '../data/samePerson';
 import { uploadFarmPhoto, supabaseClient, parseFarmerName, checkDuplicateRsbsa, checkDuplicateFarmerName } from '../utils/supabaseClient';
 import {
   getParcelCustomFields,
@@ -182,6 +183,7 @@ export const AddParcelModal: React.FC<AddParcelModalProps> = ({
     existingName: string;
     barangay: string;
     isExactSameRecord?: boolean;
+    tagNumber?: string;
   } | null>(null);
   const [isCheckingName, setIsCheckingName] = useState(false);
   const [nameDuplicateResolution, setNameDuplicateResolution] = useState<'unresolved' | 'same_person' | 'distinct_person'>('unresolved');
@@ -450,7 +452,8 @@ export const AddParcelModal: React.FC<AddParcelModalProps> = ({
       // Barangay jurisdiction check
       const pBrgy = (p.barangay || '').trim();
       const isSameBrgy = matchBarangay(pBrgy, brgy) || pBrgy.toLowerCase() === brgy.toLowerCase();
-      if (!isSameBrgy) return false;
+      // In another barangay only a likely match of the whole person counts, not just the name.
+      if (!isSameBrgy) return giv.length >= 2 && fam.length >= 2 && samePerson({ ...formData, raiserName: `${fam}, ${giv} ${mid}` } as FarmParcel, p);
 
       // Extract existing farmer's name components
       let pGiv = (p.farmerGivenName || '').trim();
@@ -481,6 +484,7 @@ export const AddParcelModal: React.FC<AddParcelModalProps> = ({
 
       setDuplicateNameMatch({
         existingName: matchName,
+        tagNumber: localMatch.tagNumber,
         barangay: localMatch.barangay || brgy,
         isExactSameRecord: Boolean(
           localMatch.swineNameOrId &&
@@ -572,6 +576,7 @@ export const AddParcelModal: React.FC<AddParcelModalProps> = ({
     formData.raiserName,
     formData.barangay,
     formData.swineNameOrId,
+    formData.birthday,
     parcels,
     editingParcel,
     effectiveDefaultBarangay, farmerMode, linkedTag
@@ -1492,6 +1497,11 @@ export const AddParcelModal: React.FC<AddParcelModalProps> = ({
                             <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
                             Saving is blocked to prevent duplicate registration.
                           </p>
+                        )}
+                        {nameDuplicateResolution === 'same_person' && accessible.some((p) => p.tagNumber === duplicateNameMatch.tagNumber) && (
+                          <button type="button" className="gov-btn gov-btn-primary" onClick={() => { const tag = duplicateNameMatch.tagNumber!; setFarmerMode('existing'); selectFarmer(tag); }}>
+                            Add this farm to the existing farmer
+                          </button>
                         )}
                         {nameDuplicateResolution === 'distinct_person' && (
                           <p className="text-[11px] font-semibold text-emerald-800 flex items-center gap-1.5">

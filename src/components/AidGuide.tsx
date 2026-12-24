@@ -17,8 +17,8 @@ const GUIDES: Record<Page, { steps: string[]; fair: string; next: Page[] }> = {
     fair: 'Every farmer gets points from the same rules. Name, sex, age and barangay do not add points. Open “How is the order decided?” to show anyone the rules.', next: ['subsidies']
   },
   subsidies: {
-    steps: ['Choose what you are giving.', 'Find the farmer and click Give. Read the warning if one appears.', 'Have the farmer sign the receipt, then type its number and save.'],
-    fair: 'A farmer who already received from the program is blocked. The same input in the same season needs approval from the Central Admin.', next: ['aid_history']
+    steps: ['Answer the waiting requests first, if there are any.', 'Choose what you are giving.', 'Find the farmer and click Give. Read the warning if one appears.', 'Have the farmer sign the receipt, then type its number and save. Click Next to open the following farmer.'],
+    fair: 'A farmer who already received from the program is blocked. The same input in the same season needs approval from the Central Admin. If one person has two records, what either record received counts for both.', next: ['aid_history']
   },
   aid_history: {
     steps: ['Look at the possible duplicates first and compare them with the signed receipts.', 'Filter by date, barangay or type, then print the report.', 'Click a farmer to see everything that farmer has received.', 'Use Add past release only for assistance given before this system was used.'],

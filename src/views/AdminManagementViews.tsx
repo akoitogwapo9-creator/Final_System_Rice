@@ -1,4 +1,3 @@
-import { PasswordFields, usePasswordFields } from '../components/PasswordFields';
 import React, { useMemo, useState, useEffect, useRef, useCallback } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
@@ -11,7 +10,6 @@ import { Barangay, PortalTab } from '../types';
 import {
   FileText,
   MapPin,
-  UserRound,
   SlidersHorizontal,
   Users,
   Search,
@@ -25,8 +23,6 @@ import {
   Save,
   Eye,
   GripVertical,
-  LockKeyhole,
-  LogOut,
   Check,
   Sparkles,
   Monitor,
@@ -892,191 +888,6 @@ export function BarangaysView({ onNavigate, onMeasureBarangay }: { onNavigate: (
           }}
         />
       )}
-    </div>
-  );
-}
-
-export function AccountProfileView({ onSignOut }: { onSignOut: () => void }) {
-  const { currentUser, updateCurrentUserProfile, updateCurrentUserPassword } = useApp();
-  const [name, setName] = useState(currentUser?.name || 'Admin');
-  const [phone, setPhone] = useState(currentUser?.contactNumber || '');
-  const secrets = usePasswordFields(currentUser?.username, currentUser?.email);
-  const [notice, setNotice] = useState('');
-
-  const save = () => {
-    updateCurrentUserProfile({ name, contactNumber: phone });
-    setNotice('Profile changes saved successfully.');
-    setTimeout(() => setNotice(''), 4000);
-  };
-
-  const password = async () => {
-    const values = secrets.read();
-    if (!values || !values.current) return;
-    const passwordError = await updateCurrentUserPassword(values.current, values.next, values.repeat);
-    if (passwordError) {
-      setNotice(passwordError);
-      return;
-    }
-    secrets.clear();
-    setNotice('Password updated successfully.');
-    setTimeout(() => setNotice(''), 4000);
-  };
-
-  const isCentralAdmin = currentUser?.role === 'Central Admin';
-  const roleTitle = isCentralAdmin ? 'System Administrator / MAO Officer' : 'Agricultural Extension Focal Person';
-  const accountId = currentUser?.id || '870624d4-cf09-4392-9704-3c5e25db3f0c';
-  const username = currentUser?.username || 'admin';
-
-  return (
-    <div className="mx-auto w-full max-w-6xl space-y-5 px-1 py-1 sm:px-2">
-      {/* 1. Header Account Identity Card */}
-      <section className={`${card} flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-5 sm:p-6`}>
-        <div className="flex items-center gap-4">
-          <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-[#1e40af] text-2xl font-bold text-white shadow-sm">
-            {(name || 'A').charAt(0).toUpperCase()}
-          </div>
-          <div>
-            <div className="flex items-center gap-2 flex-wrap">
-              <h2 className="text-xl font-bold text-slate-900">{name || 'Admin'}</h2>
-              <span className="inline-flex rounded-full bg-sky-50 border border-sky-200/80 px-2.5 py-0.5 text-xs font-semibold text-sky-700">
-                {roleTitle}
-              </span>
-            </div>
-            <p className="mt-1 text-xs text-slate-400 font-mono">
-              Account ID: {accountId} · Username: @{username}
-            </p>
-          </div>
-        </div>
-        <button
-          type="button"
-          onClick={onSignOut}
-          className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 shadow-2xs transition hover:bg-slate-50 hover:text-rose-600 self-start sm:self-auto cursor-pointer"
-        >
-          <LogOut className="h-4 w-4" />
-          <span>Sign Out</span>
-        </button>
-      </section>
-
-      {/* 2. Dual Column: Profile Info & Security Password */}
-      <div className="grid gap-5 lg:grid-cols-2">
-        {/* Left Column: Officer Profile & Contact Info */}
-        <section className={`${card} p-5 sm:p-6 space-y-4`}>
-          <div className="flex items-center gap-2 pb-2 border-b border-slate-100">
-            <UserRound className="h-4 w-4 text-slate-500" />
-            <h3 className="text-base font-bold text-slate-900">Officer Profile &amp; Contact Info</h3>
-          </div>
-
-          <div>
-            <label className="block text-xs font-bold text-slate-700 mb-1.5">Full Legal / Display Name</label>
-            <input
-              type="text"
-              className={input}
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="e.g. Admin"
-            />
-          </div>
-
-          <div>
-            <label className="block text-xs font-bold text-slate-700 mb-1.5">Official Mobile / Contact Number</label>
-            <input
-              type="text"
-              className={input}
-              value={phone}
-              onChange={(e) => setPhone(e.target.value)}
-              placeholder="e.g. 0917-123-4561"
-            />
-            <span className="mt-1 block text-[11px] text-slate-400 leading-normal">
-              Used for official SMS dispatches and emergency agricultural coordination.
-            </span>
-          </div>
-
-          <div className="grid grid-cols-2 gap-3 pt-1">
-            <div className="rounded-xl bg-slate-50 border border-slate-100 p-3">
-              <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Username</div>
-              <div className="mt-1 text-xs font-bold text-slate-800 font-mono">@{username}</div>
-            </div>
-            <div className="rounded-xl bg-slate-50 border border-slate-100 p-3">
-              <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Assigned Role</div>
-              <div className="mt-1 text-xs font-bold text-slate-800 uppercase">{isCentralAdmin ? 'ADMIN' : 'FIELD OFFICER'}</div>
-            </div>
-          </div>
-
-          <div className="pt-2">
-            <button
-              type="button"
-              onClick={save}
-              className="inline-flex items-center gap-2 rounded-xl bg-[#15803d] hover:bg-[#166534] px-4 py-2.5 text-xs font-bold text-white shadow-sm transition cursor-pointer"
-            >
-              <Save className="h-4 w-4" />
-              <span>Save Profile Changes</span>
-            </button>
-          </div>
-        </section>
-
-        {/* Right Column: Account Security & Password */}
-        <section className={`${card} p-5 sm:p-6 space-y-4`}>
-          <div className="flex items-center gap-2 pb-2 border-b border-slate-100">
-            <LockKeyhole className="h-4 w-4 text-slate-500" />
-            <h3 className="text-base font-bold text-slate-900">Account Security &amp; Password</h3>
-          </div>
-
-<PasswordFields fields={secrets} current />
-
-          <p className="text-[11px] text-slate-400 leading-relaxed">
-            Keep your credentials secure. As a designated officer, your login authorizes rice registrations, certificate verifications, and seasonal reports.
-          </p>
-
-          <div className="pt-2 flex justify-end">
-            <button
-              type="button"
-              disabled={!secrets.valid} onClick={password}
-              className="inline-flex items-center gap-2 rounded-xl bg-[#1e293b] hover:bg-[#0f172a] px-4 py-2.5 text-xs font-bold text-white shadow-sm transition cursor-pointer"
-            >
-              <ShieldCheck className="h-4 w-4" />
-              <span>Update Password</span>
-            </button>
-          </div>
-        </section>
-      </div>
-
-      {notice && (
-        <div role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs font-semibold text-emerald-900 flex items-center gap-2 animate-in fade-in">
-          <Check className="h-4 w-4 text-emerald-700 shrink-0" />
-          <span>{notice}</span>
-        </div>
-      )}
-
-      {/* 3. Bottom Protocols Banner */}
-      <section className="rounded-3xl bg-[#173b2c] p-6 text-white shadow-md border border-emerald-950/20 space-y-4">
-        <div className="flex items-center gap-2.5">
-          <ShieldCheck className="h-5 w-5 text-emerald-300" />
-          <h3 className="text-base font-bold text-white">Barangay Rice Registry &amp; Field Technician Protocols</h3>
-        </div>
-
-        <div className="grid gap-3.5 sm:grid-cols-3">
-          <div className="rounded-2xl border border-white/10 bg-white/5 p-4 space-y-1.5 backdrop-blur-xs">
-            <div className="text-xs font-bold text-emerald-300">1. RSBSA &amp; GIS Boundary Mapping</div>
-            <p className="text-xs text-slate-300 leading-relaxed">
-              Ensure all irrigated, rainfed, and upland rice farmers in your barangay are enrolled with verified GPS coordinates and RSBSA stubs.
-            </p>
-          </div>
-
-          <div className="rounded-2xl border border-white/10 bg-white/5 p-4 space-y-1.5 backdrop-blur-xs">
-            <div className="text-xs font-bold text-emerald-300">2. Crop Health &amp; Pest Monitoring</div>
-            <p className="text-xs text-slate-300 leading-relaxed">
-              Report rice blast, tungro, brown planthopper, or flood damage advisories promptly to the Municipal Agriculture Office.
-            </p>
-          </div>
-
-          <div className="rounded-2xl border border-white/10 bg-white/5 p-4 space-y-1.5 backdrop-blur-xs">
-            <div className="text-xs font-bold text-emerald-300">3. Harvest &amp; Seed Subsidy Verification</div>
-            <p className="text-xs text-slate-300 leading-relaxed">
-              Verify Wet &amp; Dry season harvest weights, certified inbred/hybrid seed deliveries, and NIA irrigation schedules prior to certification.
-            </p>
-          </div>
-        </div>
-      </section>
     </div>
   );
 }

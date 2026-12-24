@@ -49,8 +49,8 @@ export function LandingContentEditor({ part, form, onChange }: { part: 'steps' |
       {cards.length < 9 && <button type="button" className={action} onClick={() => onChange({ mandateCards: [...cards, { id: crypto.randomUUID(), tag: '', title: '', description: '' }] })}>Add a card</button>}
     </fieldset>}
     {part === 'footer' && <fieldset id="edit-footer" className="grid gap-3  @xl:grid-cols-2">
-      <legend className="pr-2 text-sm font-semibold text-gov-ink">Barangay title and footer</legend>
-      {([['coverageTitle', 'Barangay section title'], ['footerOfficeName', 'Office name in the footer'], ['footerOfficeSubtitle', 'Line under the office name'], ['footerCopyright', 'Copyright line']] as const).map(([key, name]) =>
+      <legend className="pr-2 text-sm font-semibold text-gov-ink">Address and last line</legend>
+      {([['footerCopyright', 'Copyright line']] as const).map(([key, name]) =>
         <label key={key} className={label}>{name}<input maxLength={160} className={input} value={form[key] || ''} onChange={(event) => onChange({ [key]: event.target.value })} /></label>)}
       <label className={`${label} @xl:col-span-2`}>Office address<input maxLength={240} className={input} value={form.footerOfficeAddress || ''} onChange={(event) => onChange({ footerOfficeAddress: event.target.value })} /></label>
     </fieldset>}

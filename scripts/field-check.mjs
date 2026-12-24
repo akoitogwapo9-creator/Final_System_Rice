@@ -39,6 +39,7 @@ const bundle = await build({
     import { HarvestWatch, LatestUpdates } from './src/components/FieldActivity';
     import { FarmPlan } from './src/components/FarmPlan';
     import { OfficeDistributionView } from './src/views/OfficeDistributionView';
+    import { AfterRegistration } from './src/components/AfterRegistration';
     import { OfficeAuditView } from './src/views/OfficeAuditView';
     import { ACTIVE_SEASON } from './src/data/seasonalProduction';
 
@@ -66,12 +67,15 @@ const bundle = await build({
     // Shows the same release to a field officer, who cannot approve a repeat.
     window.showOfficer = () => {
       window.app = { ...window.app, currentUser: { id: 'l', username: 'lft', role: 'Barangay Focal Person', name: 'Test LFT', barangay: 'Catmon' } };
-      createRoot(document.querySelector('main')).render(<OfficeDistributionView onOpenCrops={() => {}} target={{ program: 'P', parcel: 'TEST-1' }}/>);
+      createRoot(document.querySelector('main')).render(<OfficeDistributionView onOpen={() => {}} target={{ program: 'P', parcel: 'TEST-1' }}/>);
+    };
+    window.showRegistered = () => { window.next = []; const go = name => () => window.next.push(name);
+      createRoot(document.querySelector('main')).render(<AfterRegistration parcel={{ ...parcels[0], tagNumber: 'NEW-1', farmerGroupId: 'NEW-1', raiserName: 'Owner, Test', barangay: 'Tubod' }} parcels={parcels} online onGive={go('give')} onPlanting={go('planting')} onAnother={go('another')} onClose={go('close')}/>);
     };
     window.root = createRoot(document.querySelector('main'));
     window.root.render(<div className="space-y-4 p-4">
       <HarvestWatch parcels={parcels} onSelectParcel={select}/><LatestUpdates parcels={parcels} onSelectParcel={select}/>
-      <FarmPlan parcel={parcels[0]}/><OfficeDistributionView onOpenCrops={() => {}} target={{ program: 'P', parcel: 'TEST-1' }}/><OfficeAuditView/></div>);
+      <FarmPlan parcel={parcels[0]}/><OfficeDistributionView onOpen={() => {}} target={{ program: 'P', parcel: 'TEST-1' }}/><OfficeAuditView/></div>);
   ` }, bundle: true, write: false, plugins: [stub], loader: { '.png': 'dataurl', '.svg': 'dataurl', '.jpg': 'dataurl' },
   define: { 'process.env.NODE_ENV': '"production"' }
 });
@@ -133,6 +137,15 @@ try {
     await page.evaluate(() => { window.root.unmount(); window.showOfficer(); });
     await page.getByText(/already received TEST SEED this season from another program. Only the Central Admin/).waitFor();
     assert.equal(await page.getByRole('button', { name: /^Save:/ }).count(), 0, 'A field officer can repeat a release');
+    assert.deepEqual(errors, []);
+    // After a registration the next task opens for the same farmer, and a second record of one person is pointed out.
+    await page.evaluate(() => { document.querySelector('main').remove(); document.body.append(document.createElement('main')); window.showRegistered(); });
+    const registered = page.getByRole('dialog', { name: 'Registered: Owner, Test' });
+    await registered.getByText('Also registered as Test Owner, Catmon (TEST-1)', { exact: false }).waitFor();
+    if (process.env.SHOT_DIR) await page.screenshot({ path: join(process.env.SHOT_DIR, `registered-${width}.png`) });
+    for (const name of [/^Give seed or fertilizer/, /^Record planting/, /^Register another/]) await registered.getByRole('button', { name }).click();
+    await page.keyboard.press('Escape');
+    assert.deepEqual(await page.evaluate(() => window.next), ['give', 'planting', 'another', 'close']);
     assert.deepEqual(errors, []);
     console.log('Harvest, farm plan, release and activity screens passed at ' + width + 'px');
     await page.close();

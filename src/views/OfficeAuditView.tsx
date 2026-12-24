@@ -47,8 +47,10 @@ export function OfficeAuditView() {
     return () => { active = false; };
   }, [page, module, action, search]);
 
+  // Most staff cannot read this log. Without a filter, an empty result means there is nothing for them here.
+  if (!page && !module && !action && !staff && !error && !entries.length) return null;
   return <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-    <h2 className="mb-4 text-lg font-bold">Activity audit log</h2>
+    <h2 className="mb-4 text-lg font-bold">Audit log of every change</h2>
     <div className="mb-4 flex flex-wrap gap-2 text-sm">
       <select aria-label="Filter activity by module" className="rounded-lg border border-slate-300 px-3 py-2" value={module} onChange={e => { setModule(e.target.value); setPage(0); }}>
         <option value="">All modules</option>{Object.entries(modules).map(([key, label]) => <option key={key} value={key}>{label}</option>)}

@@ -32,6 +32,7 @@ interface ParcelDetailModalProps {
   initialTab?: ParcelModalTab;
   onClose: () => void;
   onEdit?: (parcel: FarmParcel) => void;
+  onGive?: (parcel: FarmParcel) => void;
   onDelete?: (tagNumber: string) => Promise<void> | void;
 }
 
@@ -40,6 +41,7 @@ export const ParcelDetailModal: React.FC<ParcelDetailModalProps> = ({
   initialTab = 'profile',
   onClose,
   onEdit,
+  onGive,
   onDelete
 }) => {
   const [activeTab, setActiveTab] = useState<ParcelModalTab>(initialTab);
@@ -419,6 +421,7 @@ export const ParcelDetailModal: React.FC<ParcelDetailModalProps> = ({
         {/* Footer Actions */}
         <div className="p-3.5 bg-gov-canvas/60 border-t border-gov-line flex flex-wrap items-center justify-between gap-3 shrink-0">
           <div className="flex flex-wrap items-center gap-2">
+            {onGive && !confirmDelete && <button type="button" onClick={() => { onClose(); onGive(parcel); }} className="gov-btn gov-btn-primary text-xs">Give seed or fertilizer</button>}
             {onEdit && permissions.canEditParcels && (
               <button
                 type="button"

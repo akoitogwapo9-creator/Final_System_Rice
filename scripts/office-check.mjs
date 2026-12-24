@@ -44,7 +44,7 @@ const calls = {
 };
 const writes = [], photos = [], files = [];
 const picture = readFileSync('public/assets/silago_seal.png');
-let aiReady = false, checksInstalled = false;
+let aiReady = false, checksInstalled = false, keepReleases = false;
 
 function answer(request) {
   const url = new URL(request.url());
@@ -89,6 +89,7 @@ function answer(request) {
     if (name === 'registry_messages') tables[name].unshift({ id: 'm' + writes.length, created_at: new Date().toISOString(), sender_id: userId, sender_name: 'Sample Admin', ...body });
     if (name === 'registry_crop_checks') tables[name].unshift({ ...body, status: 'Not checked', created_name: 'Sample Admin' });
     if (name === 'registry_message_state') tables[name] = [body];
+    if (name === 'registry_distribution' && keepReleases) tables[name].unshift({ ...body, farmer_name: farmers.find(row => row.id === body.parcel_id).farmer_name, barangay: farmers.find(row => row.id === body.parcel_id).barangay, recorded_at: new Date().toISOString(), recorded_by: 'MAO' });
     if (name === 'system_settings') settings[body.key] = body.value;
     if (name !== 'farmers') return { status: 201, json: [] };
     const saved = [body].flat().map(row => ({ ...farmers.find(item => item.id === row.id), ...row }));
@@ -321,6 +322,42 @@ try {
     await fits('History');
     await shot('history', true);
 
+    // A waiting request goes straight to a release, and a second record of one person is held.
+    const ledger = [...tables.registry_distribution];
+    keepReleases = true;
+    farmers.push({ ...farmers[1], id: 'TWIN-1', farmer_group_id: 'TWIN-1', farmer_name: 'FARMER SAMPLE002', barangay: 'Imelda', lat: 10.9 });
+    tables.registry_distribution.push({ ...ledger[0], id: 'q1', entry_type: 'Request', parcel_id: 'TEST-4', farmer_name: 'SAMPLE004, FARMER', barangay: 'Balagawan', program_id: null, recorded_at: day(-3) + 'T02:00:00Z', acknowledgment: '' });
+    await page.reload();
+    await open('Give Seed & Fertilizer');
+    const waiting = page.getByRole('region', { name: 'Requests waiting for an answer (1)' });
+    await waiting.getByText('SAMPLE004, FARMER').waitFor();
+    await fits('Requests');
+    await shot('requests');
+    await waiting.getByRole('button', { name: 'Give now' }).click();
+    await page.getByText('Not yet received', { exact: true }).first().waitFor();
+    assert.equal(await page.getByLabel('Why this farmer?').inputValue(), 'Requested and not yet served');
+    await page.getByLabel('Number on the signed receipt').fill('R-4');
+    await page.getByRole('checkbox', { name: /signed the receipt/ }).check();
+    await page.getByRole('button', { name: 'Save: 1 bag of CERTIFIED SEED' }).click();
+    await page.getByRole('button', { name: /^Next: SAMPLE/ }).waitFor();
+    await waiting.waitFor({ state: 'detached' });
+    await shot('next-farmer');
+    await page.getByRole('button', { name: /^Next: SAMPLE/ }).click();
+    await page.getByText('Last one saved: R-4').waitFor();
+    await page.getByRole('button', { name: 'Back to the list' }).click();
+    await page.getByLabel('Find a farmer').fill('sample002');
+    await page.getByText('Looks like the same person as SAMPLE002, FARMER, Tubod, who already received this.', { exact: false }).waitFor();
+    await page.getByRole('button', { name: 'Check', exact: true }).click();
+    await page.getByText('This person may be registered twice.').waitFor();
+    await page.getByText('Received in the last 6 months').waitFor();
+    await page.getByRole('checkbox', { name: /I checked that they are different people/ }).waitFor();
+    await fits('Second record');
+    await shot('second-record', true);
+    keepReleases = false;
+    tables.registry_distribution = ledger;
+    farmers.splice(230);
+    await page.reload();
+
     if (width < 1024) await page.getByTitle('Open Navigation Menu').click();
     await page.getByRole('button', { name: /Rice Farm Records/ }).click();
     await page.getByText('230 farmers · 230 records').waitFor();
@@ -333,7 +370,7 @@ try {
     const shown = page.locator(width < 768 ? 'section[aria-label="Farm records"] ul' : '.records-table');
     const act = async (tag, name) => { await shown.getByRole('button', { name: 'Actions for ' + tag, exact: true }).first().click(); if (name) await page.getByRole('menuitem', { name }).click(); };
     await act('TEST-1');
-    assert.deepEqual(await page.getByRole('menuitem').allInnerTexts(), ['View Details', ...(width < 768 ? [] : ['View Farmer’s Farms']), 'Add Farm', 'Edit Record', 'View on GIS Map', 'Print Record', 'Download PDF', 'Generate Certificate', 'Record Planting', 'Mark Ready for Harvest', 'Mark as Harvested', 'Archive Record', 'Delete Record']);
+    assert.deepEqual(await page.getByRole('menuitem').allInnerTexts(), ['View Details', ...(width < 768 ? [] : ['View Farmer’s Farms']), 'Add Farm', 'Edit Record', 'View on GIS Map', 'Print Record', 'Download PDF', 'Generate Certificate', 'Give Seed & Fertilizer', 'Record Planting', 'Mark Ready for Harvest', 'Mark as Harvested', 'Archive Record', 'Delete Record']);
     await page.keyboard.press('ArrowDown');
     assert.equal(await page.evaluate(() => document.activeElement.textContent), width < 768 ? 'Add Farm' : 'View Farmer’s Farms');
     await shot('records-actions');
@@ -521,13 +558,29 @@ try {
     await page.getByRole('listitem', { name: notice.title }).getByRole('button', { name: 'Edit' }).click();
     await page.getByLabel('Title', { exact: true }).fill('Edited warning ' + width);
     await shot('manager-updates');
-    // The draft stays while the admin opens another page.
+    // The draft stays while the admin opens another page. The account button opens the one profile page.
+    await page.getByRole('button', { name: 'Open my account' }).click();
+    await page.getByLabel('Mobile number').fill('09170000000');
+    await page.getByLabel('Position').fill('Municipal Agriculturist ' + width);
+    await page.getByRole('button', { name: 'Save my details' }).click();
+    await page.getByText('Your details are saved.').waitFor();
+    assert.deepEqual([settings.silago_admin_profile.contactNumber, settings.silago_admin_profile.title], ['09170000000', 'Municipal Agriculturist ' + width]);
+    await fits('My account');
+    await shot('account', true);
     if (width < 1024) await page.getByTitle('Open Navigation Menu').click();
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
-    await page.getByRole('button', { name: 'Municipal Registry & Office Setup' }).click();
+    await page.getByLabel('Office name', { exact: true }).fill('Sample Office ' + width);
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await page.getByText('Saved.', { exact: true }).waitFor();
+    await fits('Settings');
+    await shot('settings', true);
+    for (const name of ['Logos and colors', 'Portal background', 'Map and records', 'Backup and sync']) { await page.getByRole('button', { name, exact: true }).click(); await fits(name); }
+    await page.getByRole('button', { name: 'Portal background', exact: true }).click();
+    await page.getByRole('checkbox', { name: 'Show a photo behind the pages' }).check();
+    await shot('settings-background');
+    await page.getByRole('button', { name: 'Office details', exact: true }).click();
     await page.getByRole('button', { name: 'Edit contact details' }).click();
     await page.getByLabel('Office hours').fill('Monday to Friday ' + width);
-    await page.getByLabel('Office name in the footer').fill('Sample Office ' + width);
     await hide('Totals, weather and harvest');
     await pick('Totals, weather and harvest');
     await page.getByRole('checkbox', { name: 'Harvest date estimate' }).check();

@@ -17,6 +17,7 @@ import { ParcelDetailModal } from './components/ParcelDetailModal';
 import { ParcelDetailErrorBoundary } from './components/ParcelDetailErrorBoundary';
 import { BarangayDetailModal } from './components/BarangayDetailModal';
 import { AddParcelModal } from './components/AddParcelModal';
+import { AfterRegistration } from './components/AfterRegistration';
 import { CropPlantingModal } from './components/CropPlantingModal';
 import { RegistryLogos, sidebarColor } from './components/InterfaceEditor';
 import { DaLogo, SilagoSeal, BagOngSilagoLogo, OfficialSealsTrio } from './components/Seals';
@@ -32,11 +33,10 @@ import { EvaluationView } from './views/EvaluationView';
 import { SettingsView } from './views/SettingsView';
 import { isLandingPart, LandingManagerView } from './views/LandingManagerView';
 import type { LandingPart } from './views/LandingManagerView';
-import { AccountProfileView, BarangaysView, LegalDecreesView, RegistryFormCustomizationView } from './views/AdminManagementViews';
-import { FarmParcel, Barangay, PortalTab, User } from './types';
-import { BARANGAYS } from './data/barangays';
-import { AdminProfileModal } from './components/AdminProfileModal';
-import { LftAccountSettingsModal } from './components/LftAccountSettingsModal';
+import { AccountView } from './views/AccountView';
+import { BarangaysView, LegalDecreesView, RegistryFormCustomizationView } from './views/AdminManagementViews';
+import { FarmParcel, Barangay, PortalTab, SettingsTab, User } from './types';
+import { BARANGAYS, isUserAuthorizedForBarangay } from './data/barangays';
 import { UnifiedSidebarNav } from './components/UnifiedSidebarNav';
 import { RiceSsistantChat } from './components/RiceSsistantChat';
 import { SafeImage } from './components/SafeImage';
@@ -101,8 +101,6 @@ const AppContent: React.FC = () => {
     setActiveTab
   } = useApp();
 
-  const [isAdminProfileOpen, setIsAdminProfileOpen] = useState(false);
-  const [isLftAccountModalOpen, setIsLftAccountModalOpen] = useState(false);
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
 
   // Role permissions check
@@ -191,6 +189,8 @@ const AppContent: React.FC = () => {
   const [isAddParcelOpen, setIsAddParcelOpen] = useState(false);
   const [editingParcel, setEditingParcel] = useState<FarmParcel | null>(null);
   const [releaseTarget,setReleaseTarget]=useState<{program:string;parcel:string}>();
+  const [registered, setRegistered] = useState<FarmParcel>();
+  const giveTo = (parcel: FarmParcel) => { setRegistered(undefined); setSelectedParcel(null); setReleaseTarget({ program: '', parcel: parcel.tagNumber }); setActiveTab('subsidies'); setViewMode('portal'); };
   const [isCropPlantingOpen, setIsCropPlantingOpen] = useState(false);
   const [cropTargetParcel, setCropTargetParcel] = useState<FarmParcel | null>(null);
   const [initialCoordsForAdd, setInitialCoordsForAdd] = useState<{
@@ -364,7 +364,7 @@ const AppContent: React.FC = () => {
 
   const handleNavigateToPortalTab = (
     tab: PortalTab,
-    subTab?: 'profile' | 'municipal' | 'featured_card' | 'display' | 'media' | 'appearance'
+    subTab?: SettingsTab
   ) => {
     const adminOnlyTabs: PortalTab[] = ['dashboard', 'accounts', 'photos', 'registry_form', 'landing_cms', 'gis_measure', 'aid_programs', 'aid_priority', 'aid_history'];
     if (tab === 'subsidies') setReleaseTarget(undefined);
@@ -391,6 +391,7 @@ const AppContent: React.FC = () => {
 
   useEffect(() => {
     if (currentUser) return;
+    setRegistered(undefined);
     setIsAddParcelOpen(false); setExistingTag(undefined);
     setEditingParcel(null);
     setInitialCoordsForAdd(null);
@@ -405,6 +406,7 @@ const AppContent: React.FC = () => {
       setEditingParcel(null);
     } else {
       await addParcel(parcel, additionalParcels);
+      setRegistered(parcel);
     }
   };
 
@@ -471,7 +473,7 @@ const AppContent: React.FC = () => {
       accounts: 'Create and manage accounts for Agricultural Extension Focal Persons and registry staff.',
       photos: 'Organize registry media and municipal identity assets.',
       evaluation: 'View ISO 25010 ratings.',
-      settings: 'Manage your account, municipal registry details, media, and display preferences.'
+      settings: 'Office names, logos, map and backup.'
       , legal_decrees: 'Official law registry · Legislative database of enacted municipal ordinances and references.'
       , barangays: 'Configure all 15 barangay jurisdictions, GIS boundaries, land area, and extension worker assignments.'
       , account: 'Manage your officer profile, contact details, and account security.'
@@ -482,7 +484,7 @@ const AppContent: React.FC = () => {
 
   useLivePage(!currentUser ? '' : isAddParcelOpen ? (editingParcel ? 'Edit farm' : 'Farm registration') :
     isCropPlantingOpen ? 'Crop planting' : selectedParcel ? 'Farm details' : selectedBarangay ? 'Barangay details' :
-    isAdminProfileOpen || isLftAccountModalOpen ? 'Account details' : pageNames[activeTab]);
+    pageNames[activeTab]);
 
   if (isAuthLoading && !currentUser) {
     return (
@@ -555,8 +557,7 @@ const AppContent: React.FC = () => {
                 <MessageSquare className="h-5 w-5" />{messageBox.unread > 0 && <span className="absolute -right-0.5 -top-0.5 min-w-4 rounded-full bg-red-600 px-1 text-center text-[10px] font-bold leading-4 text-white">{messageBox.unread}</span>}</button>
               <button type="button" aria-label="Open my account" title="My account" onClick={() => {
                 if (!currentUser) setIsLoginModalOpen(true);
-                else if (isCentralAdmin) setIsAdminProfileOpen(true);
-                else setIsLftAccountModalOpen(true);
+                else setActiveTab('account');
               }} className="flex cursor-pointer items-center gap-2.5 rounded-xl p-1 text-left hover:bg-gov-canvas">
                 <span className="flex h-9 w-9 items-center justify-center overflow-hidden rounded-xl bg-gov-green text-sm font-bold text-white">
                   {currentUser?.photoUrl || (isCentralAdmin && adminProfile.photoUrl) ? <SafeImage src={currentUser?.photoUrl || (isCentralAdmin ? adminProfile.photoUrl : '')} alt="" fallbackType="farmer" className="h-full w-full object-cover" /> : (currentUser?.name || 'A').charAt(0)}</span>
@@ -606,11 +607,7 @@ const AppContent: React.FC = () => {
                   onClick={() => {
                     if (!currentUser) {
                       setIsLoginModalOpen(true);
-                    } else if (isCentralAdmin) {
-                      setIsAdminProfileOpen(true);
-                    } else {
-                      setIsLftAccountModalOpen(true);
-                    }
+                    } else setActiveTab('account');
                   }}
                   className="relative cursor-pointer group"
                   title={!currentUser ? 'Staff - Click to Sign In' : `${currentUser?.name || (isCentralAdmin ? adminProfile.name : 'Authorized LFT')} - Settings`}
@@ -666,7 +663,7 @@ const AppContent: React.FC = () => {
             {/* Unified Accordion Sidebar Navigation Component */}
             <UnifiedSidebarNav unreadMessages={messageBox.unread} showEvaluation={evaluationAvailable}
               header={<>
-                <button type="button" onClick={() => { if (isCentralAdmin) setIsAdminProfileOpen(true); else setIsLftAccountModalOpen(true); setMobileSidebarOpen(false); }}
+                <button type="button" onClick={() => { setActiveTab('account'); setMobileSidebarOpen(false); }}
                   className="sidebar-tile flex w-full items-center gap-3 p-3 text-left hover:brightness-125">
                   <span className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-emerald-600 text-sm font-bold">
                     {currentUser?.photoUrl || (isCentralAdmin && adminProfile.photoUrl) ? <SafeImage src={currentUser?.photoUrl || (isCentralAdmin ? adminProfile.photoUrl : '')} alt="" fallbackType="farmer" className="h-full w-full object-cover" /> : (currentUser?.name || 'A').charAt(0)}</span>
@@ -722,8 +719,7 @@ const AppContent: React.FC = () => {
               }}
               onOpenAccount={() => {
                 if (!currentUser) setIsLoginModalOpen(true);
-                else if (isCentralAdmin) setIsAdminProfileOpen(true);
-                else setIsLftAccountModalOpen(true);
+                else setActiveTab('account');
                 setMobileSidebarOpen(false);
               }}
               isAuthenticated={Boolean(currentUser)}
@@ -912,28 +908,26 @@ const AppContent: React.FC = () => {
                     setFocusParcelForMap(p);
                     handleNavigateToPortalTab('map');
                   }}
+                  onGive={giveTo}
                 />
               )}
 
               {activeTab === 'harvest' && currentUser && <HarvestReadyView onSelectParcel={(parcel) => setSelectedParcel(parcel)} />}
               {activeTab === 'crop_health' && currentUser && <CropHealthView onOpenHarvest={() => setActiveTab('harvest')} />}
               {activeTab === 'crop_advisor' && currentUser && <CropAdvisorView key={currentUser.id || currentUser.username} />}
-              {activeTab === 'activity' && currentUser && <ActivityLogView />}
+              {activeTab === 'activity' && currentUser && <div className="space-y-6"><ActivityLogView />{isCentralAdmin && <OfficeAuditView />}</div>}
               {activeTab === 'messages' && currentUser && <MessagesView box={messageBox} />}
 
               {(activeTab === 'subsidies' || activeTab === 'aid_stock') && currentUser && <OfficeDistributionView section={activeTab === 'aid_stock' ? 'stock' : 'release'} target={activeTab === 'subsidies' ? releaseTarget : undefined}
                 onOpen={(tab) => { setReleaseTarget(undefined); setActiveTab(tab); }}
-                key={[currentUser.id || currentUser.username, activeTab, releaseTarget?.program, releaseTarget?.parcel].join('/')} onOpenCrops={() => {
-                  setCropTargetParcel(null);
-                  setIsCropPlantingOpen(true);
-                }} />}
+                key={[currentUser.id || currentUser.username, activeTab, releaseTarget?.program, releaseTarget?.parcel].join('/')} />}
               {(activeTab === 'aid_programs' || activeTab === 'aid_priority' || activeTab === 'aid_history') && isCentralAdmin && <SubsidiesView key={activeTab}
                 section={activeTab === 'aid_programs' ? 'checklist' : activeTab === 'aid_priority' ? 'priority' : 'history'}
                 onOpen={(tab) => { setReleaseTarget(undefined); setActiveTab(tab); }} onRelease={(program,parcel)=>{setReleaseTarget({program,parcel});setActiveTab('subsidies')}} />}
 
               {activeTab === 'reports' && <ReportsView initialBarangay={reportBarangayFilter} />}
 
-              {activeTab === 'accounts' && isCentralAdmin && <><AccountsView /><OfficeAuditView /></>}
+              {activeTab === 'accounts' && isCentralAdmin && <AccountsView onOpenAccount={() => setActiveTab('account')} />}
 
               {activeTab === 'evaluation' && evaluationAvailable && <EvaluationView key={explorationKey} onCompleted={submitted=>{
                 setRatingStatus({key:explorationKey,done:true,submitted});
@@ -973,8 +967,8 @@ const AppContent: React.FC = () => {
                 setActiveTab('gis_measure');
                 setViewMode('portal');
               }} />}
-              {activeTab === 'account' && currentUser && <><AccountProfileView onSignOut={handleSignOut} />{(import.meta as any).env.VITE_STAFF_MFA==='true' && <StaffSecurity/>}</>}
-              {activeTab === 'landing_cms' && isCentralAdmin && <LandingManagerView part={landingPart} onPart={setLandingPart} onOpen={(tab) => handleNavigateToPortalTab(tab)} onOpenLogos={() => handleNavigateToPortalTab('settings', 'appearance')} />}
+              {activeTab === 'account' && currentUser && <><AccountView onSignOut={handleSignOut} />{(import.meta as any).env.VITE_STAFF_MFA==='true' && <StaffSecurity/>}</>}
+              {activeTab === 'landing_cms' && isCentralAdmin && <LandingManagerView part={landingPart} onPart={setLandingPart} onOpen={(tab) => handleNavigateToPortalTab(tab)} onOpenSettings={(tab) => handleNavigateToPortalTab('settings', tab)} />}
               {activeTab === 'registry_form' && isCentralAdmin && <RegistryFormCustomizationView />}
             </main>
           </div>
@@ -993,6 +987,7 @@ const AppContent: React.FC = () => {
           <ParcelDetailModal
             parcel={selectedParcel}
             onClose={() => setSelectedParcel(null)}
+            onGive={isUserAuthorizedForBarangay(currentUser, selectedParcel.barangay) && !selectedParcel.isArchived ? giveTo : undefined}
             onEdit={permissions.canEditParcels ? (p) => {
               setEditingParcel(p);
               setIsAddParcelOpen(true);
@@ -1032,6 +1027,11 @@ const AppContent: React.FC = () => {
         defaultBarangay={currentUser?.barangay}
       />
 
+      {currentUser && registered && <AfterRegistration key={registered.tagNumber} parcel={registered} parcels={parcels} online={isOnline && !registered.is_pending_sync}
+        onGive={() => giveTo(registered)} onClose={() => setRegistered(undefined)}
+        onPlanting={() => { setCropTargetParcel(parcels.find((item) => item.tagNumber === registered.tagNumber) || registered); setRegistered(undefined); setIsCropPlantingOpen(true); }}
+        onAnother={() => { setRegistered(undefined); setEditingParcel(null); setIsAddParcelOpen(true); }} />}
+
       <CropPlantingModal
         isOpen={Boolean(currentUser) && isCropPlantingOpen}
         initialParcel={cropTargetParcel}
@@ -1039,16 +1039,6 @@ const AppContent: React.FC = () => {
           setIsCropPlantingOpen(false);
           setCropTargetParcel(null);
         }}
-      />
-
-      <AdminProfileModal
-        isOpen={isCentralAdmin && isAdminProfileOpen}
-        onClose={() => setIsAdminProfileOpen(false)}
-      />
-
-      <LftAccountSettingsModal
-        isOpen={permissions.isLftOfficer && isLftAccountModalOpen}
-        onClose={() => setIsLftAccountModalOpen(false)}
       />
 
       {/* Automatic 2-second dismiss sign-in toast notification */}

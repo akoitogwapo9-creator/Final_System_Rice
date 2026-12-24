@@ -10,14 +10,14 @@ import { LandingMediaEditor, mediaProblem } from '../components/LandingMediaEdit
 import { LandingBarangays, LogoRow } from '../components/LandingControls';
 import { usePopularRice } from '../components/PopularRice';
 import { UpdatesEditor } from '../components/UpdatesEditor';
-import { uploadHeroBackgroundImage } from '../components/HeroBackgroundEditor';
+import { uploadBackground as uploadHeroBackground } from '../utils/backgroundImage';
 import { facebookUrl, officeFields } from '../components/PublicOffice';
 import { noticeProblem } from '../data/announcements';
 import { blockOrder, changedOnly, LANDING_BLOCKS, landingSteps, moveItem, showsSection } from '../data/landingContent';
 import type { LandingBlock, LandingSection } from '../data/landingContent';
 import { publicDecrees } from '../data/legalDecrees';
 import { deleteLandingPhotos } from '../utils/landingMedia';
-import type { Language, LandingPageConfig, PortalTab } from '../types';
+import type { Language, LandingPageConfig, PortalTab, SettingsTab } from '../types';
 
 const SECTIONS = {
   top: ['Logos and office name', 'The bar at the very top of the page.'],
@@ -40,22 +40,21 @@ export type LandingPart = keyof typeof SECTIONS;
 export const isLandingPart = (value: string): value is LandingPart => Object.hasOwn(SECTIONS, value);
 
 const LANDING_KEYS = {
-  headline: ['heroHeadline', 'heroDescription', 'heroBgImageUrl', 'heroBgOpacity', 'heroBgOverlayOpacity', 'heroBgBlur'],
+  headline: ['heroHeadline', 'heroDescription', 'heroBgColor', 'heroBgImageUrl', 'heroBgOpacity', 'heroBgOverlayOpacity', 'heroBgBlur'],
   updates: ['announcements'],
   assistance: ['assistanceIntro', 'assistanceSteps', 'priorityNote'],
   about: ['aboutTitle', 'aboutText', 'aboutImage', 'mandateCards'],
   gallery: ['galleryTitle', 'galleryText', 'gallery'],
   videos: ['videosTitle', 'videosText', 'videos'],
   barangays: ['coverageTitle'],
-  contact: ['footerOfficeName', 'footerOfficeSubtitle', 'footerOfficeAddress', 'footerCopyright']
+  contact: ['footerOfficeAddress', 'footerCopyright']
 } as const satisfies Partial<Record<LandingPart, readonly (keyof LandingPageConfig)[]>>;
 const BOARD_PARTS = [['totals', 'Farmer, lot and hectare totals'], ['weather', 'Farm weather'], ['harvest', 'Harvest date estimate']] as const;
 
 type Contact = ReturnType<typeof officeFields>;
 type Preferences = { showBarangayDirectory: boolean; showLegalRepository: boolean };
-type Branding = { officeName: string; municipalityName: string; registryTitle: string };
-type Changes = { landing: Partial<LandingPageConfig>; contact: Partial<Contact>; preferences: Partial<Preferences>; branding: Partial<Branding> };
-const NONE: Changes = { landing: {}, contact: {}, preferences: {}, branding: {} };
+type Changes = { landing: Partial<LandingPageConfig>; contact: Partial<Contact>; preferences: Partial<Preferences> };
+const NONE: Changes = { landing: {}, contact: {}, preferences: {} };
 
 const input = 'mt-1 block w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm font-normal text-slate-900';
 const label = 'block text-sm font-semibold text-slate-800';
@@ -75,8 +74,8 @@ function PopularList() {
 }
 
 /** One place for everything on the public page. Only the Central Admin can open it; the public page itself is view only. */
-export function LandingManagerView({ part, onPart, onOpen, onOpenLogos }: { part: LandingPart; onPart: (part: LandingPart) => void; onOpen: (tab: PortalTab) => void; onOpenLogos: () => void }) {
-  const { currentUser, landingPageConfig, updateLandingPageConfig, officeContactInfo, updateOfficeContactInfo, municipalBranding, updateMunicipalBranding, registryPreferences, saveRegistryPreferences,
+export function LandingManagerView({ part, onPart, onOpen, onOpenSettings }: { part: LandingPart; onPart: (part: LandingPart) => void; onOpen: (tab: PortalTab) => void; onOpenSettings: (tab: SettingsTab) => void }) {
+  const { currentUser, landingPageConfig, updateLandingPageConfig, officeContactInfo, updateOfficeContactInfo, municipalBranding, registryPreferences, saveRegistryPreferences,
     flushAdminSettings, barangayProfiles, subsidyPrograms, legalDecrees, language } = useApp();
   const storeKey = `landing-draft-${currentUser?.id || ''}`;
   // Unpublished work stays while the admin visits other pages in this tab.
@@ -102,17 +101,15 @@ export function LandingManagerView({ part, onPart, onOpen, onOpenLogos }: { part
     const landing: LandingPageConfig = { ...config, sections: config.sections || {}, sectionOrder: blockOrder(config.sectionOrder), assistanceSteps: landingSteps(config.assistanceSteps),
       mandateCards: config.mandateCards || [], gallery: config.gallery || [], videos: config.videos || [], announcements: Array.isArray(config.announcements) ? config.announcements : [] };
     return { landing, contact: officeFields(officeContactInfo),
-      preferences: { showBarangayDirectory: registryPreferences.showBarangayDirectory, showLegalRepository: registryPreferences.showLegalRepository },
-      branding: { officeName: municipalBranding.officeName, municipalityName: municipalBranding.municipalityName, registryTitle: municipalBranding.registryTitle } };
-  }, [landingPageConfig, officeContactInfo, registryPreferences, municipalBranding]);
+      preferences: { showBarangayDirectory: registryPreferences.showBarangayDirectory, showLegalRepository: registryPreferences.showLegalRepository } };
+  }, [landingPageConfig, officeContactInfo, registryPreferences]);
 
   const pending: Changes = useMemo(() => ({ landing: changedOnly(saved.landing, changes.landing), contact: changedOnly(saved.contact, changes.contact),
-    preferences: changedOnly(saved.preferences, changes.preferences), branding: changedOnly(saved.branding, changes.branding) }), [saved, changes]);
+    preferences: changedOnly(saved.preferences, changes.preferences) }), [saved, changes]);
   const dirty = Object.values(pending).some((group) => Object.keys(group).length > 0);
   const form: LandingPageConfig = { ...saved.landing, ...pending.landing };
   const contact = { ...saved.contact, ...pending.contact };
   const preferences = { ...saved.preferences, ...pending.preferences };
-  const branding = { ...saved.branding, ...pending.branding };
 
   useEffect(() => { try { if (dirty) sessionStorage.setItem(storeKey, JSON.stringify(pending)); else sessionStorage.removeItem(storeKey); } catch { /* The draft stays on screen. */ } }, [pending, dirty, storeKey]);
   useEffect(() => {
@@ -142,14 +139,13 @@ export function LandingManagerView({ part, onPart, onOpen, onOpenLogos }: { part
     const switches = id === 'board' ? BOARD_PARTS.map(([key]) => key) : isBlock(id) ? [id as LandingSection] : [];
     return keys.some((key) => key in pending.landing) || (pending.landing.sections && switches.some((key) => showsSection(form.sections, key) !== showsSection(saved.landing.sections, key))) ||
       (isBlock(id) && order.indexOf(id) !== blockOrder(saved.landing.sectionOrder).indexOf(id)) ||
-      (id === 'top' && Object.keys(pending.branding).length > 0) || (id === 'contact' && Object.keys(pending.contact).length > 0) ||
+      (id === 'contact' && Object.keys(pending.contact).length > 0) ||
       (id === 'barangays' && 'showBarangayDirectory' in pending.preferences) || (id === 'laws' && 'showLegalRepository' in pending.preferences);
   };
   const list: LandingPart[] = ['top', 'headline', 'updates', ...order, 'contact'];
 
   const problem = (): [LandingPart, string] | null => {
     const media = mediaProblem(form);
-    if (!branding.officeName.trim()) return ['top', 'Write the office name.'];
     if (!form.heroHeadline.trim()) return ['headline', 'Write a headline.'];
     if (form.heroBgImageUrl?.trim() && !/^(https:\/\/|data:image\/(png|jpeg|webp);base64,)/i.test(form.heroBgImageUrl.trim())) return ['headline', 'The background photo link must start with https://.'];
     if (noticeProblem(form.announcements || [])) return ['updates', noticeProblem(form.announcements || [])];
@@ -170,7 +166,6 @@ export function LandingManagerView({ part, onPart, onOpen, onOpenLogos }: { part
       if (landing.mandateCards) landing.mandateCards = landing.mandateCards.filter((card) => card.title.trim());
       if (Object.keys(landing).length) updateLandingPageConfig(landing);
       if (Object.keys(pending.contact).length) updateOfficeContactInfo(officeFields(contact));
-      if (Object.keys(pending.branding).length) updateMunicipalBranding(pending.branding);
       if (Object.keys(pending.preferences).length) await saveRegistryPreferences(pending.preferences);
       const synced = await flushAdminSettings();
       setChanges(NONE);
@@ -191,7 +186,7 @@ export function LandingManagerView({ part, onPart, onOpen, onOpenLogos }: { part
     if (!file) return;
     if (!/^image\/(jpeg|png|webp|avif|gif)$/.test(file.type) || file.size > 15 * 1024 * 1024) return setNotice({ bad: true, text: 'Choose an image up to 15 MB.' });
     setUploading(true);
-    try { const url = await uploadHeroBackgroundImage(file); setLanding({ heroBgImageUrl: url, heroBgOpacity: 100, heroBgOverlayOpacity: 45, heroBgBlur: 0 }); }
+    try { const url = await uploadHeroBackground(file); setLanding({ heroBgImageUrl: url, heroBgOpacity: 100, heroBgOverlayOpacity: 45, heroBgBlur: 0 }); }
     catch { setNotice({ bad: true, text: 'The photo was not uploaded. Try again.' }); }
     finally { setUploading(false); }
   };
@@ -207,12 +202,14 @@ export function LandingManagerView({ part, onPart, onOpen, onOpenLogos }: { part
 
   const editors: Record<LandingPart, ReactNode> = {
     top: <>
-      <LogoRow logos={form.publicLogos} /><button type="button" className="gov-btn gov-btn-secondary" onClick={onOpenLogos}>Change logos in Settings</button>
-      {([['officeName', 'Office name'], ['municipalityName', 'Municipality'], ['registryTitle', 'Registry name']] as const).map(([key, name]) =>
-        <label key={key} className={label}>{name}<input maxLength={120} className={input} value={branding[key]} onChange={(event) => put('branding', { [key]: event.target.value })} /></label>)}
-      <p className="text-sm">These names also appear on printed reports.</p></>,
+      <LogoRow logos={form.publicLogos} />
+      <dl className="divide-y divide-gov-line border-y border-gov-line text-sm">{([['Office name', municipalBranding.officeName], ['Municipality', municipalBranding.municipalityName], ['Registry name', municipalBranding.registryTitle]] as const).map(([name, value]) =>
+        <div key={name} className="flex flex-wrap justify-between gap-x-4 py-3"><dt>{name}</dt><dd className="font-semibold">{value}</dd></div>)}</dl>
+      <p className="text-sm">The menu, printed reports and this page use the same names and logos, so they are changed in Settings.</p>
+      <div className="flex flex-wrap gap-2"><button type="button" className="gov-btn gov-btn-secondary" onClick={() => onOpenSettings('municipal')}>Change names</button><button type="button" className="gov-btn gov-btn-secondary" onClick={() => onOpenSettings('appearance')}>Change logos</button></div></>,
     headline: <>
       {text('heroHeadline', 'Headline')}{text('heroDescription', 'Text under the headline', 3)}
+      <label className={label}>Background color, seen when there is no photo<input type="color" className="mt-1 block h-11 w-20 cursor-pointer rounded border border-slate-300 bg-white p-1" value={/^#[0-9a-f]{6}$/i.test(form.heroBgColor || '') ? form.heroBgColor : '#123b2b'} onChange={(event) => setLanding({ heroBgColor: event.target.value })} /></label>
       <label className={label}>Background photo link<input type="url" className={input} value={form.heroBgImageUrl?.startsWith('data:') ? '' : form.heroBgImageUrl || ''} placeholder={form.heroBgImageUrl?.startsWith('data:') ? 'Uploaded photo' : 'Upload a photo or paste an https:// link'}
         onChange={(event) => setLanding({ heroBgImageUrl: event.target.value })} /></label>
       <div className="flex flex-wrap gap-2"><label className={`gov-btn gov-btn-secondary cursor-pointer focus-within:ring-2 focus-within:ring-gov-green ${uploading ? 'pointer-events-none opacity-50' : ''}`}>{uploading ? 'Uploading…' : form.heroBgImageUrl ? 'Change background photo' : 'Upload background photo'}
@@ -244,9 +241,9 @@ export function LandingManagerView({ part, onPart, onOpen, onOpenLogos }: { part
   };
 
   const published = useDeferredValue(useMemo<Published>(() => ({ revision: 'preview', landing: { ...saved.landing, ...pending.landing }, contact: { ...saved.contact, ...pending.contact }, preferences: { ...saved.preferences, ...pending.preferences },
-    branding: { ...saved.branding, ...pending.branding }, zones: barangayProfiles, decrees: legalDecrees,
+    branding: municipalBranding, zones: barangayProfiles, decrees: legalDecrees,
     programs: subsidyPrograms.filter((program) => program.showPublic && program.status !== 'Completed').map((program) => ({ title: program.title, item: program.itemDescription, amount: program.defaultQuantity, season: program.season,
-      barangay: program.targetBarangay, date: program.distributionDate, venue: program.venue, bring: program.bring, status: program.status })) }), [saved, pending, barangayProfiles, legalDecrees, subsidyPrograms]));
+      barangay: program.targetBarangay, date: program.distributionDate, venue: program.venue, bring: program.bring, status: program.status })) }), [saved, pending, municipalBranding, barangayProfiles, legalDecrees, subsidyPrograms]));
 
   const at = isBlock(part) ? order.indexOf(part) : -1;
   const [title, about] = SECTIONS[part];

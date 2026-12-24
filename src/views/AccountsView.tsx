@@ -13,7 +13,6 @@ import {
   matchBarangay
 } from '../data/barangays';
 import { LftAccount, isAccountActive } from '../types';
-import { AdminProfileModal } from '../components/AdminProfileModal';
 import {
   Users,
   ShieldCheck,
@@ -54,7 +53,7 @@ import { isStaffEmail } from '../utils/staffEmail';
 import { provisionLftAccount } from '../utils/staffAccounts';
 import { SafeImage } from '../components/SafeImage';
 
-export const AccountsView: React.FC = () => {
+export const AccountsView: React.FC<{ onOpenAccount: () => void }> = ({ onOpenAccount }) => {
   const {
     currentUser,
     setCurrentUser,
@@ -75,7 +74,6 @@ export const AccountsView: React.FC = () => {
 
   // Modals & Panels
   const [isModalOpen, setIsModalOpen] = useState(false);
-  const [isAdminProfileModalOpen, setIsAdminProfileModalOpen] = useState(false);
   const [activityModalOfficer, setActivityModalOfficer] = useState<LftAccount | null>(null);
   const [editingAccount, setEditingAccount] = useState<LftAccount | null>(null);
   const [deletingAccountId, setDeletingAccountId] = useState<string | null>(null);
@@ -633,9 +631,9 @@ export const AccountsView: React.FC = () => {
                     <div className="inline-flex items-center gap-1.5">
                       <button
                         type="button"
-                        onClick={() => setIsAdminProfileModalOpen(true)}
+                        onClick={onOpenAccount}
                         className="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-lg transition cursor-pointer"
-                        title="Edit Admin Profile"
+                        title="Edit my account"
                       >
                         <Pencil className="w-3.5 h-3.5" />
                       </button>
@@ -1190,11 +1188,6 @@ export const AccountsView: React.FC = () => {
         </div>
       )}
 
-      {/* MODAL: CENTRAL ADMIN PROFILE & SECURITY SETTINGS */}
-      <AdminProfileModal
-        isOpen={isAdminProfileModalOpen}
-        onClose={() => setIsAdminProfileModalOpen(false)}
-      />
     </div>
   );
 };

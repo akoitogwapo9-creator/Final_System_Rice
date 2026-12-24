@@ -5,7 +5,7 @@ import { distributionQueueKey, readDistributionQueue, syncDistributionQueue } fr
 import { boundaryKey, farmerKey, farmLabel } from '../data/officeRegistry';
 import { RegistryPreferences, REGISTRY_PREFERENCES_KEY, normalizeRegistryPreferences, readRegistryPreferences } from '../data/registryPreferences';
 import React, { createContext, useContext, useState, useEffect, useMemo, useCallback, useRef } from 'react';
-import { User, FarmParcel, Language, BackgroundPreset, LftAccount, SeasonalProductionRecord, OfficeContactInfo, PortalTab, MunicipalBrandingSettings, LandingPageConfig, MandateCardItem, GovernmentSubsidyProgram, SubsidyCategory, SubsidyClaimRecord, SubsidyHistoryEntry, isAccountActive } from '../types';
+import { User, FarmParcel, Language, BackgroundPreset, LftAccount, SeasonalProductionRecord, OfficeContactInfo, PortalTab, SettingsTab, MunicipalBrandingSettings, LandingPageConfig, MandateCardItem, GovernmentSubsidyProgram, SubsidyCategory, SubsidyClaimRecord, SubsidyHistoryEntry, isAccountActive } from '../types';
 import { BARANGAYS, BARANGAY_CLASSIFICATIONS, BarangayProfiles, DEFAULT_COVERAGE_DESCRIPTION, getAssignedLftForBarangay, isUserAuthorizedForBarangay, OFFICIAL_15_BARANGAYS } from '../data/barangays';
 import { DEFAULT_BG_PHOTO, DEFAULT_SLSU_PHOTO, SLSU_DEFAULTS, PRESET_BACKGROUNDS } from '../data/photos';
 import { DEFAULT_SUBSIDY_PROGRAMS } from '../data/subsidies';
@@ -223,7 +223,7 @@ export interface SystemLogos {
 interface AppContextType {
   currentUser: User | null;
   setCurrentUser: (user: User | null | ((prev: User | null) => User | null)) => void;
-  updateCurrentUserProfile: (profile: Partial<User>) => void;
+  updateCurrentUserProfile: (profile: Partial<User>) => Promise<boolean>;
   updateCurrentUserPassword: (currentPassword: string, newPassword: string, repeat:string) => Promise<string | null>;
   parcels: FarmParcel[];
   addParcel: (parcel: FarmParcel, additionalParcels?: FarmParcel[]) => Promise<void>;
@@ -313,8 +313,8 @@ interface AppContextType {
   setSlsuBadgeTag: (tag: string) => void;
   slsuTopTags: string;
   setSlsuTopTags: (tags: string) => void;
-  settingsActiveSubTab: 'profile' | 'municipal' | 'featured_card' | 'display' | 'media' | 'appearance';
-  setSettingsActiveSubTab: (subTab: 'profile' | 'municipal' | 'featured_card' | 'display' | 'media' | 'appearance') => void;
+  settingsActiveSubTab: SettingsTab;
+  setSettingsActiveSubTab: (subTab: SettingsTab) => void;
   resetSlsuDetails: () => void;
   resetAllDefaults: () => void;
 
@@ -708,7 +708,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode; syncPortalNaviga
       const admin = user.role === 'Central Admin';
       const tab = new URLSearchParams(window.location.search).get('tab') || readSessionActiveTab();
       const allowed: PortalTab[] = ['map','reports','eartags','subsidies','settings','account','barangays','legal_decrees','lft_dashboard','harvest','crop_health','crop_advisor','activity','messages','aid_stock'];
-      if (admin) allowed.push('dashboard','accounts','registry_form','gis_measure','aid_programs','aid_priority','aid_history');
+      if (admin) allowed.push('dashboard','landing_cms','accounts','registry_form','gis_measure','aid_programs','aid_priority','aid_history');
       setActiveTab(allowed.find(value => value === tab) ?? (admin ? 'dashboard' : 'lft_dashboard'));
     };
     let initializing = true;
@@ -1681,11 +1681,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode; syncPortalNaviga
     photoUrl: ''
   });
 
-  const updateAdminProfile = (data: Partial<typeof adminProfile>) => {
-    if (currentUser?.role !== 'Central Admin') return;
+  const updateAdminProfile = async (data: Partial<typeof adminProfile>): Promise<boolean> => {
+    if (currentUser?.role !== 'Central Admin') return false;
     const updated = { ...adminProfile, ...data };
     setAdminProfile(updated);
-    supabaseDb.setSetting('silago_admin_profile', updated);
+    const saving = supabaseDb.setSetting('silago_admin_profile', updated);
 
     // If currently logged in as Central Admin, update currentUser state
     if (currentUser?.role === 'Central Admin') {
@@ -1700,20 +1700,20 @@ export const AppProvider: React.FC<{ children: React.ReactNode; syncPortalNaviga
       };
       setCurrentUser(updatedUser);
     }
+    return saving;
   };
 
-  const updateCurrentUserProfile = (data: Partial<User>) => {
-    if (!currentUser) return;
+  const updateCurrentUserProfile = async (data: Partial<User>): Promise<boolean> => {
+    if (!currentUser) return false;
     // Do not allow privilege escalation via profile update
     const { role: _ignoredRole, assignedBarangays: _ignoredBrgys, username: _ignoredUser, ...safeProfileData } = data;
     const updatedUser: User = {
       ...currentUser,
       ...safeProfileData
     };
-    setCurrentUser(updatedUser);
 
     if (currentUser.role === 'Central Admin') {
-      updateAdminProfile({
+      return updateAdminProfile({
         name: updatedUser.name,
         title: updatedUser.title,
         email: updatedUser.email,
@@ -1723,15 +1723,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode; syncPortalNaviga
       });
     } else {
       const matchingAccount = lftAccounts.find(
-        (acc) => acc.username === currentUser.username || acc.name === currentUser.name
+        (acc) => acc.id === currentUser.id || acc.username === currentUser.username
       );
-      if (matchingAccount) {
-        updateLftAccount(matchingAccount.id, {
-          name: updatedUser.name,
-          contactNumber: updatedUser.contactNumber || matchingAccount.contactNumber,
-          email: updatedUser.email || matchingAccount.email
-        });
-      }
+      if (!matchingAccount || !await updateLftAccount(matchingAccount.id, {
+        name: updatedUser.name,
+        contactNumber: updatedUser.contactNumber ?? matchingAccount.contactNumber,
+        photoUrl: updatedUser.photoUrl
+      })) return false;
+      setCurrentUser(updatedUser);
+      return true;
     }
   };
 
@@ -1753,7 +1753,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode; syncPortalNaviga
   const [slsuCenterSubtitle, setSlsuCenterSubtitleState] = useState<string>(SLSU_DEFAULTS.centerSubtitle);
   const [slsuBadgeTag, setSlsuBadgeTagState] = useState<string>(SLSU_DEFAULTS.badgeTag || 'SILAGO RICE DEMONSTRATION COMPLEX');
   const [slsuTopTags, setSlsuTopTagsState] = useState<string>(SLSU_DEFAULTS.topTags || '• HIGH YIELD • CERTIFIED SEED • CLIMATE RESILIENT •');
-  const [settingsActiveSubTab, setSettingsActiveSubTab] = useState<'profile' | 'municipal' | 'featured_card' | 'display' | 'media' | 'appearance'>('media');
+  const [settingsActiveSubTab, setSettingsActiveSubTab] = useState<SettingsTab>('municipal');
 
   // Office Hours & Hotline Settings (Central Admin Managed)
   const [officeContactInfo, setOfficeContactInfoState] = useState<OfficeContactInfo>(() => {

@@ -35,7 +35,7 @@ import { printOfficeDocument } from '../utils/officeDistribution';
 import { recordPdf } from '../utils/recordPdf';
 import {
   AlertTriangle, Archive, ArchiveRestore, ArrowDown, ArrowUp, CheckCircle2, CheckSquare, ChevronDown, ChevronRight, CircleCheck, Columns2,
-  EllipsisVertical, Eye, FileDown, FileSpreadsheet, FileText, Loader2, Lock, MapPin, PackageCheck, Pencil, Plus, Printer, QrCode, RefreshCw,
+  EllipsisVertical, Eye, FileDown, FileSpreadsheet, FileText, HandHeart, Loader2, Lock, MapPin, PackageCheck, Pencil, Plus, Printer, QrCode, RefreshCw,
   Search, Sparkles, Tag, Trash2, Upload, User as UserIcon, Wheat, X
 } from 'lucide-react';
 
@@ -48,6 +48,7 @@ interface DatabaseViewProps {
   onOpenPublicInterface?: () => void;
   onNavigateToReports?: (barangay?: string) => void;
   onLocateOnMap?: (parcel: FarmParcel) => void;
+  onGive?: (parcel: FarmParcel) => void;
   initialSearchQuery?: string;
   openCertificateOnLoad?: boolean;
   onCertificateRouteHandled?: () => void;
@@ -66,7 +67,7 @@ const tones: Record<string, string> = {
 };
 
 export const DatabaseView: React.FC<DatabaseViewProps> = ({
-  onSelectParcel, onEditParcel, onOpenAddParcel, onAddFarm, onOpenCropPlanting, onNavigateToReports, onLocateOnMap,
+  onSelectParcel, onEditParcel, onOpenAddParcel, onAddFarm, onOpenCropPlanting, onNavigateToReports, onLocateOnMap, onGive,
   initialSearchQuery, openCertificateOnLoad = false, onCertificateRouteHandled
 }) => {
   const { registryPreferences, municipalBranding, parcels, deleteParcel, deleteBulkParcels, updateParcel, addSeasonalRecord, updateSeasonalRecord,
@@ -305,6 +306,7 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
       { label: 'Print Record', icon: Printer, onSelect: () => printRecord(parcel) },
       { label: 'Download PDF', icon: FileDown, onSelect: () => downloadPdf(parcel) },
       { label: 'Generate Certificate', icon: FileText, onSelect: () => setCertificateParcel(parcel) },
+      ...(onGive && inScope && !archived ? [{ label: 'Give Seed & Fertilizer', icon: HandHeart, onSelect: () => onGive(parcel) }] : []),
       ...(canLog && !archived ? [
         ...(onOpenCropPlanting ? [{ label: 'Record Planting', icon: Wheat, onSelect: () => onOpenCropPlanting(parcel) }] : []),
         { label: readyMark(parcel) ? 'Remove Ready Mark' : 'Mark Ready for Harvest', icon: CircleCheck, onSelect: () => void toggleReady(parcel) },

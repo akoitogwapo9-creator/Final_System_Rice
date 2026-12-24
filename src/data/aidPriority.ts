@@ -3,6 +3,7 @@ import type { DistributionEntry } from '../utils/officeDistribution';
 import { landConflicts } from './landOverlap.ts';
 import { farmerKey } from './officeRegistry.ts';
 import { calculateCropGrowthStage } from './riceVarieties.ts';
+import { otherRegistrations } from './samePerson.ts';
 
 export type AidRecord = { farmer: string; category: string; date: string; programId?: string };
 export type AidStatus = 'Suggested' | 'Waiting' | 'Check first' | 'Received';
@@ -81,6 +82,7 @@ export function rankBeneficiaries({ parcels, program, aid, slots, shareByBaranga
   const received = new Map<string, AidRecord[]>();
   for (const record of aid) received.set(record.farmer, [...(received.get(record.farmer) || []), record]);
 
+  const twins = otherRegistrations(active);
   const rows = [...lots].flatMap(([key, own]): (Beneficiary & { wait: number; order: number })[] => {
     const parcel = own.find((item) => program.targetBarangay === 'All Barangays' || item.barangay === program.targetBarangay);
     if (!parcel) return [];
@@ -99,6 +101,11 @@ export function rankBeneficiaries({ parcels, program, aid, slots, shareByBaranga
       reasons.push(`Last received ${wait < 1 ? 'less than a month' : `${Math.floor(wait)} months`} ago`);
       if (wait <= 6) hold = 'Received the same assistance in the last 6 months.';
     }
+
+    // The same person under another registration already has this input.
+    const twin = (twins.get(key) || []).find((item) => (received.get(farmerKey(item)) || []).some((record) => record.programId === program.id ||
+      (sameInput(record.category, program.category) && (monthsAgo(record.date, now) ?? 0) <= 6)));
+    if (twin && !hold) hold = `Looks like the same person as ${twin.raiserName}, ${twin.barangay}, who already received this.`;
 
     const areaHa = own.reduce((sum, item) => sum + Number(item.areaHa || item.weightKg || 0), 0);
     if (areaHa > 0) {
@@ -131,6 +138,8 @@ export function rankBeneficiaries({ parcels, program, aid, slots, shareByBaranga
     if (row.status === 'Received') continue;
     const other = row.hold ? undefined : row.parcels.flatMap((parcel) => landConflicts(parcel, active)).find((item) => cleared.has(farmerKey(item)));
     if (other) row.hold = `Shares land with ${other.raiserName}. Check who cultivates it.`;
+    const twin = row.hold ? undefined : (twins.get(row.key) || []).find((item) => cleared.has(farmerKey(item)));
+    if (twin) row.hold = `Looks registered twice. ${twin.raiserName}, ${twin.barangay} is already in this list.`;
     if (row.hold) row.status = 'Check first';
     else cleared.add(row.key);
   }

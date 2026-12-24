@@ -12,7 +12,7 @@ import React, { useState, useMemo } from 'react';
 import type { User, Language } from '../types';
 import { BARANGAYS, getBarangayLabel, getBarangayPublicSector, getBarangayZone, getPublicSectorLabel, PublicBarangaySector } from '../data/barangays';
 import { publicDecrees, DECREE_CATEGORIES, LegalDecree } from '../data/legalDecrees';
-import { PortalTab } from '../types';
+import { PortalTab, SettingsTab } from '../types';
 import { LogoRow, registryMarks } from './RegistryMarks';
 import { DEFAULT_LANDING_PAGE_CONFIG, DEFAULT_MUNICIPAL_BRANDING, DEFAULT_OFFICE_CONTACT_INFO } from '../context/AppContext';
 import { DEFAULT_REGISTRY_PREFERENCES } from '../data/registryPreferences';
@@ -60,7 +60,7 @@ interface LandingPageProps {
   onOpenLogin: () => void;
   onNavigateToPortalTab: (
     tab: PortalTab,
-    subTab?: 'profile' | 'municipal' | 'featured_card' | 'display' | 'media' | 'appearance'
+    subTab?: SettingsTab
   ) => void;
 }
 
@@ -645,10 +645,10 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             <LogoRow logos={logos} className="shrink-0 max-w-28 sm:max-w-none"/>
             <div>
               <strong className="text-white text-sm font-bold block">
-                {landingPageConfig?.footerOfficeName?.trim() || 'Silago DA Office'}
+                {municipalBranding.officeName || 'Municipal Agriculture Office'}
               </strong>
               <span className="text-[10px] text-emerald-300 font-bold uppercase tracking-wider block">
-                {landingPageConfig?.footerOfficeSubtitle?.trim() || 'MUNICIPAL AGRICULTURE'}
+                {municipalBranding.municipalityName || 'Municipality of Silago'}
               </span>
             </div>
             <p className="text-slate-400 leading-relaxed">

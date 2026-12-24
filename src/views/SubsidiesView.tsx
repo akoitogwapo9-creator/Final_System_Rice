@@ -4,6 +4,7 @@ import { AidPriority } from '../components/AidPriority';
 import { AidTotals, AID_LABELS } from '../components/AidTotals';
 import { barangayTotals } from '../data/aidSummary';
 import { findDuplicateAid, matchesWords, releaseDate, seasonKey } from '../data/aidPriority';
+import { personKeys } from '../data/samePerson';
 import { PageHead } from './OfficeViews';
 import { ImportRecords } from '../components/ImportRecords';
 import { loadDistribution, printOfficeDocument } from '../utils/officeDistribution';
@@ -395,7 +396,8 @@ export const SubsidiesView: React.FC<{section:SubsidiesViewMode;onOpen:(tab:Port
 
   const ledgerIds = useMemo(() => new Set(receipts.map((entry) => `hist::${entry.id}`)), [receipts]);
   const duplicates = useMemo(() => {
-    const byTag = new Map(parcels.map((p) => [p.tagNumber, farmerKey(p)]));
+    const people = personKeys(parcels);
+    const byTag = new Map(parcels.map((p) => [p.tagNumber, people.get(farmerKey(p)) || farmerKey(p)]));
     return findDuplicateAid(unifiedHistoryEntries.map((entry) => ({ ...entry, farmer: byTag.get(entry.parcelTag) || rsbsaReference(entry.rsbsaNo) || entry.parcelTag, category: entry.inputType, date: entry.dateGiven })));
   }, [parcels, unifiedHistoryEntries]);
   const claimedFarmers = (programId: string) => new Set(subsidyClaims.filter((claim) => claim.programId === programId && claim.claimed)
