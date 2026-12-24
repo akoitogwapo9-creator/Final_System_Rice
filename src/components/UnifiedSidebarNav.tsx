@@ -143,6 +143,12 @@ export const UnifiedSidebarNav: React.FC<UnifiedSidebarNavProps> = ({
   // Admin section items (Settings placed last below User Accounts)
   const adminMenuItems = [
     {
+      id: 'landing_cms',
+      tab: 'landing_cms' as PortalTab,
+      label: 'Landing Page',
+      icon: Globe,
+    },
+    {
       id: 'registry_form',
       tab: 'registry_form' as PortalTab,
       label: 'Registry Form Customization',

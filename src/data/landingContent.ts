@@ -96,3 +96,20 @@ export function moveItem<T>(list: T[], index: number, step: number): T[] {
   [next[index], next[to]] = [next[to], next[index]];
   return next;
 }
+
+/** Parts of the page the office can put in another order. The headline stays first and the contact details stay last. */
+export const LANDING_BLOCKS = ['programs', 'advice', 'board', 'progress', 'assistance', 'about', 'gallery', 'videos', 'barangays', 'laws'] as const;
+export type LandingBlock = typeof LANDING_BLOCKS[number];
+
+/** The saved order, with anything missing or unknown put right. */
+export function blockOrder(value: unknown): LandingBlock[] {
+  const saved = Array.isArray(value) ? [...new Set(value)].filter((id): id is LandingBlock => LANDING_BLOCKS.includes(id)) : [];
+  const order = [...saved];
+  LANDING_BLOCKS.forEach((id, index) => { if (!order.includes(id)) order.splice(saved.length ? order.indexOf(LANDING_BLOCKS[index - 1]) + 1 : index, 0, id); });
+  return order;
+}
+
+/** Keeps only the values that differ from what is saved. */
+export function changedOnly<T extends object>(saved: T, changes: Partial<T>): Partial<T> {
+  return Object.fromEntries(Object.entries(changes).filter(([key, value]) => JSON.stringify(value) !== JSON.stringify(saved[key as keyof T]))) as Partial<T>;
+}

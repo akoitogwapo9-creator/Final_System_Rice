@@ -184,7 +184,7 @@ export const isAccountActive = (status?: string): boolean => {
 
 export type Language = 'EN' | 'CEB';
 
-export type PortalTab = 'dashboard' | 'lft_dashboard' | 'brgy_dashboard' | 'map' | 'gis_measure' | 'eartags' | 'subsidies' | 'reports' | 'accounts' | 'photos' | 'evaluation' | 'settings' | 'legal_decrees' | 'barangays' | 'account' | 'registry_form' | 'harvest' | 'crop_health' | 'crop_advisor' | 'activity' | 'messages' | 'aid_programs' | 'aid_priority' | 'aid_stock' | 'aid_history';
+export type PortalTab = 'dashboard' | 'lft_dashboard' | 'brgy_dashboard' | 'map' | 'gis_measure' | 'eartags' | 'subsidies' | 'reports' | 'accounts' | 'photos' | 'evaluation' | 'settings' | 'legal_decrees' | 'barangays' | 'account' | 'registry_form' | 'harvest' | 'crop_health' | 'crop_advisor' | 'activity' | 'messages' | 'aid_programs' | 'aid_priority' | 'aid_stock' | 'aid_history' | 'landing_cms';
 
 export type SubsidyCategory = 'Seedlings / Seeds' | 'Fertilizer' | 'Farm Input Pack' | 'Cash / Voucher';
 
@@ -377,6 +377,7 @@ export interface LandingPageConfig {
   videos?: import('./data/landingContent').LandingVideo[];
   announcements?: import('./data/announcements').Announcement[];
   sections?: import('./data/landingContent').LandingSections;
+  sectionOrder?: import('./data/landingContent').LandingBlock[];
   assistanceIntro?: string;
   assistanceSteps?: import('./data/landingContent').LandingStep[];
   priorityNote?: string;

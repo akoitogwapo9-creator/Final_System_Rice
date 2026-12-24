@@ -1,22 +1,13 @@
-import {officeFields,facebookUrl,useHeroImage} from '../components/PublicOffice';
-import { LandingBarangays, LogoRow } from '../components/LandingControls';
+import { LogoRow } from '../components/LandingControls';
 import { PasswordFields, usePasswordFields } from '../components/PasswordFields';
 import { DEFAULT_REGISTRY_PREFERENCES, MAP_LAYER_OPTIONS, normalizeRegistryPreferences, RegistryPreferences } from '../data/registryPreferences';
 import React, { useState, useRef, useEffect } from 'react';
 import { InterfaceEditor } from '../components/InterfaceEditor';
-import { AnnouncementsEditor } from '../components/AnnouncementsEditor';
-import { LandingContentEditor, PublicPageStatus, SectionSwitches } from '../components/LandingContentEditor';
-import type { LandingContent } from '../components/LandingContentEditor';
-import { LandingMediaEditor, mediaProblem } from '../components/LandingMediaEditor';
-import { deleteLandingPhotos } from '../utils/landingMedia';
-import { landingSteps } from '../data/landingContent';
-import { DEFAULT_LANDING_PAGE_CONFIG, DEFAULT_MUNICIPAL_BRANDING, DEFAULT_OFFICE_CONTACT_INFO, useApp } from '../context/AppContext';
+import { DEFAULT_MUNICIPAL_BRANDING, useApp } from '../context/AppContext';
 import { SilagoSeal, DaLogo, BagOngSilagoLogo, SlsuBadge, OfficialSealsTrio } from '../components/Seals';
 import { MediaSettingsActions, PhotosView } from './PhotosView';
-import { uploadHeroBackgroundImage } from '../components/HeroBackgroundEditor';
 import { SLSU_EXTENSION_PRESETS, DEFAULT_SLSU_PHOTO } from '../data/photos';
 import { getOfflinePendingFarms, uploadFarmPhoto, supabaseDb } from '../utils/supabaseClient';
-import { LandingPageConfig } from '../types';
 import {
   Settings as SettingsIcon,
   UserCheck,
@@ -53,10 +44,10 @@ import {
 
 interface SettingsViewProps {
   onNavigateToLanding?: () => void;
-  onManageBarangays: () => void;
+  onEditLanding: (section: 'top' | 'headline' | 'contact') => void;
 }
 
-export const SettingsView: React.FC<SettingsViewProps> = ({ onNavigateToLanding, onManageBarangays }) => {
+export const SettingsView: React.FC<SettingsViewProps> = ({ onNavigateToLanding, onEditLanding }) => {
   const {
     currentUser, registryPreferences, saveRegistryPreferences, seasons, isOnline, isRealtimeSyncing, offlineQueueCount, syncOfflineQueue, syncWithSupabase, resetParcels, flushAdminSettings, flushBarangayProfiles, getPendingSettings,
     updateCurrentUserProfile,
@@ -87,19 +78,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onNavigateToLanding,
     settingsActiveSubTab,
     setSettingsActiveSubTab,
     officeContactInfo,
-    updateOfficeContactInfo,
-    resetOfficeContactInfo,
     municipalBranding,
     updateMunicipalBranding,
     resetMunicipalBranding,
-    landingPageConfig,
-    updateLandingPageConfig
+    landingPageConfig
   } = useApp();
 
   const isCentralAdmin = currentUser?.role === 'Central Admin';
 
-  const [activeSubTab, setActiveSubTab] = useState<'appearance' | 'profile' | 'municipal' | 'featured_card' | 'display' | 'media' | 'landing' | 'gis' | 'maintenance'>(() => {
-    return settingsActiveSubTab === 'featured_card' || settingsActiveSubTab === 'profile' ? 'media' : settingsActiveSubTab || 'landing';
+  const [activeSubTab, setActiveSubTab] = useState<'appearance' | 'profile' | 'municipal' | 'featured_card' | 'display' | 'media' | 'gis' | 'maintenance'>(() => {
+    return settingsActiveSubTab === 'featured_card' || settingsActiveSubTab === 'profile' ? 'media' : settingsActiveSubTab || 'municipal';
   });
 
   useEffect(() => {
@@ -128,58 +116,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onNavigateToLanding,
   const changePreference = <K extends keyof RegistryPreferences>(key: K, value: RegistryPreferences[K]) =>
     setSettingsDraft((previous) => ({ ...previous, [key]: value }));
 
-
-  const { heroHeadline, heroDescription, heroBgImageUrl, heroBgOpacity, heroBgOverlayOpacity, heroBgBlur } = landingPageConfig;
-  const [landingForm, setLandingForm] = useState<Pick<LandingPageConfig, 'heroHeadline' | 'heroDescription' | 'heroBgImageUrl' | 'heroBgOpacity' | 'heroBgOverlayOpacity' | 'heroBgBlur'>>(
-    () => ({ heroHeadline, heroDescription, heroBgImageUrl, heroBgOpacity, heroBgOverlayOpacity, heroBgBlur })
-  );
-  const landingContent = ({ sections, assistanceIntro, assistanceSteps, priorityNote, mandateCards, aboutTitle, aboutText, aboutImage, galleryTitle, galleryText, gallery, videosTitle, videosText, videos, coverageTitle, footerOfficeName, footerOfficeSubtitle, footerOfficeAddress, footerCopyright }: LandingPageConfig): LandingContent =>
-    ({ sections, assistanceIntro, assistanceSteps: landingSteps(assistanceSteps), priorityNote, mandateCards, aboutTitle, aboutText, aboutImage, galleryTitle, galleryText, gallery: gallery || [], videosTitle, videosText, videos: videos || [], coverageTitle, footerOfficeName, footerOfficeSubtitle, footerOfficeAddress, footerCopyright });
-  const savedContent = JSON.stringify(landingContent(landingPageConfig));
-  const [contentForm, setContentForm] = useState<LandingContent>(() => JSON.parse(savedContent));
-  // Compared as text, so a background sync with the same content keeps what is being typed.
-  useEffect(() => setContentForm(JSON.parse(savedContent)), [savedContent]);
-  const changeContent = (change: Partial<LandingContent> | ((draft: LandingContent) => Partial<LandingContent>)) => setContentForm((draft) => ({ ...draft, ...(typeof change === 'function' ? change(draft) : change) }));
-  const [uploadingLandingImage, setUploadingLandingImage] = useState(false);
-
-  useEffect(() => {
-    setLandingForm({ heroHeadline, heroDescription, heroBgImageUrl, heroBgOpacity, heroBgOverlayOpacity, heroBgBlur });
-  }, [heroHeadline, heroDescription, heroBgImageUrl, heroBgOpacity, heroBgOverlayOpacity, heroBgBlur]);
-
-  const handleLandingImageUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
-    const file = event.currentTarget.files?.[0];
-    event.currentTarget.value = '';
-    if (!file) return;
-    if (!['image/jpeg','image/png','image/webp','image/avif','image/gif'].includes(file.type) || file.size > 15 * 1024 * 1024) {
-      showToast('error', 'Select an image file up to 15 MB.');
-      return;
-    }
-    setUploadingLandingImage(true);
-    try {
-      const url = await uploadHeroBackgroundImage(file);
-      setLandingForm((draft) => ({ ...draft, heroBgImageUrl: url,heroBgOpacity:100,heroBgOverlayOpacity:45,heroBgBlur:0 }));
-    } catch {
-      showToast('error', 'Unable to load the selected image.');
-    } finally {
-      setUploadingLandingImage(false);
-    }
-  };
-
-  // Office Hours & Hotline Form State
-  const [contactForm,setContactForm]=useState(()=>officeFields(officeContactInfo));
-  useEffect(()=>setContactForm(officeFields(officeContactInfo)),[officeContactInfo]);
-  const previewImage=useHeroImage(landingForm.heroBgImageUrl);
-  const validContacts=()=>{
-    if(contactForm.facebook.trim() && !facebookUrl(contactForm.facebook)){
-      showToast('error','Enter an HTTPS Facebook page link or clear the field.');
-      return false;
-    }
-    if(contactForm.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contactForm.email.trim())){
-      showToast('error','Enter a valid public email or leave it blank.');
-      return false;
-    }
-    return true;
-  };
 
   // Municipal Identity & Registry System Branding Form State
   const [brandingForm, setBrandingForm] = useState({
@@ -377,21 +313,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onNavigateToLanding,
     showToast('success', 'Municipal Registry & Office jurisdiction settings saved to cloud database.');
   };
 
-  const handleSaveOfficeContact = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if(!validContacts())return;
-    updateOfficeContactInfo(officeFields(contactForm));
-    try {
-      const synced=await flushAdminSettings();
-      showToast(synced?'success':'error',synced?'Office contact details published.':'Contact changes are waiting for cloud sync.');
-    }catch{showToast('error','Could not publish contacts. Please retry.')}
-  };
-  const handleResetOfficeContact = () => {
-    if(window.confirm('Restore default office contacts?')){
-      resetOfficeContactInfo();
-      setContactForm(officeFields(DEFAULT_OFFICE_CONTACT_INFO));
-    }
-  };
 
   const handleSaveFeaturedCard = (e: React.FormEvent) => {
     e.preventDefault();
@@ -1020,14 +941,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onNavigateToLanding,
 
   const preferenceGroups = {
     municipal: ['activeSeason', 'agriculturistName', 'agriculturistTitle'],
-    landing: ['showBarangayDirectory', 'showLegalRepository'],
     gis: ['mapLayer', 'mapLatitude', 'mapLongitude', 'mapZoom', 'areaPrecision', 'parcelPrefix'],
     display: ['dateFormat', 'uppercaseNames']
   } as const;
   const settingsTabs = [
     ['appearance', 'Logos & Interface'],
     ['municipal', 'Municipal Registry & Office Setup'],
-    ['landing', 'Landing Page & Public Portal'],
     ['media', 'Branding, Seals & Media'],
     ['gis', 'GIS Map & Registry Defaults'],
     ['maintenance', 'Data Sync, Backup & Maintenance'],
@@ -1044,17 +963,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onNavigateToLanding,
     setSettingsDraft((previous) => ({ ...previous, ...defaults }));
     if (activeSubTab === 'municipal') {
       setBrandingForm({ ...brandingForm, ...DEFAULT_MUNICIPAL_BRANDING, silagoSealUrl: brandingForm.silagoSealUrl, bagOngSilagoLogoUrl: brandingForm.bagOngSilagoLogoUrl, daLogoUrl: brandingForm.daLogoUrl });
-      setContactForm(officeFields(DEFAULT_OFFICE_CONTACT_INFO));
-    }
-    if (activeSubTab === 'landing') {
-      // Photos and videos have no default to go back to, so they stay.
-      setContentForm((draft) => ({ ...landingContent(DEFAULT_LANDING_PAGE_CONFIG), aboutImage: draft.aboutImage, gallery: draft.gallery, videos: draft.videos }));
-      setLandingForm({
-
-        heroHeadline: DEFAULT_LANDING_PAGE_CONFIG.heroHeadline,
-        heroDescription: DEFAULT_LANDING_PAGE_CONFIG.heroDescription,
-        heroBgImageUrl: DEFAULT_LANDING_PAGE_CONFIG.heroBgImageUrl
-      });
     }
     if (activeSubTab === 'display') setLanguageDraft('EN');
     if (activeSubTab === 'media') { mediaActions.current?.reset(); return; }
@@ -1067,32 +975,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onNavigateToLanding,
     setSavingSettings(true);
     try {
       if (activeSubTab === 'municipal') {
-        if(!validContacts())return;
         updateMunicipalBranding(brandingForm);
-        updateOfficeContactInfo(officeFields(contactForm));
       }
-      if(activeSubTab==='landing' && landingForm.heroBgImageUrl?.trim() && !/^(https:\/\/|data:image\/(png|jpeg|webp);base64,)/i.test(landingForm.heroBgImageUrl.trim())){
-        showToast('error','Use an HTTPS image link or upload a photo.');
-        return;
-      }
-      if (activeSubTab === 'landing' && mediaProblem(contentForm)) { showToast('error', mediaProblem(contentForm)); return; }
-      const photosBefore = [landingPageConfig.aboutImage, ...(landingPageConfig.gallery || []).map((photo) => photo.url)];
-      if (activeSubTab === 'landing') updateLandingPageConfig({
-        ...landingForm,
-        ...contentForm,
-        assistanceSteps: landingSteps(contentForm.assistanceSteps),
-        mandateCards: contentForm.mandateCards.filter((card) => card.title.trim()),
-        heroHeadline: landingForm.heroHeadline.trim(),
-        heroDescription: landingForm.heroDescription.trim(),
-        heroBgImageUrl: landingForm.heroBgImageUrl?.trim() || ''
-      });
       if (activeSubTab === 'display') setLanguage(languageDraft);
       const normalized = normalizeRegistryPreferences(settingsDraft);
       const changes = Object.fromEntries(preferenceKeys.map((key) => [key, normalized[key]]));
       setSettingsDraft((draft) => ({ ...draft, ...changes }));
       const synced = await saveRegistryPreferences(changes);
       const contentSynced = await flushAdminSettings();
-      if (activeSubTab === 'landing' && contentSynced) await deleteLandingPhotos(photosBefore, [contentForm.aboutImage, ...(contentForm.gallery || []).map((photo) => photo.url)]).catch(() => {});
       showToast('success', synced && contentSynced ? 'Settings saved.' : 'Settings saved on this device. Cloud sync is pending.');
     } catch {
       showToast('error', 'Settings could not be saved. Please try again.');
@@ -1161,15 +1051,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onNavigateToLanding,
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h1 className="text-lg font-bold text-blue-950">Settings</h1>
           {activeSubTab !== 'appearance' && activeSubTab !== 'maintenance' && <div className="flex flex-wrap gap-2">
-            <button type="button" onClick={resetSettingsDraft} disabled={activeSubTab === 'landing' && uploadingLandingImage} className={actionStyle}>Reset Defaults</button>
-            <button type="button" disabled={savingSettings || (activeSubTab === 'landing' && uploadingLandingImage)} onClick={saveSettings} className="rounded-md bg-blue-700 px-3 py-2 text-sm font-semibold text-white hover:bg-blue-800 disabled:opacity-50">{savingSettings ? 'Saving…' : 'Save All Changes'}</button>
+            <button type="button" onClick={resetSettingsDraft} className={actionStyle}>Reset Defaults</button>
+            <button type="button" disabled={savingSettings} onClick={saveSettings} className="rounded-md bg-blue-700 px-3 py-2 text-sm font-semibold text-white hover:bg-blue-800 disabled:opacity-50">{savingSettings ? 'Saving…' : 'Save All Changes'}</button>
           </div>}
         </div>
         <nav aria-label="Settings sections" className="grid grid-cols-2 gap-1 lg:grid-cols-3">
           {settingsTabs.map(([id, label]) => <button key={id} type="button" aria-pressed={activeSubTab === id} onClick={() => {
             setActiveSubTab(id);
-            if (id !== 'appearance' && id !== 'gis' && id !== 'maintenance') setSettingsActiveSubTab(id);
+            if (id !== 'gis' && id !== 'maintenance') setSettingsActiveSubTab(id);
           }} className="rounded-md px-2 py-1.5 text-left text-xs font-semibold text-blue-900 hover:bg-blue-50 aria-pressed:bg-blue-700 aria-pressed:text-white">{label}</button>)}
+          <button type="button" onClick={() => onEditLanding('headline')} className="rounded-md px-2 py-1.5 text-left text-xs font-semibold text-blue-900 underline hover:bg-blue-50">Edit the Landing Page</button>
         </nav>
       </section>
 
@@ -1183,71 +1074,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onNavigateToLanding,
           <label className="text-sm">Signatory Title<input className={inputStyle} value={settingsDraft.agriculturistTitle} onChange={(e) => changePreference('agriculturistTitle', e.target.value)} /></label>
           <label className="text-sm">Active Cropping Season &amp; Year<input list="registry-settings-seasons" className={inputStyle} value={settingsDraft.activeSeason} onChange={(e) => changePreference('activeSeason', e.target.value)} /><datalist id="registry-settings-seasons">{seasons.map((season) => <option key={season} value={season} />)}</datalist></label>
         </div>
-      </section>}
-
-      {activeSubTab === 'landing' && <PublicPageStatus />}
-      {activeSubTab === 'landing' && <nav aria-label="Parts of the landing page" className="flex flex-wrap items-center gap-2 rounded-xl border border-blue-100 bg-white p-3 text-sm shadow-sm">
-        <span className="mr-1 font-semibold">Go to</span>
-        {([['edit-updates', 'Updates'], ['edit-headline', 'Headline and background'], ['edit-visibility', 'Show or hide'], ['edit-about', 'About'], ['edit-gallery', 'Photos'], ['edit-videos', 'Videos'], ['edit-steps', 'How to get help'], ['edit-cards', 'Information cards'], ['edit-footer', 'Footer']] as const).map(([id, name]) =>
-          <button key={id} type="button" className="rounded-md px-2 py-1.5 font-semibold text-blue-800 underline hover:bg-blue-50" onClick={() => document.getElementById(id)?.scrollIntoView({ block: 'start' })}>{name}</button>)}
-      </nav>}
-      {activeSubTab === 'landing' && <div id="edit-updates" className="scroll-mt-80 sm:scroll-mt-44"><AnnouncementsEditor /></div>}
-      {activeSubTab === 'landing' && <section className={panelStyle} aria-label="Landing Page & Public Portal">
-        <div className="space-y-2"><LogoRow logos={landingPageConfig.publicLogos}/><button type="button" className="text-sm font-semibold text-emerald-800 underline" onClick={()=>setActiveSubTab('appearance')}>Manage shared logos in Logos &amp; Interface</button>
-          <button type="button" className="ml-4 text-sm font-semibold text-emerald-800 underline" onClick={()=>setActiveSubTab('municipal')}>Edit office name, hours and contact numbers</button></div>
-        <LandingBarangays/>
-        <div id="edit-headline" className="scroll-mt-80 sm:scroll-mt-44 grid gap-3">
-          <label className="text-sm font-semibold text-slate-800">Hero Headline
-            <input className={inputStyle} value={landingForm.heroHeadline} onChange={(e) => setLandingForm((draft) => ({ ...draft, heroHeadline: e.target.value }))} />
-          </label>
-          <label className="text-sm font-semibold text-slate-800">Hero Subtext
-            <textarea rows={3} className={inputStyle} value={landingForm.heroDescription} onChange={(e) => setLandingForm((draft) => ({ ...draft, heroDescription: e.target.value }))} />
-          </label>
-        </div>
-        <div className="space-y-2 border-t border-slate-100 pt-3">
-          <label className="block text-sm font-semibold text-blue-950">Background Showcase Image
-            <input type="url" className={inputStyle} value={landingForm.heroBgImageUrl?.startsWith('data:') ? '' : landingForm.heroBgImageUrl || ''}
-              placeholder={landingForm.heroBgImageUrl?.startsWith('data:') ? 'Uploaded image' : 'Paste an image URL'}
-              onChange={(e) => setLandingForm((draft) => ({ ...draft, heroBgImageUrl: e.target.value }))} />
-          </label>
-          {previewImage && <div className="relative isolate overflow-hidden rounded-lg bg-emerald-950 px-6 py-12">
-            <img src={previewImage} alt="Background showcase preview" className="absolute inset-0 h-full w-full object-cover" style={{opacity:(landingForm.heroBgOpacity??90)/100,filter:'blur('+(landingForm.heroBgBlur??0)+'px)'}}/>
-            <div className="absolute inset-0 bg-black" style={{opacity:(landingForm.heroBgOverlayOpacity??45)/100}}/>
-            <strong className="relative text-xl text-white">{landingForm.heroHeadline}</strong>
-          </div>}
-          {landingForm.heroBgImageUrl && <div className="grid gap-4 sm:grid-cols-3">
-            {(['heroBgOpacity','heroBgOverlayOpacity','heroBgBlur'] as const).map((key,i)=>{
-              const value=landingForm[key]??[90,45,0][i];
-              return <label key={key} className="text-xs font-semibold">{['Image visibility','Dark overlay','Blur'][i]} · {value}{i===2?'px':'%'}
-                <input type="range" className="block w-full accent-emerald-700" min={0} max={i===2?16:100} value={value} onChange={e=>setLandingForm({...landingForm,[key]:Number(e.target.value)})}/>
-              </label>
-            })}
-          </div>}
-          <div className="flex flex-wrap items-center gap-2">
-            <label className="flex items-center gap-2 text-sm text-slate-700">
-              <span className="sr-only">Upload background showcase image</span>
-              <input type="file" accept="image/*" disabled={uploadingLandingImage} onChange={handleLandingImageUpload}
-                className="max-w-full text-xs file:mr-2 file:rounded-md file:border-0 file:bg-blue-50 file:px-3 file:py-2 file:font-semibold file:text-blue-800" />
-            </label>
-            {uploadingLandingImage && <span role="status" className="text-xs text-slate-600">Loading image…</span>}
-            {landingForm.heroBgImageUrl && <button type="button" className={actionStyle} disabled={uploadingLandingImage}
-              onClick={() => setLandingForm((draft) => ({ ...draft, heroBgImageUrl: '' }))}>Remove Image</button>}
-          </div>
-        </div>
-        <fieldset id="edit-visibility" className="scroll-mt-80 sm:scroll-mt-44 border-t border-slate-100 pt-3">
-          <legend className="pr-2 text-sm font-semibold text-blue-950">Public Section Visibility</legend>
-          <div className="flex flex-wrap gap-4 text-sm">
-            {([
-              ['showBarangayDirectory', 'Barangay Directory'],
-              ['showLegalRepository', 'Law Repository']
-            ] as const).map(([key, label]) => <label key={key} className="flex items-center gap-2"><input type="checkbox" checked={settingsDraft[key]} onChange={(e) => changePreference(key, e.target.checked)} />{label}</label>)}
-            <SectionSwitches form={contentForm} onChange={changeContent} />
-          </div>
-          <p className="mt-2 text-xs text-slate-600">Open assistance programs come from Assistance Programs. Turn on “Show on the landing page” in the program.</p>
-        </fieldset>
-        <LandingMediaEditor form={contentForm} onChange={changeContent} onBusy={setUploadingLandingImage} />
-        <LandingContentEditor form={contentForm} onChange={changeContent} />
-        <button type="button" className={actionStyle} onClick={onManageBarangays}>Open full barangay directory →</button>
       </section>}
 
       {activeSubTab === 'gis' && <section className={panelStyle}>
@@ -1745,127 +1571,9 @@ type="submit" disabled={!secrets.valid}
             </div>
           </form>
 
-          {/* ============================================================ */}
-          {/* OFFICE HOURS & PUBLIC CONTACT HOTLINES CONFIGURATION         */}
-          {/* ============================================================ */}
-          <div className="pt-6 border-t border-slate-200 space-y-4">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <div className="flex items-center gap-2.5">
-                <div className="p-2 bg-emerald-50 text-emerald-700 rounded-xl border border-emerald-200">
-                  <Phone className="w-4 h-4" />
-                </div>
-                <div>
-                  <div className="flex items-center gap-2">
-                    <h3 className="font-bold text-sm text-slate-900">Office Hours &amp; Public Contact Hotlines</h3>
-                    <span className="text-[9.5px] font-black uppercase tracking-wider bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded-full">
-                      Central Admin Managed
-                    </span>
-                  </div>
-                  <p className="text-xs text-slate-500 mt-0.5">
-                    Configure the official operational hours, telephone hotlines, mobile lines, and public assistance email.
-                  </p>
-                </div>
-              </div>
-
-              <button
-                type="button"
-                onClick={handleResetOfficeContact}
-                className="px-3 py-1.5 text-xs font-bold text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-xl border border-slate-200 transition flex items-center gap-1.5 cursor-pointer shadow-2xs"
-                title="Reset to official DA Silago defaults"
-              >
-                <RotateCcw className="w-3.5 h-3.5 text-slate-500" />
-                <span>Reset Defaults</span>
-              </button>
-            </div>
-
-            <form onSubmit={handleSaveOfficeContact} className="bg-slate-50 p-5 rounded-2xl border border-slate-200 space-y-4">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
-                {/* 1. Schedule */}
-                <div className="space-y-1.5">
-                  <label className="font-bold text-slate-700 flex items-center gap-1.5">
-                    <Clock className="w-3.5 h-3.5 text-blue-600" />
-                    <span>Official Office Schedule</span>
-                  </label>
-                  <input
-                    type="text"
-                    value={contactForm.schedule}
-                    onChange={(e) => setContactForm({ ...contactForm, schedule: e.target.value })}
-                    placeholder="e.g. Monday – Friday: 8:00 AM – 5:00 PM"
-                    className="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl font-semibold text-slate-800 focus:ring-2 focus:ring-blue-500 outline-hidden"
-                  />
-                  <span className="text-[10px] text-slate-400 block">Regular government working hours &amp; public assistance days</span>
-                </div>
-
-                {/* 2. Landline Hotline */}
-                <div className="space-y-1.5">
-                  <label className="font-bold text-slate-700 flex items-center gap-1.5">
-                    <Phone className="w-3.5 h-3.5 text-blue-600" />
-                    <span>Landline Hotline Number</span>
-                  </label>
-                  <input
-                    type="text"
-                    value={contactForm.hotline}
-                    onChange={(e) => setContactForm({ ...contactForm, hotline: e.target.value })}
-                    placeholder="e.g. (053) 572-8812"
-                    className="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl font-semibold text-slate-800 focus:ring-2 focus:ring-blue-500 outline-hidden font-mono"
-                  />
-                  <span className="text-[10px] text-slate-400 block">Municipal Agriculture Office landline telephone</span>
-                </div>
-
-                {/* 3. Mobile Hotline */}
-                <div className="space-y-1.5">
-                  <label className="font-bold text-slate-700 flex items-center gap-1.5">
-                    <Phone className="w-3.5 h-3.5 text-emerald-600" />
-                    <span>Official Mobile Hotline</span>
-                  </label>
-                  <input
-                    type="text"
-                    value={contactForm.mobile}
-                    onChange={(e) => setContactForm({ ...contactForm, mobile: e.target.value })}
-                    placeholder="e.g. 0917-822-4911"
-                    className="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl font-semibold text-slate-800 focus:ring-2 focus:ring-blue-500 outline-hidden font-mono"
-                  />
-                  <span className="text-[10px] text-slate-400 block">Emergency &amp; SMS advisory hotline for farmers</span>
-                </div>
-
-                {/* 4. Official Email */}
-                <div className="space-y-1.5">
-                  <label className="font-bold text-slate-700 flex items-center gap-1.5">
-                    <Mail className="w-3.5 h-3.5 text-blue-600" />
-                    <span>Public Contact Email</span>
-                  </label>
-                  <input
-                    type="email"
-                    value={contactForm.email}
-                    onChange={(e) => setContactForm({ ...contactForm, email: e.target.value })}
-                    placeholder="e.g. agri.silago@southernleyte.gov.ph"
-                    className="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl font-semibold text-slate-800 focus:ring-2 focus:ring-blue-500 outline-hidden"
-                  />
-                  <span className="text-[10px] text-slate-400 block">Inquiries, endorsements &amp; official correspondence</span>
-                </div>
-                <label className="block text-xs font-semibold text-slate-700 sm:col-span-2">Facebook Page
-                  <input type="url" className={inputStyle} placeholder="https://www.facebook.com/YourPage" value={contactForm.facebook} onChange={e=>setContactForm({...contactForm,facebook:e.target.value})}/>
-                </label>
-                <div className="sm:col-span-2 flex gap-3 items-center flex-wrap text-xs">
-                  Clear any field to hide it on the public landing page.
-                  <button type="button" className={actionStyle} onClick={()=>setContactForm({...contactForm,hotline:'',mobile:''})}>Remove both hotlines</button>
-                  {facebookUrl(contactForm.facebook) && <a className="underline" href={facebookUrl(contactForm.facebook)} target="_blank" rel="noopener noreferrer">Preview Facebook page</a>}
-                </div>
-              </div>
-
-              <div className="pt-2 flex items-center justify-between border-t border-slate-200">
-                <span className="text-[11px] text-slate-500">
-                  Settings are stored in the municipal central database and synced across administrative tools.
-                </span>
-                <button
-                  type="submit"
-                  className="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold flex items-center gap-2 shadow-sm transition cursor-pointer"
-                >
-                  <Save size={14} />
-                  <span>Save Office Hours &amp; Hotline</span>
-                </button>
-              </div>
-            </form>
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 pt-6 text-sm">
+            <span><strong className="block">Office hours and contact numbers</strong>The public sees these on the landing page.</span>
+            <button type="button" className={actionStyle} onClick={() => onEditLanding('contact')}>Edit contact details</button>
           </div>
         </div>
       </div>

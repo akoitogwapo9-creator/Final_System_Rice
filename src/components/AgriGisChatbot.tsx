@@ -1632,7 +1632,8 @@ export const AgriGisChatbot: React.FC<AgriGisChatbotProps> = ({
         barangays: 'Manage Barangays',
         gis_measure: 'Measure GIS Boundary',
         account: 'My Account',
-        registry_form: 'Form Customization',
+        landing_cms: 'Landing Page',
+      registry_form: 'Form Customization',
       };
       setLastNavNotice(`Switched to ${tabNames[action.tab] || action.tab}`);
     }

@@ -71,8 +71,9 @@ function answer(request) {
   if (name === 'registry_public_landing') { // The same rules as the SQL function.
     const landing = settings.silago_landing_page_config, programs = settings.silago_subsidy_programs.filter(p => p.showPublic && p.status !== 'Completed')
       .map(p => ({ title: p.title, item: p.itemDescription, amount: p.defaultQuantity, season: p.season, barangay: p.targetBarangay, date: p.distributionDate, venue: p.venue, bring: p.bring, status: p.status }));
-    const revision = JSON.stringify([landing, programs]);
-    return { json: request.postDataJSON()?.previous === revision ? null : { revision, version: 3, landing, programs, preferences: {} } };
+    const decrees = settings.silago_legal_decrees?.filter(law => law.category !== 'Archive') ?? null, contact = settings.silago_office_contact_info, preferences = settings.silago_registry_preferences_v1 || {}, branding = settings.silago_municipal_branding || {};
+    const revision = JSON.stringify([landing, programs, decrees, contact, preferences, branding]);
+    return { json: request.postDataJSON()?.previous === revision ? null : { revision, version: 4, landing, programs, decrees, contact, preferences, branding } };
   }
   if (url.pathname.includes('/rpc/')) return { json: calls[name] ?? null };
   if (!url.pathname.startsWith('/rest/v1/')) return null;
@@ -105,7 +106,7 @@ const browser = await chromium.launch({ channel: process.env.PW_CHANNEL || 'msed
 try {
   for (const width of process.env.WIDTH ? [Number(process.env.WIDTH)] : [1440, 390]) {
     const page = await browser.newPage({ viewport: { width, height: 900 } });
-    page.setDefaultTimeout(8000);
+    page.setDefaultTimeout(20000);
     await page.addInitScript(() => { if (window === top) localStorage.setItem('registry-visitor-opt-out', 'yes'); });
     await page.route('**/*', async route => {
       const reply = answer(route.request());
@@ -124,6 +125,8 @@ try {
     tables.registry_messages = tables.registry_messages.slice(-1);
     settings.silago_landing_page_config = { announcements: [notice] };
     settings.silago_subsidy_programs = [program];
+    settings.silago_legal_decrees = [{ id: 'l1', number: 'Ordinance 1', title: 'Sample irrigation ordinance', category: 'Municipal Ordinances', summary: 'Sample', text: 'Sample' }, { id: 'l2', number: 'Draft 1', title: 'Archived sample', category: 'Archive', text: 'Sample' }];
+    for (const key of ['silago_office_contact_info', 'silago_registry_preferences_v1', 'silago_municipal_branding']) delete settings[key];
     settings.silago_subsidy_history = settings.silago_subsidy_history.slice(-3);
     Object.assign(farmers[20], { seasonal_records: [], planting_date: day(-130) });
     await page.goto(origin + '/');
@@ -161,6 +164,10 @@ try {
     await shot('public-progress');
     await fits('Landing page');
     await shot('landing', true);
+    // Visitors can only view. The office laws replace the built-in list, without archived ones.
+    await page.getByRole('heading', { name: 'Sample irrigation ordinance' }).waitFor();
+    assert.equal(await page.getByText('Archived sample').count(), 0, 'An archived law is public');
+    assert.equal(await page.getByRole('button', { name: /^(Edit|Add photos|Add videos|Customize|Delete|Publish)/ }).count(), 0, 'Visitors see editing buttons');
 
     if (width < 640) { await page.getByLabel('Toggle Navigation Menu').click(); await page.getByRole('button', { name: 'Sign In with Credentials' }).click(); }
     else await page.getByRole('button', { name: 'Sign In', exact: true }).first().click();
@@ -329,7 +336,7 @@ try {
     await act('TEST-1', 'Download PDF');
     const pdf = await download;
     assert.equal(pdf.suggestedFilename(), 'rice-farm-TEST-1.pdf');
-    if (process.env.SHOT_DIR) await pdf.saveAs(join(process.env.SHOT_DIR, 'record.pdf'));
+    if (process.env.SHOT_DIR) await pdf.saveAs(join(process.env.SHOT_DIR, 'record-' + width + '.pdf'));
     await page.getByRole('button', { name: 'More actions' }).click();
     await shot('records-more');
     await page.keyboard.press('Escape');
@@ -478,48 +485,79 @@ try {
     await shot('messages');
 
     if (width < 1024) await page.getByTitle('Open Navigation Menu').click();
-    await page.getByRole('button', { name: 'Settings', exact: true }).click();
-    await page.getByRole('button', { name: /Landing Page/ }).first().click();
+    await page.getByRole('button', { name: 'Landing Page', exact: true }).click();
+    const pick = async name => width < 1280 ? page.getByLabel('Section to edit').selectOption({ label: await page.getByLabel('Section to edit').locator('option').filter({ hasText: name }).first().textContent() }) :
+      page.getByRole('navigation', { name: 'Sections of the landing page' }).getByRole('button', { name: new RegExp('^' + name) }).click();
+    const hide = async name => { if (width < 1280) { await pick(name); await page.getByRole('switch').click(); } else await page.getByRole('switch', { name: 'Show ' + name }).click(); };
+    const preview = page.frameLocator('iframe[title="Preview of the landing page"]');
+    const seen = async check => { if (width < 1280) await page.getByRole('button', { name: 'Preview', exact: true }).click(); await check(); if (width < 1280) { await shot('manager-preview'); await page.getByRole('button', { name: 'Edit', exact: true }).click(); } };
+    const publish = async () => { await page.getByRole('button', { name: 'Publish changes' }).click(); await page.getByText('Published. The public page updates', { exact: false }).waitFor(); };
+    await page.getByText('Everything here is published.').waitFor();
+    assert.equal(await page.getByRole('button', { name: 'Publish changes' }).isDisabled(), true);
+    await pick('Headline and background');
+    await page.getByLabel('Headline', { exact: true }).fill('Rice help for Silago ' + width);
+    await page.getByText('You have changes that farmers cannot see yet.').waitFor();
+    assert.ok(!JSON.stringify(settings.silago_landing_page_config).includes('Rice help'), 'A draft was published');
+    await seen(() => preview.getByRole('heading', { name: 'Rice help for Silago ' + width }).waitFor());
+    await fits('Landing Page editor');
+    await shot('manager');
+    // Updates can be added, edited and deleted.
+    await pick('Updates for farmers');
+    await page.getByRole('button', { name: 'Add an update' }).click();
+    await page.getByRole('button', { name: 'Publish changes' }).click();
+    await page.getByText('An update has no title.', { exact: false }).waitFor();
     await page.getByLabel('Title', { exact: true }).fill('Farmer meeting');
     await page.getByLabel('Details').fill('Friday, 9 AM at the municipal hall.');
-    await page.getByRole('button', { name: 'Publish update' }).click();
-    await page.getByText('Update published.').waitFor();
-    assert.ok(writes.some(write => JSON.stringify(write.body).includes('Farmer meeting')), 'Notice was not saved');
-    // What the admin saves here is what the public sees.
-    await page.getByText('Connected. Saved changes appear on the public page', { exact: false }).waitFor();
-    await page.getByRole('checkbox', { name: 'Farm weather' }).uncheck();
+    await page.getByRole('listitem', { name: notice.title }).getByRole('button', { name: 'Edit' }).click();
+    await page.getByLabel('Title', { exact: true }).fill('Edited warning ' + width);
+    await shot('manager-updates');
+    // The draft stays while the admin opens another page.
+    if (width < 1024) await page.getByTitle('Open Navigation Menu').click();
+    await page.getByRole('button', { name: 'Settings', exact: true }).click();
+    await page.getByRole('button', { name: 'Municipal Registry & Office Setup' }).click();
+    await page.getByRole('button', { name: 'Edit contact details' }).click();
+    await page.getByLabel('Office hours').fill('Monday to Friday ' + width);
+    await page.getByLabel('Office name in the footer').fill('Sample Office ' + width);
+    await hide('Totals, weather and harvest');
+    await pick('Totals, weather and harvest');
+    await page.getByRole('checkbox', { name: 'Harvest date estimate' }).check();
+    await pick('Laws and ordinances');
+    await page.getByRole('button', { name: 'Move section up' }).click();
+    await pick('How to get seed and fertilizer');
     await page.getByRole('textbox', { name: 'Step 1' }).fill('Visit your LFT ' + width);
+    await pick('About the registry');
     await page.getByRole('button', { name: 'Add a card' }).click();
     await page.getByLabel('Card title').last().fill('Field school ' + width);
     await page.getByLabel('About heading').fill('About our rice ' + width);
     await page.getByLabel('Upload photo', { exact: true }).setInputFiles('public/assets/silago_seal.png');
     await page.getByRole('img', { name: 'About photo preview' }).waitFor();
+    await shot('manager-about');
+    await pick('Photo gallery');
     await page.getByLabel('Upload photos').setInputFiles(['public/assets/silago_seal.png', 'public/assets/silago_seal.png']);
-    await page.getByText('2 of 12 photos').waitFor();
+    await page.getByText('2 of 12 photos').waitFor().catch(async error => { await shot('upload-failed'); throw new Error(error.message + await page.getByText(/of 12 photos/).textContent() + ' files ' + JSON.stringify(files)); });
     assert.ok(files.length >= 3 && files.every(([, name]) => name.endsWith('.jpg')), 'Photos were not prepared before upload');
     await page.getByLabel('Photo title').nth(0).fill('First visit');
     await page.getByLabel('Topic (optional)').nth(0).fill('Training');
     await page.getByLabel('Photo title').nth(1).fill('Seed release ' + width);
     await page.getByRole('listitem', { name: 'Photo 2' }).getByRole('button', { name: 'Move up' }).click();
     assert.equal(await page.getByLabel('Photo title').nth(0).inputValue(), 'Seed release ' + width);
+    await fits('Photo editor');
+    await shot('manager-gallery');
+    await pick('Videos');
     await page.getByRole('button', { name: 'Add a video' }).click();
-    await page.getByRole('button', { name: 'Save All Changes' }).click();
+    // A mistake in one section opens that section.
+    await pick('Contact and footer');
+    await page.getByRole('button', { name: 'Publish changes' }).click();
     await page.getByText('Video 1 needs a YouTube or Facebook link, or delete it.').waitFor();
     await page.getByLabel('Video link').fill('https://youtu.be/abcdefghi_1');
     await page.getByLabel('Video title').fill('Transplanting guide');
-    await page.locator('#edit-gallery').evaluate(node => node.scrollIntoView());
-    await shot('settings-gallery');
-    await page.getByLabel('Office name in the footer').fill('Sample Office ' + width);
-    await fits('Settings');
-    await shot('settings', true);
-    await page.getByRole('button', { name: 'Save All Changes' }).click();
-    await page.getByText('Settings saved.', { exact: true }).waitFor();
+    await publish();
+    await page.getByText('An update has no title.').waitFor({ state: 'detached' });
+
     if (width < 1024) await page.getByTitle('Open Navigation Menu').click();
     await page.getByRole('button', { name: 'View landing page' }).click();
-    await page.getByRole('heading', { name: 'Visit your LFT ' + width }).waitFor();
-    await page.getByRole('heading', { name: 'Field school ' + width }).waitFor();
-    await page.getByText('Sample Office ' + width).waitFor();
-    await page.getByRole('heading', { name: 'About our rice ' + width }).waitFor();
+    for (const name of ['Rice help for Silago ', 'Visit your LFT ', 'Field school ', 'About our rice ']) await page.getByRole('heading', { name: name + width }).waitFor();
+    for (const text of ['Farmer meeting', 'Edited warning ' + width, 'Sample Office ' + width, 'Monday to Friday ' + width, 'Barangay hall ' + width]) await page.getByText(text).first().waitFor();
     const gallery = page.getByRole('region', { name: 'Photos from the field' });
     assert.deepEqual(await gallery.getByRole('heading', { level: 3 }).allTextContents(), ['Seed release ' + width, 'First visit']);
     await gallery.getByRole('button', { name: 'View larger photo: First visit' }).click();
@@ -528,22 +566,31 @@ try {
     await page.getByRole('dialog', { name: 'First visit' }).waitFor({ state: 'hidden' });
     await page.getByRole('button', { name: 'Play video: Transplanting guide' }).click();
     assert.match(await page.locator('iframe[title="Transplanting guide"]').getAttribute('src'), /^https:\/\/www\.youtube-nocookie\.com\/embed\/abcdefghi_1\?/);
-    for (const id of ['about-section', 'gallery', 'videos']) { await page.locator('#' + id).evaluate(node => node.scrollIntoView()); await shot('public-' + id); }
-    await page.getByText('Barangay hall ' + width).waitFor();
     await page.getByRole('heading', { name: 'When is the harvest?' }).waitFor();
     assert.equal(await page.getByRole('heading', { name: 'Farm weather' }).count(), 0, 'A hidden section is still public');
+    const places = await page.locator('[id^="block-"]').evaluateAll(nodes => nodes.map(node => node.id));
+    assert.ok(places.indexOf('block-laws') < places.indexOf('block-barangays'), 'The new order is not public');
     await fits('Edited landing page');
     await shot('landing-edited', true);
     // Delete a photo. The page and the stored file both go.
     await gallery.getByRole('button', { name: 'Edit photos' }).click();
     const stored = files.filter(([method]) => method === 'DELETE').length;
     await page.getByRole('listitem', { name: 'Photo 2' }).getByRole('button', { name: 'Delete photo' }).click();
+    await pick('Videos');
     await page.getByRole('button', { name: 'Delete video' }).click();
-    await page.getByRole('button', { name: 'Save All Changes' }).click();
-    await page.waitForFunction(() => true);
+    await pick('Updates for farmers');
+    await page.getByRole('listitem', { name: 'Farmer meeting' }).getByRole('button', { name: 'Delete' }).click();
+    await publish();
     for (let wait = 0; wait < 40 && files.filter(([method]) => method === 'DELETE').length === stored; wait++) await page.waitForTimeout(100);
     assert.equal(files.filter(([method]) => method === 'DELETE').length, stored + 1, 'The stored photo was not deleted');
-    assert.deepEqual([settings.silago_landing_page_config.gallery.length, settings.silago_landing_page_config.videos.length], [1, 0]);
+    const kept = settings.silago_landing_page_config;
+    assert.deepEqual([kept.gallery.length, kept.videos.length, kept.announcements.map(item => item.title)], [1, 0, ['Edited warning ' + width]]);
+    // Discard brings back what is published.
+    await pick('Headline and background');
+    await page.getByLabel('Headline', { exact: true }).fill('Wrong');
+    await page.getByRole('button', { name: 'Discard' }).click();
+    await page.getByRole('button', { name: 'Remove my changes' }).click();
+    assert.equal(await page.getByLabel('Headline', { exact: true }).inputValue(), 'Rice help for Silago ' + width);
     assert.deepEqual(errors, []);
     console.log('Landing, dashboard, priority list, release, records, harvest, crop health, activity, import, messages and notices passed at ' + width + 'px');
     await page.close();

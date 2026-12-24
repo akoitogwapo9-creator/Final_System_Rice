@@ -6,13 +6,13 @@ import { uploadLandingPhoto } from '../utils/landingMedia';
 import type { LandingContent } from './LandingContentEditor';
 
 const input = 'mt-1 block w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm font-normal text-slate-900';
-const action = 'rounded-md border border-blue-200 px-3 py-2 text-sm font-semibold text-blue-800 hover:bg-blue-50 disabled:opacity-50';
+const action = 'rounded-md border border-gov-line-strong px-3 py-2 text-sm font-semibold text-gov-green hover:bg-gov-green-soft disabled:opacity-50';
 const danger = 'rounded-md border border-red-200 px-3 py-2 text-sm font-semibold text-red-800 hover:bg-red-50';
 const label = 'block text-sm font-semibold text-slate-800';
-const group = 'scroll-mt-80 sm:scroll-mt-44 space-y-3 border-t border-slate-100 pt-3';
+const group = 'space-y-3 ';
 
 function Row({ name, index, total, picture, onMove, onRemove, children }: { name: string; index: number; total: number; picture: ReactNode; onMove: (step: number) => void; onRemove: () => void; children: ReactNode }) {
-  return <li aria-label={`${name} ${index + 1}`} className="grid gap-4 rounded-md bg-slate-50 p-3 sm:grid-cols-[180px_1fr]">
+  return <li aria-label={`${name} ${index + 1}`} className="grid gap-4 rounded-md bg-slate-50 p-3 @xl:grid-cols-[180px_1fr]">
     <div className="aspect-[4/3] overflow-hidden rounded-md bg-slate-200 text-sm text-slate-700">{picture}</div>
     <div className="space-y-3">{children}<div className="flex flex-wrap gap-2">
       <button type="button" className={action} disabled={index === 0} onClick={() => onMove(-1)}>Move up</button>
@@ -23,7 +23,7 @@ function Row({ name, index, total, picture, onMove, onRemove, children }: { name
 
 const Note = ({ children }: { children: ReactNode }) => <span className="grid h-full place-items-center p-3 text-center">{children}</span>;
 
-export function LandingMediaEditor({ form, onChange, onBusy }: { form: LandingContent; onChange: (change: Partial<LandingContent> | ((form: LandingContent) => Partial<LandingContent>)) => void; onBusy: (busy: boolean) => void }) {
+export function LandingMediaEditor({ part, form, onChange, onBusy }: { part: 'about' | 'gallery' | 'videos'; form: LandingContent; onChange: (change: Partial<LandingContent> | ((form: LandingContent) => Partial<LandingContent>)) => void; onBusy: (busy: boolean) => void }) {
   const photos: LandingPhoto[] = Array.isArray(form.gallery) ? form.gallery : [];
   const videos: LandingVideo[] = Array.isArray(form.videos) ? form.videos : [];
   const [busy, setBusy] = useState('');
@@ -38,34 +38,34 @@ export function LandingMediaEditor({ form, onChange, onBusy }: { form: LandingCo
     catch (reason) { setMessage({ place, text: reason instanceof Error ? reason.message : 'The photo was not uploaded.' }); }
     finally { setBusy(''); onBusy(false); }
   };
-  const picker = (place: string, text: string, done: (url: string) => void, limit = 1) => <label className={`${action} inline-block cursor-pointer focus-within:ring-2 focus-within:ring-blue-600 ${busy ? 'pointer-events-none opacity-50' : ''}`}>
+  const picker = (place: string, text: string, done: (url: string) => void, limit = 1) => <label className={`${action} inline-block cursor-pointer focus-within:ring-2 focus-within:ring-gov-green ${busy ? 'pointer-events-none opacity-50' : ''}`}>
     {busy === place ? 'Uploading…' : text}<input type="file" accept="image/*" multiple={limit > 1} disabled={!!busy} className="sr-only"
       onChange={(event) => { const files = [...event.currentTarget.files || []].slice(0, limit); event.currentTarget.value = ''; void upload(place, files, done); }} /></label>;
   const problem = (place: string) => message?.place === place && <p role="alert" className="rounded-md bg-red-50 p-3 text-sm text-red-900">{message.text}</p>;
 
   return <>
-    <fieldset id="edit-about" className={group}>
-      <legend className="pr-2 text-sm font-semibold text-blue-950">About the registry</legend>
+    {part === 'about' && <fieldset id="edit-about" className={group}>
+      <legend className="pr-2 text-sm font-semibold text-gov-ink">About the registry</legend>
       <label className={label}>About heading<input maxLength={120} className={input} value={form.aboutTitle ?? ''} placeholder={DEFAULT_ABOUT_TITLE} onChange={(event) => onChange({ aboutTitle: event.target.value })} /></label>
       <label className={label}>About text<textarea rows={4} maxLength={1200} className={input} value={form.aboutText ?? ''} placeholder={DEFAULT_ABOUT_TEXT} onChange={(event) => onChange({ aboutText: event.target.value })} /></label>
-      <div className="grid gap-4 sm:grid-cols-[240px_1fr]">
+      <div className="grid gap-4 @xl:grid-cols-[240px_1fr]">
         <div className="aspect-[4/3] overflow-hidden rounded-md bg-slate-200 text-sm text-slate-700">{photoUrl(form.aboutImage) ? <img src={photoUrl(form.aboutImage)} alt="About photo preview" className="h-full w-full object-cover" /> : <Note>No photo yet</Note>}</div>
         <div className="space-y-3"><label className={label}>About photo link<input type="url" className={input} value={form.aboutImage ?? ''} placeholder="Upload a photo or paste an https:// link" onChange={(event) => onChange({ aboutImage: event.target.value })} /></label>
           <div className="flex flex-wrap gap-2">{picker('about', form.aboutImage ? 'Change photo' : 'Upload photo', (url) => onChange({ aboutImage: url }))}
             {form.aboutImage && <button type="button" className={danger} onClick={() => onChange({ aboutImage: '' })}>Delete photo</button>}</div>{problem('about')}</div>
       </div>
       <p className="text-sm text-slate-700">The information cards below appear in this section.</p>
-    </fieldset>
+    </fieldset>}
 
-    <fieldset id="edit-gallery" className={group}>
-      <legend className="pr-2 text-sm font-semibold text-blue-950">Photo gallery</legend>
-      <div className="grid gap-3 sm:grid-cols-2">
+    {part === 'gallery' && <fieldset id="edit-gallery" className={group}>
+      <legend className="pr-2 text-sm font-semibold text-gov-ink">Photo gallery</legend>
+      <div className="grid gap-3 @xl:grid-cols-2">
         <label className={label}>Gallery heading<input maxLength={120} className={input} value={form.galleryTitle ?? ''} placeholder={DEFAULT_GALLERY_TITLE} onChange={(event) => onChange({ galleryTitle: event.target.value })} /></label>
         <label className={label}>Line under the gallery heading<input maxLength={240} className={input} value={form.galleryText ?? ''} placeholder={DEFAULT_GALLERY_TEXT} onChange={(event) => onChange({ galleryText: event.target.value })} /></label></div>
       {photos.length > 0 && <ul className="space-y-3">{photos.map((photo, index) => <Row key={photo.id} name="Photo" index={index} total={photos.length}
         picture={photoUrl(photo.url) ? <img src={photoUrl(photo.url)} alt="" className="h-full w-full object-cover" /> : <Note>Paste a link or upload a photo</Note>}
         onMove={(step) => onChange({ gallery: moveItem(photos, index, step) })} onRemove={() => onChange({ gallery: photos.filter((item) => item.id !== photo.id) })}>
-        <div className="grid gap-3 sm:grid-cols-[2fr_1fr]"><label className={label}>Photo title<input maxLength={120} className={input} value={photo.title} onChange={(event) => setPhoto(photo.id, { title: event.target.value })} /></label>
+        <div className="grid gap-3 @xl:grid-cols-[2fr_1fr]"><label className={label}>Photo title<input maxLength={120} className={input} value={photo.title} onChange={(event) => setPhoto(photo.id, { title: event.target.value })} /></label>
           <label className={label}>Topic (optional)<input maxLength={40} className={input} value={photo.tag} placeholder="Training" onChange={(event) => setPhoto(photo.id, { tag: event.target.value })} /></label></div>
         <label className={label}>Photo description<textarea rows={2} maxLength={300} className={input} value={photo.text} onChange={(event) => setPhoto(photo.id, { text: event.target.value })} /></label>
         <label className={label}>Photo link<input type="url" className={input} value={photo.url} onChange={(event) => setPhoto(photo.id, { url: event.target.value })} /></label>
@@ -76,11 +76,11 @@ export function LandingMediaEditor({ form, onChange, onBusy }: { form: LandingCo
         <span className="text-sm text-slate-700">{photos.length} of {MAX_PHOTOS} photos</span></div>
       {problem('gallery')}
       <p className="text-sm text-slate-700">Anyone can see these photos. Ask permission before you post a farmer's face, and leave out IDs and receipts.</p>
-    </fieldset>
+    </fieldset>}
 
-    <fieldset id="edit-videos" className={group}>
-      <legend className="pr-2 text-sm font-semibold text-blue-950">Videos</legend>
-      <div className="grid gap-3 sm:grid-cols-2">
+    {part === 'videos' && <fieldset id="edit-videos" className={group}>
+      <legend className="pr-2 text-sm font-semibold text-gov-ink">Videos</legend>
+      <div className="grid gap-3 @xl:grid-cols-2">
         <label className={label}>Video section heading<input maxLength={120} className={input} value={form.videosTitle ?? ''} placeholder={DEFAULT_VIDEOS_TITLE} onChange={(event) => onChange({ videosTitle: event.target.value })} /></label>
         <label className={label}>Line under the video heading<input maxLength={240} className={input} value={form.videosText ?? ''} placeholder={DEFAULT_VIDEOS_TEXT} onChange={(event) => onChange({ videosText: event.target.value })} /></label></div>
       {videos.length > 0 && <ul className="space-y-3">{videos.map((video, index) => { const source = videoSource(video.url); return <Row key={video.id} name="Video" index={index} total={videos.length}
@@ -93,7 +93,7 @@ export function LandingMediaEditor({ form, onChange, onBusy }: { form: LandingCo
       </Row>; })}</ul>}
       <div className="flex flex-wrap items-center gap-2">{videos.length < MAX_VIDEOS && <button type="button" className={action} onClick={() => onChange({ videos: [...videos, { id: crypto.randomUUID(), url: '', title: '', text: '' }] })}>Add a video</button>}
         <span className="text-sm text-slate-700">{videos.length} of {MAX_VIDEOS} videos</span></div>
-    </fieldset>
+    </fieldset>}
   </>;
 }
 

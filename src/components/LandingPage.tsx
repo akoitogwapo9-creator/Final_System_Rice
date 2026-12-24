@@ -1,8 +1,8 @@
 import { FairShare } from './FairShare';
 import { OpenPrograms } from './OpenPrograms';
 import { AboutRegistry, PhotoGallery, VideoList } from './LandingMedia';
-import { DEFAULT_ASSISTANCE_INTRO, DEFAULT_PRIORITY_NOTE, landingSteps, publicPrograms, showsSection } from '../data/landingContent';
-import type { LandingSection } from '../data/landingContent';
+import { blockOrder, DEFAULT_ASSISTANCE_INTRO, DEFAULT_PRIORITY_NOTE, landingSteps, publicPrograms, showsSection } from '../data/landingContent';
+import type { LandingBlock, LandingSection } from '../data/landingContent';
 import { FarmerAdvice } from './FarmerAdvice';
 import { FarmerBoard } from './FarmerBoard';
 import { Bulletin } from './Bulletin';
@@ -10,7 +10,7 @@ import {officeFields,facebookUrl,useHeroImage} from './PublicOffice';
 import React, { useState, useMemo } from 'react';
 import type { User, Language } from '../types';
 import { BARANGAYS, getBarangayLabel, getBarangayPublicSector, getBarangayZone, getPublicSectorLabel, PublicBarangaySector } from '../data/barangays';
-import { DEFAULT_LEGAL_DECREES as legalDecrees, DECREE_CATEGORIES, LegalDecree } from '../data/legalDecrees';
+import { publicDecrees, DECREE_CATEGORIES, LegalDecree } from '../data/legalDecrees';
 import { PortalTab } from '../types';
 import { LogoRow, registryMarks } from './RegistryMarks';
 import { DEFAULT_LANDING_PAGE_CONFIG, DEFAULT_MUNICIPAL_BRANDING, DEFAULT_OFFICE_CONTACT_INFO } from '../context/AppContext';
@@ -37,34 +37,43 @@ import {
 import { PWAInstallButton } from './common/PWAInstallButton';
 import { landingText } from '../locales/landing';
 
+export type Published = {
+  revision:string;
+  contact?:Partial<import('../types').OfficeContactInfo>;
+  landing?:Partial<typeof DEFAULT_LANDING_PAGE_CONFIG>;
+  preferences?:Partial<typeof DEFAULT_REGISTRY_PREFERENCES>;
+  branding?:Partial<typeof DEFAULT_MUNICIPAL_BRANDING>;
+  zones?:import('../data/barangays').BarangayProfiles;
+  programs?:unknown;
+  decrees?:unknown;
+};
+
 interface LandingPageProps {
   currentUser?: User;
+  /** Unpublished content shown in the Landing Page editor. */
+  preview?: Published;
+  /** Given to the Central Admin only. Everyone else can only view. */
+  onEditSection?: (section: string) => void;
   language: Language;
   setLanguage: (language: Language) => void;
   onOpenLogin: () => void;
   onNavigateToPortalTab: (
     tab: PortalTab,
-    subTab?: 'profile' | 'municipal' | 'featured_card' | 'display' | 'media' | 'landing'
+    subTab?: 'profile' | 'municipal' | 'featured_card' | 'display' | 'media' | 'appearance'
   ) => void;
 }
 
 export const LandingPage: React.FC<LandingPageProps> = ({
-  currentUser, language, setLanguage, onOpenLogin,
+  currentUser, language, setLanguage, onOpenLogin, preview, onEditSection,
   onNavigateToPortalTab
 }) => {
   const t = (text: string) => landingText(language, text);
 
-  type Published = {
-    revision:string;
-    contact?:Partial<import('../types').OfficeContactInfo>;
-    landing?:Partial<typeof DEFAULT_LANDING_PAGE_CONFIG>;
-    preferences?:Partial<typeof DEFAULT_REGISTRY_PREFERENCES>;
-    branding?:Partial<typeof DEFAULT_MUNICIPAL_BRANDING>;
-    zones?:import('../data/barangays').BarangayProfiles;
-    programs?:unknown;
-  };
-  const [published, publish] = useState<Published>({revision:''});
+  const [live, publish] = useState<Published>({revision:''});
+  const published = preview || live;
+  const previewing = Boolean(preview);
   React.useEffect(() => {
+    if (previewing) return;
     let stopped=false, loading=false, previous='';
     async function refresh() {
       if (loading || document.hidden) return;
@@ -82,11 +91,13 @@ export const LandingPage: React.FC<LandingPageProps> = ({
     window.addEventListener('focus',refresh);
     document.addEventListener('visibilitychange',refresh);
     return ()=>{stopped=true;clearInterval(timer);window.removeEventListener('focus',refresh);document.removeEventListener('visibilitychange',refresh);};
-  },[]);
+  },[previewing]);
   const landingPageConfig={...DEFAULT_LANDING_PAGE_CONFIG,...published.landing};
   const show=(id:LandingSection)=>showsSection(landingPageConfig.sections,id);
   const showPrograms=show('programs') && publicPrograms(published.programs).length>0;
-  const editLanding=currentUser?.role==='Central Admin' ? ()=>onNavigateToPortalTab('settings','landing') : undefined;
+  const canEdit=currentUser?.role==='Central Admin' && onEditSection;
+  const editing=(section:LandingBlock)=>canEdit ? ()=>canEdit(section) : undefined;
+  const legalDecrees=useMemo(()=>publicDecrees(published.decrees),[published.decrees]);
   const registryPreferences={...DEFAULT_REGISTRY_PREFERENCES,...published.preferences};
   const municipalBranding={...DEFAULT_MUNICIPAL_BRANDING,...published.branding};
   const officeContactInfo=officeFields(published.contact ?? (published.revision?DEFAULT_OFFICE_CONTACT_INFO:{}));
@@ -133,10 +144,185 @@ export const LandingPage: React.FC<LandingPageProps> = ({
   const heroBgOverlayOpacity =
     typeof landingPageConfig?.heroBgOverlayOpacity === 'number' ? landingPageConfig.heroBgOverlayOpacity : 50;
 
+  // Each part of the page. The office sets the order.
+  const blocks: Record<LandingBlock, React.ReactNode> = {
+    programs: showPrograms && <OpenPrograms value={published.programs} language={language} />,
+    advice: show('advice') && <FarmerAdvice language={language} />,
+    board: <FarmerBoard language={language} sections={landingPageConfig.sections} />,
+    progress: show('progress') && <FairShare language={language} />,
+    assistance: show('assistance') && <section id="assistance" className="mx-auto mt-12 w-full max-w-7xl scroll-mt-24 px-4 sm:px-6">
+        <div className="grid gap-8 border-y border-gov-line py-10 lg:grid-cols-[1fr_2fr]">
+          <div><h2 className="text-2xl font-bold sm:text-3xl">{t('How to get seed and fertilizer')}</h2>
+            <p className="mt-2 leading-relaxed">{t(landingPageConfig.assistanceIntro?.trim() || DEFAULT_ASSISTANCE_INTRO)}</p></div>
+          <ol className="grid gap-6 sm:grid-cols-3">
+            {landingSteps(landingPageConfig.assistanceSteps).map((step) => [t(step.title), t(step.body)]).map(([title, body], index) =>
+              <li key={index}><span aria-hidden="true" className="text-3xl font-bold text-gov-gold">{index + 1}</span>
+                <h3 className="mt-1 text-lg font-bold">{title}</h3><p className="mt-1 leading-relaxed">{body}</p></li>)}
+          </ol>
+          <p className="rounded-md bg-gov-gold-soft p-4 leading-relaxed lg:col-span-2"><strong>{t('Who goes first?')}</strong> {t(landingPageConfig.priorityNote?.trim() || DEFAULT_PRIORITY_NOTE)}</p>
+        </div>
+      </section>,
+    about: show('about') && <AboutRegistry config={landingPageConfig} language={language} onEdit={editing('about')} />,
+    gallery: show('gallery') && <PhotoGallery config={landingPageConfig} language={language} onEdit={editing('gallery')} />,
+    videos: show('videos') && <VideoList config={landingPageConfig} language={language} onEdit={editing('videos')} />,
+    barangays: registryPreferences.showBarangayDirectory && (
+      <section id="barangays-section" className="py-10 px-4 sm:px-6 max-w-7xl mx-auto w-full">
+        {/* Header Row */}
+        <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-6">
+          <div>
+            <h2 className="font-serif font-bold text-2xl sm:text-3xl text-gov-ink tracking-tight mt-1">
+              {t(landingPageConfig?.coverageTitle || 'All 15 Barangays of Silago')}
+            </h2>
+            <p className="text-xs text-gov-muted mt-1">
+              {t('Explore the barangays by coastal or inland sector.')}
+            </p>
+          </div>
+
+          <div className="flex flex-wrap gap-2" role="group" aria-label={t('Filter barangays by public sector')}>
+            {(['all', 'coastal', 'inland'] as const).map((sector) => (
+              <button type="button" key={sector} aria-pressed={barangayFilter === sector} onClick={() => setBarangayFilter(sector)}
+                className={`rounded-full border px-4 py-2 text-sm font-semibold transition ${barangayFilter === sector
+                  ? 'border-gov-forest bg-gov-forest text-white'
+                  : 'border-slate-300 bg-white text-slate-800 hover:border-gov-green hover:bg-emerald-50'}`}>
+                {t(sector === 'all' ? landingPageConfig?.filterAllLabel?.trim() || `All (${liveBarangays.length})` : getPublicSectorLabel(sector, landingPageConfig))}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* 15 Barangay Cards Grid */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+          {!filteredBarangays.length && <p className="text-sm text-slate-600 sm:col-span-2">{t('No barangays are assigned to this sector.')}</p>}
+          {filteredBarangays.map((b) => {
+            return (
+              <article key={b.name}
+                className="bg-white text-left border border-gov-line rounded p-4 flex flex-col justify-between space-y-3"
+              >
+                {/* Top: Name & Dynamic Ecosystem Status Dot */}
+                <span className="flex items-start justify-between gap-2">
+                  <span className="font-semibold text-xs sm:text-sm text-gov-ink group-hover:text-gov-green transition">
+                    {getBarangayLabel(b.name, barangayProfiles)}
+                    <span className="mt-1 block text-xs font-medium text-gov-muted">{t(getBarangayZone(b.name, barangayProfiles))}</span>
+                  </span>
+                </span>
+
+                {!!b.purokNames?.length && <details className="text-xs text-emerald-900">
+                  <summary className="cursor-pointer font-semibold">{t('View purok names')} ({b.purokNames.length})</summary>
+                  <ul className="mt-2 list-disc pl-4 space-y-1">{b.purokNames.map(n=><li className="break-words" key={n}>{n}</li>)}</ul>
+                </details>}
+                {/* Bottom: Puroks & Dynamic Ecosystem Pill Badge */}
+                <span className="flex flex-wrap items-center justify-between gap-2 text-xs pt-2 border-t border-gov-line/60">
+                  <span className="text-gov-muted font-medium">
+                    {b.puroks} {b.puroks === 1 || language === 'CEB' ? 'Purok' : 'Puroks'}
+                  </span>
+                  <span className="text-gov-muted">{t(b.terrain)}</span>
+                </span>
+              </article>
+            );
+          })}
+        </div>
+      </section>
+      ),
+    laws: registryPreferences.showLegalRepository && (
+      <section id="legal-decrees-section" className="border-t border-slate-200/80 bg-white py-12 px-4 sm:px-6 w-full">
+        <div className="max-w-7xl mx-auto space-y-6">
+          <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
+            <div>
+              <span className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-700 uppercase tracking-wider">
+                <Scale className="w-3.5 h-3.5" />
+                <span>{t('OFFICIAL LAW & POLICY REGISTRY')}</span>
+              </span>
+              <h2 className="font-serif font-black text-2xl sm:text-3xl text-[#173b2c] tracking-tight mt-1">
+                {t('Rice Legal Decrees & Ordinances')}
+              </h2>
+              <p className="text-xs text-slate-500 mt-1 max-w-2xl">
+                {t("Enacted municipal ordinances, executive orders, Sangguniang Bayan resolutions, and DA mandates governing Silago's rice farms, irrigation buffers, and certified seed programs.")}
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2.5">
+              <div className="relative">
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  value={decreeQuery}
+                  onChange={(e) => setDecreeQuery(e.target.value)}
+                  placeholder={t('Search ordinance or law...')}
+                  className="pl-8 pr-3 py-2 w-56 rounded-xl border border-slate-200 bg-slate-50 text-xs text-slate-800 placeholder:text-slate-400 focus:bg-white focus:border-emerald-500 focus:outline-none"
+                />
+              </div>
+              
+            </div>
+          </div>
+
+          {/* Category Filter Pills */}
+          <div className="flex items-center gap-2 overflow-x-auto pb-1">
+            {DECREE_CATEGORIES.filter((c) => c !== 'Archive').map((cat) => (
+              <button
+                key={cat}
+                type="button"
+                onClick={() => setDecreeCategory(cat)}
+                className={`shrink-0 px-3.5 py-1.5 rounded-full text-xs font-bold border transition cursor-pointer ${
+                  decreeCategory === cat
+                    ? 'bg-emerald-700 text-white border-emerald-700 shadow-2xs'
+                    : 'bg-slate-50 text-slate-600 border-slate-200 hover:border-emerald-300'
+                }`}
+              >
+                {t(cat)}
+              </button>
+            ))}
+          </div>
+
+          {/* Decrees Grid */}
+          {filteredDecrees.length > 0 ? (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+              {filteredDecrees.map((decree) => (
+                <article
+                  key={decree.id}
+                  onClick={() => setSelectedDecreeModal(decree)}
+                  className="bg-[#f8faf7] hover:bg-white border border-slate-200/90 hover:border-emerald-400 rounded-2xl p-5 shadow-2xs hover:shadow-md transition cursor-pointer flex flex-col justify-between space-y-3 group"
+                >
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                      <span className="px-2.5 py-0.5 rounded-md bg-emerald-100 text-emerald-900 border border-emerald-200 text-[10px] font-bold">
+                        {decree.number || decree.category}
+                      </span>
+                      {decree.dateEnacted && (
+                        <span className="text-[10px] font-medium text-slate-400">
+                          {decree.dateEnacted}
+                        </span>
+                      )}
+                    </div>
+                    <h3 className="font-serif font-bold text-sm sm:text-base text-[#173b2c] group-hover:text-emerald-700 transition leading-snug">
+                      {decree.title}
+                    </h3>
+                    <p className="text-xs text-slate-600 leading-relaxed line-clamp-3">
+                      {decree.summary || decree.text}
+                    </p>
+                  </div>
+                  <div className="pt-2.5 border-t border-slate-200/70 flex items-center justify-between text-[11px] font-bold text-emerald-700">
+                    <span>{t(decree.category)}</span>
+                    <span className="inline-flex items-center gap-1 group-hover:translate-x-0.5 transition">
+                      {t('Read Provisions')} <ArrowRight className="w-3 h-3" />
+                    </span>
+                  </div>
+                </article>
+              ))}
+            </div>
+          ) : (
+            <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50 p-10 text-center text-xs text-slate-500">
+              {t('No legal decrees match your current filter. Try selecting “All Documents” or clearing your search.')}
+            </div>
+          )}
+        </div>
+      </section>
+      )
+  };
+
   return (
     <div lang={language === 'CEB' ? 'ceb' : 'en'} className="public-home min-h-screen bg-gov-canvas text-gov-ink font-sans flex flex-col selection:bg-gov-forest selection:text-white">
       {/* Official Municipal Header Bar */}
-      <header className="bg-white border-b border-gov-line sticky top-0 z-40">
+      <header id="block-top" className="bg-white border-b border-gov-line sticky top-0 z-40">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex items-center justify-between gap-4">
           {/* Left: 3 Official Seals and Titles */}
           <div className="flex min-w-0 items-center gap-2 sm:gap-3.5">
@@ -359,6 +545,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
 
       {/* Rice registry hero */}
       <section
+        id="block-headline"
         className="relative isolate overflow-hidden border-b border-emerald-950/20 py-12 text-white sm:py-16 transition-colors duration-300"
         style={{ backgroundColor: heroBgColor }}
       >
@@ -418,12 +605,12 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                   <span className="rounded border border-white/20 bg-black/20 px-3 py-2 text-xs font-medium text-white/85">
                     {t('Signed in as')} <strong className="text-white">{currentUser.name}</strong>
                   </span>
-                  {currentUser.role === 'Central Admin' && (
+                  {canEdit && (
                     <button
                       type="button"
-                      onClick={() => onNavigateToPortalTab('settings', 'landing')}
+                      onClick={() => canEdit('headline')}
                       className="inline-flex cursor-pointer items-center gap-1.5 rounded border border-white/25 bg-white/10 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-white/20"
-                      title="Open Landing Page Content Settings"
+                      title="Edit the landing page"
                     >
                       <Sparkles className="w-3.5 h-3.5 text-amber-300" />
                       <span>{t('Customize Landing Page')}</span>
@@ -442,186 +629,11 @@ export const LandingPage: React.FC<LandingPageProps> = ({
           </div>
 
           {/* Right column: updates from the office */}
-          <div className="lg:col-span-5"><Bulletin notices={landingPageConfig.announcements} language={language} /></div>
+          <div id="block-updates" className="lg:col-span-5"><Bulletin notices={landingPageConfig.announcements} language={language} /></div>
         </div>
       </section>
 
-      {/* Section: "FULL MUNICIPALITY COVERAGE" - All 15 Barangays */}
-      {showPrograms && <OpenPrograms value={published.programs} language={language} />}
-      {show('advice') && <FarmerAdvice language={language} />}
-      <FarmerBoard language={language} sections={landingPageConfig.sections} />
-
-      {show('progress') && <FairShare language={language} />}
-
-      {show('assistance') && <section id="assistance" className="mx-auto mt-12 w-full max-w-7xl scroll-mt-24 px-4 sm:px-6">
-        <div className="grid gap-8 border-y border-gov-line py-10 lg:grid-cols-[1fr_2fr]">
-          <div><h2 className="text-2xl font-bold sm:text-3xl">{t('How to get seed and fertilizer')}</h2>
-            <p className="mt-2 leading-relaxed">{t(landingPageConfig.assistanceIntro?.trim() || DEFAULT_ASSISTANCE_INTRO)}</p></div>
-          <ol className="grid gap-6 sm:grid-cols-3">
-            {landingSteps(landingPageConfig.assistanceSteps).map((step) => [t(step.title), t(step.body)]).map(([title, body], index) =>
-              <li key={index}><span aria-hidden="true" className="text-3xl font-bold text-gov-gold">{index + 1}</span>
-                <h3 className="mt-1 text-lg font-bold">{title}</h3><p className="mt-1 leading-relaxed">{body}</p></li>)}
-          </ol>
-          <p className="rounded-md bg-gov-gold-soft p-4 leading-relaxed lg:col-span-2"><strong>{t('Who goes first?')}</strong> {t(landingPageConfig.priorityNote?.trim() || DEFAULT_PRIORITY_NOTE)}</p>
-        </div>
-      </section>}
-      {show('about') && <AboutRegistry config={landingPageConfig} language={language} onEdit={editLanding} />}
-      {show('gallery') && <PhotoGallery config={landingPageConfig} language={language} onEdit={editLanding} />}
-      {show('videos') && <VideoList config={landingPageConfig} language={language} onEdit={editLanding} />}
-      {registryPreferences.showBarangayDirectory && (
-      <section id="barangays-section" className="py-10 px-4 sm:px-6 max-w-7xl mx-auto w-full">
-        {/* Header Row */}
-        <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-6">
-          <div>
-            <h2 className="font-serif font-bold text-2xl sm:text-3xl text-gov-ink tracking-tight mt-1">
-              {t(landingPageConfig?.coverageTitle || 'All 15 Barangays of Silago')}
-            </h2>
-            <p className="text-xs text-gov-muted mt-1">
-              {t('Explore the barangays by coastal or inland sector.')}
-            </p>
-          </div>
-
-          <div className="flex flex-wrap gap-2" role="group" aria-label={t('Filter barangays by public sector')}>
-            {(['all', 'coastal', 'inland'] as const).map((sector) => (
-              <button type="button" key={sector} aria-pressed={barangayFilter === sector} onClick={() => setBarangayFilter(sector)}
-                className={`rounded-full border px-4 py-2 text-sm font-semibold transition ${barangayFilter === sector
-                  ? 'border-gov-forest bg-gov-forest text-white'
-                  : 'border-slate-300 bg-white text-slate-800 hover:border-gov-green hover:bg-emerald-50'}`}>
-                {t(sector === 'all' ? landingPageConfig?.filterAllLabel?.trim() || `All (${liveBarangays.length})` : getPublicSectorLabel(sector, landingPageConfig))}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        {/* 15 Barangay Cards Grid */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
-          {!filteredBarangays.length && <p className="text-sm text-slate-600 sm:col-span-2">{t('No barangays are assigned to this sector.')}</p>}
-          {filteredBarangays.map((b) => {
-            return (
-              <article key={b.name}
-                className="bg-white text-left border border-gov-line rounded p-4 flex flex-col justify-between space-y-3"
-              >
-                {/* Top: Name & Dynamic Ecosystem Status Dot */}
-                <span className="flex items-start justify-between gap-2">
-                  <span className="font-semibold text-xs sm:text-sm text-gov-ink group-hover:text-gov-green transition">
-                    {getBarangayLabel(b.name, barangayProfiles)}
-                    <span className="mt-1 block text-xs font-medium text-gov-muted">{t(getBarangayZone(b.name, barangayProfiles))}</span>
-                  </span>
-                </span>
-
-                {!!b.purokNames?.length && <details className="text-xs text-emerald-900">
-                  <summary className="cursor-pointer font-semibold">{t('View purok names')} ({b.purokNames.length})</summary>
-                  <ul className="mt-2 list-disc pl-4 space-y-1">{b.purokNames.map(n=><li className="break-words" key={n}>{n}</li>)}</ul>
-                </details>}
-                {/* Bottom: Puroks & Dynamic Ecosystem Pill Badge */}
-                <span className="flex flex-wrap items-center justify-between gap-2 text-xs pt-2 border-t border-gov-line/60">
-                  <span className="text-gov-muted font-medium">
-                    {b.puroks} {b.puroks === 1 || language === 'CEB' ? 'Purok' : 'Puroks'}
-                  </span>
-                  <span className="text-gov-muted">{t(b.terrain)}</span>
-                </span>
-              </article>
-            );
-          })}
-        </div>
-      </section>
-      )}
-
-      {/* Official Legal Decrees & Rice Policies (Live synced from Central Law Registry) */}
-      {registryPreferences.showLegalRepository && (
-      <section id="legal-decrees-section" className="border-t border-slate-200/80 bg-white py-12 px-4 sm:px-6 w-full">
-        <div className="max-w-7xl mx-auto space-y-6">
-          <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
-            <div>
-              <span className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-700 uppercase tracking-wider">
-                <Scale className="w-3.5 h-3.5" />
-                <span>{t('OFFICIAL LAW & POLICY REGISTRY')}</span>
-              </span>
-              <h2 className="font-serif font-black text-2xl sm:text-3xl text-[#173b2c] tracking-tight mt-1">
-                {t('Rice Legal Decrees & Ordinances')}
-              </h2>
-              <p className="text-xs text-slate-500 mt-1 max-w-2xl">
-                {t("Enacted municipal ordinances, executive orders, Sangguniang Bayan resolutions, and DA mandates governing Silago's rice farms, irrigation buffers, and certified seed programs.")}
-              </p>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2.5">
-              <div className="relative">
-                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                <input
-                  type="text"
-                  value={decreeQuery}
-                  onChange={(e) => setDecreeQuery(e.target.value)}
-                  placeholder={t('Search ordinance or law...')}
-                  className="pl-8 pr-3 py-2 w-56 rounded-xl border border-slate-200 bg-slate-50 text-xs text-slate-800 placeholder:text-slate-400 focus:bg-white focus:border-emerald-500 focus:outline-none"
-                />
-              </div>
-              
-            </div>
-          </div>
-
-          {/* Category Filter Pills */}
-          <div className="flex items-center gap-2 overflow-x-auto pb-1">
-            {DECREE_CATEGORIES.filter((c) => c !== 'Archive').map((cat) => (
-              <button
-                key={cat}
-                type="button"
-                onClick={() => setDecreeCategory(cat)}
-                className={`shrink-0 px-3.5 py-1.5 rounded-full text-xs font-bold border transition cursor-pointer ${
-                  decreeCategory === cat
-                    ? 'bg-emerald-700 text-white border-emerald-700 shadow-2xs'
-                    : 'bg-slate-50 text-slate-600 border-slate-200 hover:border-emerald-300'
-                }`}
-              >
-                {t(cat)}
-              </button>
-            ))}
-          </div>
-
-          {/* Decrees Grid */}
-          {filteredDecrees.length > 0 ? (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-              {filteredDecrees.map((decree) => (
-                <article
-                  key={decree.id}
-                  onClick={() => setSelectedDecreeModal(decree)}
-                  className="bg-[#f8faf7] hover:bg-white border border-slate-200/90 hover:border-emerald-400 rounded-2xl p-5 shadow-2xs hover:shadow-md transition cursor-pointer flex flex-col justify-between space-y-3 group"
-                >
-                  <div className="space-y-2">
-                    <div className="flex items-center justify-between gap-2 flex-wrap">
-                      <span className="px-2.5 py-0.5 rounded-md bg-emerald-100 text-emerald-900 border border-emerald-200 text-[10px] font-bold">
-                        {decree.number || decree.category}
-                      </span>
-                      {decree.dateEnacted && (
-                        <span className="text-[10px] font-medium text-slate-400">
-                          {decree.dateEnacted}
-                        </span>
-                      )}
-                    </div>
-                    <h3 className="font-serif font-bold text-sm sm:text-base text-[#173b2c] group-hover:text-emerald-700 transition leading-snug">
-                      {decree.title}
-                    </h3>
-                    <p className="text-xs text-slate-600 leading-relaxed line-clamp-3">
-                      {decree.summary || decree.text}
-                    </p>
-                  </div>
-                  <div className="pt-2.5 border-t border-slate-200/70 flex items-center justify-between text-[11px] font-bold text-emerald-700">
-                    <span>{t(decree.category)}</span>
-                    <span className="inline-flex items-center gap-1 group-hover:translate-x-0.5 transition">
-                      {t('Read Provisions')} <ArrowRight className="w-3 h-3" />
-                    </span>
-                  </div>
-                </article>
-              ))}
-            </div>
-          ) : (
-            <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50 p-10 text-center text-xs text-slate-500">
-              {t('No legal decrees match your current filter. Try selecting “All Documents” or clearing your search.')}
-            </div>
-          )}
-        </div>
-      </section>
-      )}
+      {blockOrder(landingPageConfig.sectionOrder).map((id) => blocks[id] && <div key={id} id={'block-' + id} className="w-full">{blocks[id]}</div>)}
 
       {/* Official Footer */}
       <footer id="contact-section" className="bg-gov-forest-dark text-white/75 pt-12 pb-8 px-4 sm:px-6 mt-auto border-t border-white/10">

@@ -313,8 +313,8 @@ interface AppContextType {
   setSlsuBadgeTag: (tag: string) => void;
   slsuTopTags: string;
   setSlsuTopTags: (tags: string) => void;
-  settingsActiveSubTab: 'profile' | 'municipal' | 'featured_card' | 'display' | 'media' | 'landing';
-  setSettingsActiveSubTab: (subTab: 'profile' | 'municipal' | 'featured_card' | 'display' | 'media' | 'landing') => void;
+  settingsActiveSubTab: 'profile' | 'municipal' | 'featured_card' | 'display' | 'media' | 'appearance';
+  setSettingsActiveSubTab: (subTab: 'profile' | 'municipal' | 'featured_card' | 'display' | 'media' | 'appearance') => void;
   resetSlsuDetails: () => void;
   resetAllDefaults: () => void;
 
@@ -1753,7 +1753,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode; syncPortalNaviga
   const [slsuCenterSubtitle, setSlsuCenterSubtitleState] = useState<string>(SLSU_DEFAULTS.centerSubtitle);
   const [slsuBadgeTag, setSlsuBadgeTagState] = useState<string>(SLSU_DEFAULTS.badgeTag || 'SILAGO RICE DEMONSTRATION COMPLEX');
   const [slsuTopTags, setSlsuTopTagsState] = useState<string>(SLSU_DEFAULTS.topTags || '• HIGH YIELD • CERTIFIED SEED • CLIMATE RESILIENT •');
-  const [settingsActiveSubTab, setSettingsActiveSubTab] = useState<'profile' | 'municipal' | 'featured_card' | 'display' | 'media' | 'landing'>('media');
+  const [settingsActiveSubTab, setSettingsActiveSubTab] = useState<'profile' | 'municipal' | 'featured_card' | 'display' | 'media' | 'appearance'>('media');
 
   // Office Hours & Hotline Settings (Central Admin Managed)
   const [officeContactInfo, setOfficeContactInfoState] = useState<OfficeContactInfo>(() => {

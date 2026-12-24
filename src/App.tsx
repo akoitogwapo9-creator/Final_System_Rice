@@ -30,6 +30,8 @@ import { ReportsView } from './views/ReportsView';
 import { AccountsView } from './views/AccountsView';
 import { EvaluationView } from './views/EvaluationView';
 import { SettingsView } from './views/SettingsView';
+import { isLandingPart, LandingManagerView } from './views/LandingManagerView';
+import type { LandingPart } from './views/LandingManagerView';
 import { AccountProfileView, BarangaysView, LegalDecreesView, RegistryFormCustomizationView } from './views/AdminManagementViews';
 import { FarmParcel, Barangay, PortalTab, User } from './types';
 import { BARANGAYS } from './data/barangays';
@@ -107,6 +109,7 @@ const AppContent: React.FC = () => {
   const isCentralAdmin = currentUser?.role === 'Central Admin';
 
   const [viewMode, setViewMode] = useState<'landing' | 'portal'>('landing');
+  const [landingPart, setLandingPart] = useState<LandingPart>('headline');
   const explorationKey = currentUser && permissions.isLftOfficer
     ? 'silago.explored.v1.' + currentUser.username : '';
   const [progress, setProgress] = useState<{key:string; visited:string[]; dismissed:boolean}>({key:'',visited:[],dismissed:false});
@@ -240,7 +243,7 @@ const AppContent: React.FC = () => {
         };
         const routeTab = routeTabs[url.pathname.replace(/\/$/, '')];
         const sanitizeDeepLink = (target: PortalTab): PortalTab => {
-          if (currentUser && currentUser.role !== 'Central Admin' && ['dashboard', 'accounts', 'photos', 'registry_form', 'gis_measure', 'aid_programs', 'aid_priority', 'aid_history'].includes(target)) {
+          if (currentUser && currentUser.role !== 'Central Admin' && ['dashboard', 'accounts', 'photos', 'registry_form', 'landing_cms', 'gis_measure', 'aid_programs', 'aid_priority', 'aid_history'].includes(target)) {
             return 'lft_dashboard';
           }
           return target;
@@ -310,7 +313,7 @@ const AppContent: React.FC = () => {
   useEffect(() => {
     if (!currentUser) return;
     if (!isCentralAdmin) {
-      if (activeTab === 'dashboard' || activeTab === 'accounts' || activeTab === 'photos' || activeTab === 'registry_form' || activeTab === 'gis_measure') {
+      if (activeTab === 'dashboard' || activeTab === 'accounts' || activeTab === 'photos' || activeTab === 'registry_form' || activeTab === 'landing_cms' || activeTab === 'gis_measure') {
         setActiveTab('lft_dashboard');
       }
     }
@@ -361,9 +364,9 @@ const AppContent: React.FC = () => {
 
   const handleNavigateToPortalTab = (
     tab: PortalTab,
-    subTab?: 'profile' | 'municipal' | 'featured_card' | 'display' | 'media' | 'landing'
+    subTab?: 'profile' | 'municipal' | 'featured_card' | 'display' | 'media' | 'appearance'
   ) => {
-    const adminOnlyTabs: PortalTab[] = ['dashboard', 'accounts', 'photos', 'registry_form', 'gis_measure', 'aid_programs', 'aid_priority', 'aid_history'];
+    const adminOnlyTabs: PortalTab[] = ['dashboard', 'accounts', 'photos', 'registry_form', 'landing_cms', 'gis_measure', 'aid_programs', 'aid_priority', 'aid_history'];
     if (tab === 'subsidies') setReleaseTarget(undefined);
     if (!currentUser && !PUBLIC_PORTAL_TABS.includes(tab)) {
       setIsLoginModalOpen(true);
@@ -445,6 +448,7 @@ const AppContent: React.FC = () => {
       case 'barangays': return 'Manage Silago Barangays';
       case 'account': return 'My Account & Profile Settings';
       case 'registry_form': return 'Form Customization';
+      case 'landing_cms': return 'Landing Page';
       case 'harvest': return 'Ready for Harvest';
       case 'crop_health': return 'Barangay Crop Health';
       case 'crop_advisor': return 'Crop Advisor';
@@ -500,7 +504,8 @@ const AppContent: React.FC = () => {
   }
 
   if (currentUser && viewMode === 'landing') return <LandingPage currentUser={currentUser} language={language} setLanguage={setLanguage}
-    onOpenLogin={() => setViewMode('portal')} onNavigateToPortalTab={handleNavigateToPortalTab}/>;
+    onOpenLogin={() => setViewMode('portal')} onNavigateToPortalTab={handleNavigateToPortalTab}
+    onEditSection={isCentralAdmin ? (section) => { if (isLandingPart(section)) setLandingPart(section); handleNavigateToPortalTab('landing_cms'); } : undefined}/>;
   if (!currentUser) return <>
     <VisitorPresence login={isLoginModalOpen}/>
     <LandingPage language={language} setLanguage={setLanguage} onOpenLogin={handleOpenLogin} onNavigateToPortalTab={handleOpenLogin}/>
@@ -937,7 +942,7 @@ const AppContent: React.FC = () => {
 
               {activeTab === 'settings' && isCentralAdmin && (
                 <SettingsView
-                  onManageBarangays={() => handleNavigateToPortalTab('barangays')}
+                  onEditLanding={(section) => { setLandingPart(section); handleNavigateToPortalTab('landing_cms'); }}
                 />
               )}
               {activeTab === 'settings' && !isCentralAdmin && (
@@ -969,6 +974,7 @@ const AppContent: React.FC = () => {
                 setViewMode('portal');
               }} />}
               {activeTab === 'account' && currentUser && <><AccountProfileView onSignOut={handleSignOut} />{(import.meta as any).env.VITE_STAFF_MFA==='true' && <StaffSecurity/>}</>}
+              {activeTab === 'landing_cms' && isCentralAdmin && <LandingManagerView part={landingPart} onPart={setLandingPart} onOpen={(tab) => handleNavigateToPortalTab(tab)} onOpenLogos={() => handleNavigateToPortalTab('settings', 'appearance')} />}
               {activeTab === 'registry_form' && isCentralAdmin && <RegistryFormCustomizationView />}
             </main>
           </div>

@@ -84,3 +84,13 @@ export function normalizeDecreeList(raw: unknown): LegalDecree[] {
   );
   return cleaned.length > 0 ? cleaned : DEFAULT_LEGAL_DECREES;
 }
+
+/** Laws the public can read. Archived ones stay inside the office. Null means the office list was never saved, so the standard list is used. */
+export function publicDecrees(value: unknown): LegalDecree[] {
+  if (!Array.isArray(value)) return DEFAULT_LEGAL_DECREES;
+  const text = (item: unknown) => typeof item === 'string' ? item : '';
+  return value.flatMap((item, index): LegalDecree[] => !item || !text(item.title).trim() || item.category === 'Archive' ? [] : [{
+    id: text(item.id) || 'law-' + index, title: text(item.title), category: text(item.category), number: text(item.number),
+    dateEnacted: text(item.dateEnacted), summary: text(item.summary), text: text(item.text)
+  }]);
+}
