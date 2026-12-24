@@ -1,5 +1,6 @@
 import { formatRegistryName } from '../data/registryPreferences';
 import { SeasonProductionPanel } from '../components/SeasonProductionPanel';
+import { CropAnalysis } from '../components/CropAnalysis';
 import { StartHere } from '../components/StartHere';
 import { LatestUpdates, OfficeTasks } from '../components/FieldActivity';
 import { farmerKey } from '../data/officeRegistry';
@@ -31,6 +32,7 @@ interface DashboardViewProps {
   onOpenAddParcel: () => void;
   onOpenCropPlanting?: () => void;
   onSelectBarangay: (barangay: Barangay) => void;
+  onGive: (parcel: FarmParcel) => void;
 }
 
 type DashboardMetric = 'ecosystem' | 'barangay' | 'crop' | 'yield' | 'gps';
@@ -162,7 +164,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   onSelectParcel,
   onOpenAddParcel,
   onOpenCropPlanting,
-  onSelectBarangay
+  onSelectBarangay,
+  onGive
 }) => {
   const { parcels, lftAccounts, permissions, barangayProfiles, registryPreferences, landingPageConfig, subsidyPrograms } = useApp();
   const [selectedBarangay, setSelectedBarangay] = useState('ALL');
@@ -356,6 +359,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       <OfficeKpiStrip items={kpiItems} animate />
       <BarangayField plants={plants} selected={selectedBarangay} onSelect={(name) => setSelectedBarangay(selectedBarangay === name ? 'ALL' : name)} />
       <OfficeTasks parcels={visibleParcels} programs={subsidyPrograms} onNavigate={onNavigateToTab} />
+      <CropAnalysis barangay={selectedBarangay} onBarangay={setSelectedBarangay} onNavigate={onNavigateToTab} onGive={onGive} />
 
       {/* Registry Analytics & Distribution Panel */}
       <OfficePanel

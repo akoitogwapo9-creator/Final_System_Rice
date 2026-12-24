@@ -1,3 +1,4 @@
+import { ApprovedAdvice } from '../components/CropAnalysis';
 import { farmerKey, rsbsaReference } from '../data/officeRegistry';
 import { AidFarmersTable, DeletedRecords, DeleteRecord, FarmerAidDialog } from '../components/AidRecords';
 import { AidGuide } from '../components/AidGuide';
@@ -926,6 +927,7 @@ export const SubsidiesView: React.FC<{section:SubsidiesViewMode;onOpen:(tab:Port
             <OfficePanel title="No program yet"><p className="text-sm">Set up a program first, then come back to see who to prioritize.</p></OfficePanel>) : <>
           {!subsidyPrograms.length && <OfficePanel title="No program yet"><p className="text-sm">Click Add program to set up the first giveaway.</p></OfficePanel>}
           {subsidyPrograms.length > 0 && <ProgramSummary programs={subsidyPrograms} served={servedByOpen} />}
+          <ApprovedAdvice parcels={parcels} onGive={(tag) => onRelease('', tag)} />
           {subsidyPrograms.length > 0 && <div className="flex flex-wrap items-end gap-3">
             <label className="w-full max-w-sm text-sm font-semibold">Find a program<input type="search" value={programQuery} onChange={(event) => setProgramQuery(event.target.value)} className={`${OFFICE_INPUT_CLASS} mt-1`} /></label>
             <div className="flex flex-wrap gap-2" role="group" aria-label="Filter programs by status">{([['', 'All'], ['Active', 'Open'], ['Upcoming', 'Coming soon'], ['Completed', 'Finished']] as const).map(([value, name]) =>

@@ -778,6 +778,7 @@ const AppContent: React.FC = () => {
             <main data-tab={activeTab} className={`portal-content min-h-0 flex-1 ${activeTab === 'registry_form' ? 'overflow-hidden p-2 sm:p-3' : 'p-4 sm:p-5 lg:p-6'} ${bgActive && bgPhotoUrl ? 'bg-transparent' : 'bg-gov-canvas'}`}>
               {activeTab === 'dashboard' && isCentralAdmin && (
                 <DashboardView
+                  onGive={giveTo}
                   onNavigateToTab={(tab) => setActiveTab(tab)}
                   onSelectParcel={(p) => setSelectedParcel(p)}
                   onOpenAddParcel={() => {

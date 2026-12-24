@@ -72,6 +72,7 @@ const varietyNumber = (name: string) => name.match(/(?:rc\s*|^\D*)(\d{1,3})(?!\d
 export function inStock(name: string, items: string[]) {
   if (name === 'Hybrid') return items.some((item) => /hybrid|\bh\b|\d+h\b/i.test(item));
   const number = varietyNumber(name);
+  if (!number) return !!name.trim() && items.some((item) => item.toLowerCase().includes(name.trim().toLowerCase()));
   return items.some((item) => varietyNumber(item) === number && !/\d-\d/.test(item));
 }
 

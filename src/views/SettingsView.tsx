@@ -13,7 +13,7 @@ const TABS: [SettingsTab, string][] = [
   ['municipal', 'Office details'], ['appearance', 'Logos and colors'], ['media', 'Portal background'], ['gis', 'Map and records'], ['maintenance', 'Backup and sync']
 ];
 const PREFERENCES: Partial<Record<SettingsTab, (keyof RegistryPreferences)[]>> = {
-  municipal: ['activeSeason', 'agriculturistName', 'agriculturistTitle'],
+  municipal: ['activeSeason', 'sackKg', 'agriculturistName', 'agriculturistTitle'],
   gis: ['mapLayer', 'mapLatitude', 'mapLongitude', 'mapZoom', 'areaPrecision', 'parcelPrefix', 'dateFormat', 'uppercaseNames']
 };
 const NAMES = [['officeName', 'Office name'], ['municipalityName', 'Municipality'], ['registryTitle', 'Registry name'], ['provinceText', 'Province line'], ['republicText', 'Country line']] as const;
@@ -148,7 +148,7 @@ export function SettingsView({ onEditLanding }: { onEditLanding: (section: 'head
     if (tab === 'municipal') setNames(Object.fromEntries(NAMES.map(([key]) => [key, DEFAULT_MUNICIPAL_BRANDING[key] || ''])));
     tell('The original values are filled in. Click Save to use them.');
   };
-  const number = (key: 'mapLatitude' | 'mapLongitude' | 'mapZoom' | 'areaPrecision', name: string, min: number, max: number, step: number | 'any') =>
+  const number = (key: 'mapLatitude' | 'mapLongitude' | 'mapZoom' | 'areaPrecision' | 'sackKg', name: string, min: number, max: number, step: number | 'any') =>
     <label className={label}>{name}<input type="number" min={min} max={max} step={step} className={input} value={Number.isNaN(form[key]) ? '' : form[key]} onChange={(event) => put(key, event.target.valueAsNumber)} /></label>;
 
   return <div className="mx-auto max-w-5xl space-y-4">
@@ -171,7 +171,8 @@ export function SettingsView({ onEditLanding }: { onEditLanding: (section: 'head
         <div className="grid gap-4 sm:grid-cols-2">
           <label className={label}>Municipal Agriculturist<input className={input} value={form.agriculturistName} onChange={(event) => put('agriculturistName', event.target.value)} /></label>
           <label className={label}>Title under the name<input className={input} value={form.agriculturistTitle} onChange={(event) => put('agriculturistTitle', event.target.value)} /></label>
-          <label className={label}>Current cropping season<input list="settings-seasons" className={input} value={form.activeSeason} onChange={(event) => put('activeSeason', event.target.value)} /><datalist id="settings-seasons">{seasons.map((season) => <option key={season} value={season} />)}</datalist></label></div>
+          <label className={label}>Current cropping season<input list="settings-seasons" className={input} value={form.activeSeason} onChange={(event) => put('activeSeason', event.target.value)} /><datalist id="settings-seasons">{seasons.map((season) => <option key={season} value={season} />)}</datalist></label>
+          {number('sackKg', 'Weight of one sack in kilograms, for harvest estimates', 10, 100, 'any')}</div>
       </section>
       <section className={panel}>
         <h2 className="text-lg font-bold">Public page</h2><p className="text-sm">Office hours, phone numbers, address, photos and text for farmers are edited in Landing Page.</p>

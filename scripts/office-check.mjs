@@ -45,12 +45,14 @@ const calls = {
 const writes = [], photos = [], files = [];
 const picture = readFileSync('public/assets/silago_seal.png');
 let aiReady = false, checksInstalled = false, keepReleases = false;
+let analysesInstalled = false;
 let oldDatabase = false, cancelReady = true;
 
 function answer(request) {
   const url = new URL(request.url());
   if (url.origin === origin) {
     if (url.pathname === '/api/health') return { json: { geminiConfigured: aiReady } };
+    if (url.pathname === '/api/crop-summary') { photos.push(['facts', request.postDataJSON().facts.join('\n')]); return { json: { summary: 'Recorded: sample paragraph.' } }; }
     if (url.pathname === '/api/crop-photo') { photos.push([request.headers().authorization, request.postDataJSON().image]); return { json: { matches: [{ id: 'blast', confidence: 'high', seen: 'Gray spots with brown edges on the leaf.' }] } }; }
     if (url.pathname === '/api/staff-accounts') return { json: { access_token: token, refresh_token: 'test' } };
     const file = join('dist', decodeURIComponent(url.pathname));
@@ -90,6 +92,12 @@ function answer(request) {
   if (url.pathname.includes('/rpc/')) return { json: calls[name] ?? null };
   if (!url.pathname.startsWith('/rest/v1/')) return null;
   if (name === 'registry_crop_checks' && !checksInstalled) return { status: 404, json: { code: 'PGRST205', message: 'Could not find the table' } };
+  if (name === 'registry_analyses' && !analysesInstalled) return { status: 404, json: { code: 'PGRST205', message: 'Could not find the table' } };
+  if (request.method() === 'PATCH' && name === 'registry_analyses') {
+    const row = tables[name].find(item => 'eq.' + item.id === url.searchParams.get('id'));
+    Object.assign(row, request.postDataJSON(), { reviewed_by: 'Sample Admin', reviewed_at: new Date().toISOString() });
+    return { json: [{ id: row.id }] };
+  }
   if (request.method() === 'PATCH' && name === 'registry_crop_checks') {
     Object.assign(tables[name].find(row => 'eq.' + row.id === url.searchParams.get('id')), request.postDataJSON());
     return { status: 204, body: '' };
@@ -99,6 +107,7 @@ function answer(request) {
     writes.push({ name, body });
     if (name === 'registry_messages') tables[name].unshift({ id: 'm' + writes.length, created_at: new Date().toISOString(), sender_id: userId, sender_name: 'Sample Admin', ...body });
     if (name === 'registry_crop_checks') tables[name].unshift({ ...body, status: 'Not checked', created_name: 'Sample Admin' });
+    if (name === 'registry_analyses') { const farm = farmers.find(row => row.id === body.parcel_id); tables[name].unshift({ ...body, farmer_id: farm.farmer_group_id, farmer_name: farm.farmer_name, barangay: farm.barangay, created_name: 'Sample Admin', created_at: new Date().toISOString(), status: 'Pending', review_note: '', reviewed_by: null, reviewed_at: null }); }
     if (name === 'registry_message_state') tables[name] = [body];
     if (name === 'registry_distribution' && keepReleases) tables[name].unshift({ ...body, farmer_name: farmers.find(row => row.id === body.parcel_id).farmer_name, barangay: farmers.find(row => row.id === body.parcel_id).barangay, recorded_at: new Date().toISOString(), recorded_by: 'MAO' });
     if (name === 'system_settings') settings[body.key] = body.value;
@@ -134,7 +143,8 @@ try {
     farmers.splice(230);
     tables.registry_message_state = [];
     tables.registry_crop_checks = [];
-    aiReady = checksInstalled = false;
+    aiReady = checksInstalled = analysesInstalled = false;
+    tables.registry_analyses = [];
     tables.registry_messages = tables.registry_messages.slice(-1);
     settings.silago_landing_page_config = { announcements: [notice] };
     settings.silago_subsidy_programs = [program];
@@ -213,7 +223,68 @@ try {
     await shot('dashboard-lower');
 
     await page.getByRole('heading', { name: 'What do you want to do?' }).waitFor();
+    const releasesBefore = writes.filter(row => row.name === 'registry_distribution').length;
     const open = async name => { if (width < 1024) await page.getByTitle('Open Navigation Menu').click(); await page.locator('aside').getByRole('button', { name }).click(); };
+    // Harvest forecast: only completed harvests count, and every farm left out has a reason.
+    const forecast = page.getByRole('region', { name: /^AI Agricultural Analysis/ });
+    await forecast.getByText('Insufficient historical data for a reliable harvest prediction.').first().waitFor();
+    await forecast.getByText('230 farms left out').waitFor();
+    await forecast.getByLabel('Season', { exact: true }).selectOption({ index: 1 });
+    await forecast.getByLabel('Farms to count').selectOption('all');
+    await forecast.getByText('2,215.05 MT', { exact: true }).waitFor();
+    await forecast.getByText('about 44,301 sacks of 50 kg', { exact: true }).waitFor();
+    await forecast.getByText('Correct 3 harvest records').waitFor();
+    await forecast.getByRole('button', { name: 'Sacks of 50 kg' }).click();
+    await forecast.evaluate(node => node.scrollIntoView());
+    await fits('Forecast');
+    await shot('forecast');
+    await forecast.getByLabel('Barangay', { exact: true }).selectOption('Catmon');
+    await forecast.getByText('46 farms counted').waitFor();
+    await forecast.getByLabel('Barangay', { exact: true }).selectOption('ALL');
+    await forecast.getByRole('button', { name: 'Past harvests' }).click();
+    await forecast.getByText('Harvested area is larger than the farm').first().waitFor();
+    await forecast.getByRole('list', { name: 'Yield comparison' }).getByText('5.80 MT/ha').waitFor();
+    await fits('Past harvests');
+    await forecast.evaluate(node => node.scrollIntoView());
+    await shot('forecast-past');
+    await forecast.getByRole('button', { name: 'Check one farm' }).click();
+    await forecast.getByLabel('Type the farmer’s name').fill('sample050');
+    await forecast.getByRole('button', { name: /^SAMPLE050/ }).click();
+    await forecast.getByText('46.60 MT ÷ 9.00 ha').waitFor();
+    await forecast.getByText('20.71 MT', { exact: true }).first().waitFor();
+    assert.ok(await forecast.getByRole('button', { name: 'Save for review' }).isDisabled(), 'Saving is offered without its table');
+    await forecast.getByText('Compare Recommendations').click();
+    await forecast.getByLabel('Seed 1').selectOption({ label: 'Rc 222' });
+    await forecast.getByRole('table', { name: 'Compared recommendations' }).getByText('23.20 MT').first().waitFor();
+    await forecast.getByLabel('Fertilizer plan 1').selectOption('Urea (46-0-0)');
+    await forecast.getByText('the system cannot reliably estimate any added yield', { exact: false }).waitFor();
+    await forecast.getByText('Assistance for this farmer').click();
+    await forecast.getByText(/of 22\d waiting/).waitFor();
+    assert.ok(await forecast.getByRole('button', { name: 'Record a release' }).isDisabled(), 'A release is offered before approval');
+    await fits('One farm');
+    await forecast.evaluate(node => node.scrollIntoView());
+    await shot('forecast-farm');
+    analysesInstalled = aiReady = true;
+    await page.reload();
+    await forecast.getByRole('button', { name: 'Saved analyses (0)' }).waitFor();
+    await forecast.getByRole('button', { name: 'Write this as a paragraph with AI' }).click();
+    await forecast.getByText('Recorded: sample paragraph.').waitFor();
+    assert.ok(!photos.some(([kind, text]) => kind === 'facts' && /SAMPLE\d/.test(text)), 'Farmer names were sent to the AI');
+    photos.length = 0; aiReady = false;
+    await forecast.getByLabel('Season', { exact: true }).selectOption({ index: 1 });
+    await forecast.getByRole('button', { name: 'Check one farm' }).click();
+    await forecast.getByLabel('Type the farmer’s name').fill('sample050');
+    await forecast.getByRole('button', { name: /^SAMPLE050/ }).click();
+    await forecast.getByRole('button', { name: 'Save for review' }).click();
+    await forecast.getByText('Pending Agricultural Officer Review').waitFor();
+    assert.deepEqual([tables.registry_analyses[0].estimated_mt, tables.registry_analyses[0].sacks, tables.registry_analyses[0].records_used], [20.711, 414, 9]);
+    await forecast.getByRole('button', { name: 'Saved analyses (1)' }).click();
+    await forecast.getByRole('button', { name: 'Review SAMPLE050, FARMER' }).click();
+    await forecast.getByRole('button', { name: 'Approve', exact: true }).click();
+    await forecast.getByText('Nothing was given out.', { exact: false }).waitFor();
+    assert.equal(writes.filter(row => row.name === 'registry_distribution').length, releasesBefore, 'Approval released stock');
+    await fits('Saved analyses');
+    await shot('forecast-saved');
     // Registration asks for the name first, without repeated N/A boxes or a chat button over the form.
     await page.getByRole('button', { name: 'Register a farmer or a farm' }).click();
     await page.getByPlaceholder('e.g. ALAS').waitFor();
@@ -250,6 +321,9 @@ try {
     Object.assign(plantedRow, beforePlanting);
     await open('Assistance Programs');
     await page.getByRole('table', { name: 'Programs' }).getByText('1 of 230').waitFor();
+    await page.getByText('Approved crop recommendations (1)').click();
+    await page.getByRole('button', { name: 'Record a release for SAMPLE050, FARMER' }).waitFor();
+    tables.registry_analyses = [];
     assert.equal(await page.locator('main').evaluate(node => node.parentElement.scrollTop), 0, 'A page opens scrolled down');
     // Seed and fertilizer are recorded on one page only.
     assert.equal(await page.getByRole('button', { name: 'Give now' }).count(), 0, 'Releases can still start from two pages');

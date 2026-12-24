@@ -461,7 +461,7 @@ export const SeasonalProductionModal: React.FC<SeasonalProductionModalProps> = (
 
             <fieldset className="grid gap-3 sm:grid-cols-2">
               <legend className="font-bold text-sm mb-2">Field observations and inputs</legend>
-              {['Seedlings (count)','Seed used (kg)','Fertilizer product','Fertilizer (kg)','Before harvest','After harvest','Damage or yield explanation','Golden kuhol damage (%)'].map((label,i)=>
+              {['Seedlings (count)','Seed used (kg)','Fertilizer product','Fertilizer (kg)','Before harvest','After harvest','Damage or yield explanation','Golden kuhol damage (%)','Soil test result','Pest or disease seen','Pest severity','Pesticide used'].map((label,i)=>
                 <label key={label} className="text-xs font-semibold">{label}
                   <input className="block w-full rounded-lg border border-slate-300 p-2 mt-1" type={[0,1,3,7].includes(i)?'number':'text'}
                     min="0" max={i===7?100:undefined} step={i===0?1:'any'} maxLength={250} value={notes[label]??''}

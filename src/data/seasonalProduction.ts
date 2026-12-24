@@ -1,6 +1,6 @@
-import { grossForBags } from './harvestPrice';
-import { FarmParcel, SeasonalProductionRecord } from '../types';
-import { RICE_VARIETIES, calculateCropGrowthStage } from './riceVarieties';
+import { grossForBags } from './harvestPrice.ts';
+import type { FarmParcel, SeasonalProductionRecord } from '../types';
+import { RICE_VARIETIES, calculateCropGrowthStage } from './riceVarieties.ts';
 
 export function getSeasonIdentity(value = '') {
   const period = value.match(/(?:^|\W)(wet|dry|ws|ds)(?=\W|\d|$)|(?:19|20)\d{2}(ws|ds)\b/i);
