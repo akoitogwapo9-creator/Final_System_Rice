@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { ReactNode } from 'react';
-import { DEFAULT_ABOUT_TEXT, DEFAULT_ABOUT_TITLE, DEFAULT_GALLERY_TEXT, DEFAULT_GALLERY_TITLE, DEFAULT_VIDEOS_TEXT, DEFAULT_VIDEOS_TITLE, MAX_PHOTOS, MAX_VIDEOS, moveItem, photoUrl, videoSource } from '../data/landingContent';
+import { inlinePhoto, MAX_INLINE_PHOTOS, DEFAULT_ABOUT_TEXT, DEFAULT_ABOUT_TITLE, DEFAULT_GALLERY_TEXT, DEFAULT_GALLERY_TITLE, DEFAULT_VIDEOS_TEXT, DEFAULT_VIDEOS_TITLE, MAX_PHOTOS, MAX_VIDEOS, moveItem, photoUrl, videoSource } from '../data/landingContent';
 import type { LandingPhoto, LandingVideo } from '../data/landingContent';
 import { uploadLandingPhoto } from '../utils/landingMedia';
 import type { LandingContent } from './LandingContentEditor';
@@ -23,6 +23,15 @@ function Row({ name, index, total, picture, onMove, onRemove, children }: { name
 
 const Note = ({ children }: { children: ReactNode }) => <span className="grid h-full place-items-center p-3 text-center">{children}</span>;
 
+/** The picture as visitors will get it, or why they will not see it. */
+function Picture({ url, alt, empty }: { url?: string; alt: string; empty: string }) {
+  const [bad, setBad] = useState('');
+  const src = photoUrl(url);
+  if (!src) return <Note>{empty}</Note>;
+  if (bad === src) return <span role="alert" className="grid h-full place-items-center bg-red-50 p-3 text-center text-red-900">This link does not open as a picture, so farmers will not see it. Upload the photo instead.</span>;
+  return <img src={src} alt={alt} onError={() => setBad(src)} className="h-full w-full object-cover" />;
+}
+
 export function LandingMediaEditor({ part, form, onChange, onBusy }: { part: 'about' | 'gallery' | 'videos'; form: LandingContent; onChange: (change: Partial<LandingContent> | ((form: LandingContent) => Partial<LandingContent>)) => void; onBusy: (busy: boolean) => void }) {
   const photos: LandingPhoto[] = Array.isArray(form.gallery) ? form.gallery : [];
   const videos: LandingVideo[] = Array.isArray(form.videos) ? form.videos : [];
@@ -34,7 +43,14 @@ export function LandingMediaEditor({ part, form, onChange, onBusy }: { part: 'ab
   const upload = async (place: string, files: File[], done: (url: string) => void) => {
     if (!files.length) return;
     setBusy(place); onBusy(true); setMessage(null);
-    try { for (const file of files) done(await uploadLandingPhoto(file)); }
+    let inline = [form.aboutImage, ...photos.map((photo) => photo.url)].filter(inlinePhoto).length;
+    try {
+      for (const file of files) {
+        const url = await uploadLandingPhoto(file);
+        if (inlinePhoto(url) && ++inline > MAX_INLINE_PHOTOS) throw new Error(`Only ${MAX_INLINE_PHOTOS} uploaded photos fit until SUPABASE_UPDATE.sql is run once in the Supabase SQL Editor.`);
+        done(url);
+      }
+    }
     catch (reason) { setMessage({ place, text: reason instanceof Error ? reason.message : 'The photo was not uploaded.' }); }
     finally { setBusy(''); onBusy(false); }
   };
@@ -49,8 +65,8 @@ export function LandingMediaEditor({ part, form, onChange, onBusy }: { part: 'ab
       <label className={label}>About heading<input maxLength={120} className={input} value={form.aboutTitle ?? ''} placeholder={DEFAULT_ABOUT_TITLE} onChange={(event) => onChange({ aboutTitle: event.target.value })} /></label>
       <label className={label}>About text<textarea rows={4} maxLength={1200} className={input} value={form.aboutText ?? ''} placeholder={DEFAULT_ABOUT_TEXT} onChange={(event) => onChange({ aboutText: event.target.value })} /></label>
       <div className="grid gap-4 @xl:grid-cols-[240px_1fr]">
-        <div className="aspect-[4/3] overflow-hidden rounded-md bg-slate-200 text-sm text-slate-700">{photoUrl(form.aboutImage) ? <img src={photoUrl(form.aboutImage)} alt="About photo preview" className="h-full w-full object-cover" /> : <Note>No photo yet</Note>}</div>
-        <div className="space-y-3"><label className={label}>About photo link<input type="url" className={input} value={form.aboutImage ?? ''} placeholder="Upload a photo or paste an https:// link" onChange={(event) => onChange({ aboutImage: event.target.value })} /></label>
+        <div className="aspect-[4/3] overflow-hidden rounded-md bg-slate-200 text-sm text-slate-700"><Picture url={form.aboutImage} alt="About photo preview" empty="No photo yet" /></div>
+        <div className="space-y-3"><label className={label}>About photo link<input type="url" className={input} value={inlinePhoto(form.aboutImage) ? '' : form.aboutImage ?? ''} placeholder={inlinePhoto(form.aboutImage) ? 'Uploaded photo' : 'Upload a photo or paste an https:// link'} onChange={(event) => onChange({ aboutImage: event.target.value })} /></label>
           <div className="flex flex-wrap gap-2">{picker('about', form.aboutImage ? 'Change photo' : 'Upload photo', (url) => onChange({ aboutImage: url }))}
             {form.aboutImage && <button type="button" className={danger} onClick={() => onChange({ aboutImage: '' })}>Delete photo</button>}</div>{problem('about')}</div>
       </div>
@@ -63,12 +79,12 @@ export function LandingMediaEditor({ part, form, onChange, onBusy }: { part: 'ab
         <label className={label}>Gallery heading<input maxLength={120} className={input} value={form.galleryTitle ?? ''} placeholder={DEFAULT_GALLERY_TITLE} onChange={(event) => onChange({ galleryTitle: event.target.value })} /></label>
         <label className={label}>Line under the gallery heading<input maxLength={240} className={input} value={form.galleryText ?? ''} placeholder={DEFAULT_GALLERY_TEXT} onChange={(event) => onChange({ galleryText: event.target.value })} /></label></div>
       {photos.length > 0 && <ul className="space-y-3">{photos.map((photo, index) => <Row key={photo.id} name="Photo" index={index} total={photos.length}
-        picture={photoUrl(photo.url) ? <img src={photoUrl(photo.url)} alt="" className="h-full w-full object-cover" /> : <Note>Paste a link or upload a photo</Note>}
+        picture=<Picture url={photo.url} alt="" empty="Paste a link or upload a photo" />
         onMove={(step) => onChange({ gallery: moveItem(photos, index, step) })} onRemove={() => onChange({ gallery: photos.filter((item) => item.id !== photo.id) })}>
         <div className="grid gap-3 @xl:grid-cols-[2fr_1fr]"><label className={label}>Photo title<input maxLength={120} className={input} value={photo.title} onChange={(event) => setPhoto(photo.id, { title: event.target.value })} /></label>
           <label className={label}>Topic (optional)<input maxLength={40} className={input} value={photo.tag} placeholder="Training" onChange={(event) => setPhoto(photo.id, { tag: event.target.value })} /></label></div>
         <label className={label}>Photo description<textarea rows={2} maxLength={300} className={input} value={photo.text} onChange={(event) => setPhoto(photo.id, { text: event.target.value })} /></label>
-        <label className={label}>Photo link<input type="url" className={input} value={photo.url} onChange={(event) => setPhoto(photo.id, { url: event.target.value })} /></label>
+        {!/^data:|\/storage\/v1\/object\//.test(photo.url) && <label className={label}>Photo link<input type="url" className={input} value={photo.url} onChange={(event) => setPhoto(photo.id, { url: event.target.value })} /></label>}
       </Row>)}</ul>}
       <div className="flex flex-wrap items-center gap-2">{photos.length < MAX_PHOTOS ? <>
         {picker('gallery', 'Upload photos', (url) => onChange((draft) => ({ gallery: [...(draft.gallery || []), { id: crypto.randomUUID(), url, title: '', text: '', tag: '' }].slice(0, MAX_PHOTOS) })), MAX_PHOTOS - photos.length)}

@@ -1,26 +1,39 @@
 import { useEffect, useRef, useState } from 'react';
-import { ExternalLink, Play, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, ExternalLink, Play, X } from 'lucide-react';
 import { landingPhotos, landingVideos, photoUrl, videoSource } from '../data/landingContent';
 import type { LandingPhoto, LandingVideo } from '../data/landingContent';
 import { DEFAULT_ABOUT_TEXT, DEFAULT_ABOUT_TITLE, DEFAULT_GALLERY_TEXT, DEFAULT_GALLERY_TITLE, DEFAULT_VIDEOS_TEXT, DEFAULT_VIDEOS_TITLE } from '../data/landingContent';
 import { landingText } from '../locales/landing';
 import type { Language, LandingPageConfig } from '../types';
 
-type Props = { config: LandingPageConfig; language: Language; onEdit?: () => void };
+type Props = { config: LandingPageConfig; language: Language };
 const wrap = 'mx-auto mt-14 w-full max-w-7xl scroll-mt-24 px-4 sm:px-6';
-const editButton = 'cursor-pointer rounded-md border border-gov-green px-4 py-2 text-sm font-semibold text-gov-green hover:bg-gov-green-soft';
 
-/** Seen by the Central Admin only, so an empty section is easy to find and fill. */
-function Empty({ title, text, label, onEdit }: { title: string; text: string; label: string; onEdit: () => void }) {
-  return <section className={wrap} aria-label={title}><div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border-2 border-dashed border-gov-line-strong p-6">
-    <div><h2 className="text-xl font-bold">{title}</h2><p className="mt-1 text-sm">{text}</p></div><button type="button" className={editButton} onClick={onEdit}>{label}</button></div></section>;
+/** The whole photo, with its story. Arrow keys and buttons open the next one. */
+function PhotoViewer({ photos, at, onAt, language }: { photos: LandingPhoto[]; at: number; onAt: (at: number) => void; language: Language }) {
+  const t = (text: string) => landingText(language, text);
+  const viewer = useRef<HTMLDialogElement>(null);
+  const open = photos[at];
+  useEffect(() => { if (open && !viewer.current?.open) viewer.current?.showModal(); }, [open]);
+  const step = (move: number) => onAt((at + move + photos.length) % photos.length);
+  const button = 'cursor-pointer rounded-md border border-gov-line p-2 hover:bg-gov-canvas';
+  return <dialog ref={viewer} aria-label={open?.title || t('Photo')} onClose={() => onAt(-1)} onClick={(event) => { if (event.target === viewer.current) viewer.current?.close(); }}
+    onKeyDown={(event) => { if (photos.length > 1 && event.key === 'ArrowRight') step(1); if (photos.length > 1 && event.key === 'ArrowLeft') step(-1); }}
+    className="m-auto max-h-[94vh] w-fit max-w-[94vw] overflow-auto rounded-xl bg-white p-0 text-gov-ink backdrop:bg-black/80">
+    {open && <div><img src={open.url} alt={open.title} className="mx-auto max-h-[78vh] w-auto max-w-full object-contain" />
+      <div className="flex items-start justify-between gap-4 p-4"><div className="min-w-0"><p className="font-bold">{open.title}</p>{open.text && <p className="max-w-[70ch] text-sm">{open.text}</p>}</div>
+        <div className="flex shrink-0 gap-2">{photos.length > 1 && <><button type="button" onClick={() => step(-1)} aria-label={t('Previous photo')} className={button}><ChevronLeft className="h-5 w-5" /></button>
+          <button type="button" onClick={() => step(1)} aria-label={t('Next photo')} className={button}><ChevronRight className="h-5 w-5" /></button></>}
+          <button type="button" onClick={() => viewer.current?.close()} aria-label={t('Close')} className={button}><X className="h-5 w-5" /></button></div></div></div>}
+  </dialog>;
 }
 
-export function AboutRegistry({ config, language, onEdit }: Props) {
+export function AboutRegistry({ config, language }: Props) {
   const t = (text: string) => landingText(language, text);
   const cards = (config.mandateCards || []).filter((card) => card.title?.trim());
   const picture = photoUrl(config.aboutImage);
   const [failed, setFailed] = useState('');
+  const [at, setAt] = useState(-1);
   const shown = picture && failed !== picture;
   return <section id="about-section" aria-labelledby="about-title" className={wrap}>
     <div className={`grid items-center gap-8 rounded-2xl bg-white p-6 sm:p-10 lg:gap-12 ${shown ? 'lg:grid-cols-[7fr_5fr]' : ''}`}>
@@ -31,39 +44,31 @@ export function AboutRegistry({ config, language, onEdit }: Props) {
           <h3 className="font-bold leading-snug">{t(card.title)}</h3>
           {card.description && <p className="mt-1 text-sm leading-relaxed">{t(card.description)}</p>}
           {card.tag && <p className="mt-2 text-sm text-gov-muted">{t(card.tag)}</p>}</li>)}</ul>}
-        {onEdit && <button type="button" className={`${editButton} mt-6`} onClick={onEdit}>{shown ? 'Edit this section' : 'Edit this section and add a photo'}</button>}
       </div>
-      {shown && <img src={picture} alt={t('Rice fields and communities of Silago')} loading="lazy" onError={() => setFailed(picture)} className="aspect-[4/3] w-full rounded-2xl object-cover" />}
+      {shown && <><button type="button" onClick={() => setAt(0)} aria-label={t('View larger photo')} className="block cursor-zoom-in"><img src={picture} alt={t('Rice fields and communities of Silago')} onError={() => setFailed(picture)} className="aspect-[4/3] w-full rounded-2xl object-cover" /></button>
+        <PhotoViewer photos={[{ id: 'about', url: picture, title: t('Rice fields and communities of Silago'), text: '', tag: '' }]} at={at} onAt={setAt} language={language} /></>}
     </div>
   </section>;
 }
 
-export function PhotoGallery({ config, language, onEdit }: Props) {
+export function PhotoGallery({ config, language }: Props) {
   const t = (text: string) => landingText(language, text);
   const [broken, setBroken] = useState<string[]>([]);
-  const [open, setOpen] = useState<LandingPhoto | null>(null);
-  const viewer = useRef<HTMLDialogElement>(null);
-  useEffect(() => { if (open) viewer.current?.showModal(); }, [open]);
+  const [at, setAt] = useState(-1);
   const photos = landingPhotos(config.gallery).filter((photo) => !broken.includes(photo.url));
   const title = t(config.galleryTitle?.trim() || DEFAULT_GALLERY_TITLE);
-  if (!photos.length) return onEdit ? <Empty title={title} text="No photos yet. Only you can see this note." label="Add photos" onEdit={onEdit} /> : null;
+  if (!photos.length) return null;
   return <section id="gallery" aria-labelledby="gallery-title" className={wrap}>
     <div className="flex flex-wrap items-end justify-between gap-4"><div>
       <h2 id="gallery-title" className="text-2xl font-bold sm:text-3xl">{title}</h2>
-      <p className="mt-1 leading-relaxed">{t(config.galleryText?.trim() || DEFAULT_GALLERY_TEXT)}</p></div>
-      {onEdit && <button type="button" className={editButton} onClick={onEdit}>Edit photos</button>}</div>
-    <ul className="mt-6 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">{photos.map((photo) => <li key={photo.id} className="flex flex-col overflow-hidden rounded-xl bg-white">
-      <button type="button" onClick={() => setOpen(photo)} aria-label={`${t('View larger photo')}: ${photo.title || title}`} className="relative block cursor-zoom-in">
+      <p className="mt-1 leading-relaxed">{t(config.galleryText?.trim() || DEFAULT_GALLERY_TEXT)}</p></div></div>
+    <ul className="mt-6 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">{photos.map((photo, index) => <li key={photo.id} className="flex flex-col overflow-hidden rounded-xl bg-white">
+      <button type="button" onClick={() => setAt(index)} aria-label={`${t('View larger photo')}: ${photo.title || title}`} className="relative block cursor-zoom-in">
         <img src={photo.url} alt={photo.title} loading="lazy" onError={() => setBroken((list) => [...list, photo.url])} className="aspect-[4/3] w-full object-cover" />
         {photo.tag && <span className="absolute bottom-3 left-3 rounded bg-black/75 px-2.5 py-1 text-sm font-semibold text-white">{photo.tag}</span>}</button>
       {(photo.title || photo.text) && <div className="p-5"><h3 className="font-bold leading-snug">{photo.title}</h3>{photo.text && <p className="mt-1 text-sm leading-relaxed">{photo.text}</p>}</div>}
     </li>)}</ul>
-    <dialog ref={viewer} aria-label={open?.title || title} onClose={() => setOpen(null)} onClick={(event) => { if (event.target === viewer.current) viewer.current?.close(); }}
-      className="m-auto max-h-[94vh] w-fit max-w-[94vw] overflow-auto rounded-xl bg-white p-0 backdrop:bg-black/80">
-      {open && <div><img src={open.url} alt={open.title} className="max-h-[78vh] w-auto max-w-full object-contain" />
-        <div className="flex items-start justify-between gap-4 p-4"><div><p className="font-bold">{open.title}</p>{open.text && <p className="text-sm">{open.text}</p>}</div>
-          <button type="button" onClick={() => viewer.current?.close()} aria-label={t('Close')} className="cursor-pointer rounded-md border border-gov-line p-2 hover:bg-gov-canvas"><X className="h-5 w-5" /></button></div></div>}
-    </dialog>
+    <PhotoViewer photos={photos} at={at} onAt={setAt} language={language} />
   </section>;
 }
 
@@ -84,16 +89,15 @@ function VideoCard({ video, language }: { video: LandingVideo; language: Languag
   </li>;
 }
 
-export function VideoList({ config, language, onEdit }: Props) {
+export function VideoList({ config, language }: Props) {
   const t = (text: string) => landingText(language, text);
   const videos = landingVideos(config.videos);
   const title = t(config.videosTitle?.trim() || DEFAULT_VIDEOS_TITLE);
-  if (!videos.length) return onEdit ? <Empty title={title} text="No videos yet. Only you can see this note." label="Add videos" onEdit={onEdit} /> : null;
+  if (!videos.length) return null;
   return <section id="videos" aria-labelledby="videos-title" className={wrap}>
     <div className="flex flex-wrap items-end justify-between gap-4"><div>
       <h2 id="videos-title" className="text-2xl font-bold sm:text-3xl">{title}</h2>
-      <p className="mt-1 leading-relaxed">{t(config.videosText?.trim() || DEFAULT_VIDEOS_TEXT)}</p></div>
-      {onEdit && <button type="button" className={editButton} onClick={onEdit}>Edit videos</button>}</div>
+      <p className="mt-1 leading-relaxed">{t(config.videosText?.trim() || DEFAULT_VIDEOS_TEXT)}</p></div></div>
     <ul className="mt-6 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">{videos.map((video) => <VideoCard key={video.id + video.url} video={video} language={language} />)}</ul>
   </section>;
 }

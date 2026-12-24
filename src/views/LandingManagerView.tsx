@@ -1,11 +1,11 @@
-import { useDeferredValue, useEffect, useMemo, useState } from 'react';
+import { useCallback, useDeferredValue, useEffect, useMemo, useState } from 'react';
 import type { ChangeEvent, ReactNode } from 'react';
 import { Eye, EyeOff, Monitor, Smartphone } from 'lucide-react';
 import { DEFAULT_LANDING_PAGE_CONFIG, useApp } from '../context/AppContext';
 import { LandingPage } from '../components/LandingPage';
 import type { Published } from '../components/LandingPage';
 import { LandingPreview } from '../components/LandingPreview';
-import { LandingContentEditor, PublicPageStatus } from '../components/LandingContentEditor';
+import { LandingContentEditor } from '../components/LandingContentEditor';
 import { LandingMediaEditor, mediaProblem } from '../components/LandingMediaEditor';
 import { LandingBarangays, LogoRow } from '../components/LandingControls';
 import { usePopularRice } from '../components/PopularRice';
@@ -16,6 +16,10 @@ import { noticeProblem } from '../data/announcements';
 import { blockOrder, changedOnly, LANDING_BLOCKS, landingSteps, moveItem, showsSection } from '../data/landingContent';
 import type { LandingBlock, LandingSection } from '../data/landingContent';
 import { publicDecrees } from '../data/legalDecrees';
+import { carryLanding, differentParts, oldDatabase } from '../data/publicLanding';
+import type { SeenPart } from '../data/publicLanding';
+import { landingText } from '../locales/landing';
+import { supabaseClient } from '../utils/supabaseClient';
 import { deleteLandingPhotos } from '../utils/landingMedia';
 import type { Language, LandingPageConfig, PortalTab, SettingsTab } from '../types';
 
@@ -49,6 +53,9 @@ const LANDING_KEYS = {
   barangays: ['coverageTitle'],
   contact: ['footerOfficeAddress', 'footerCopyright']
 } as const satisfies Partial<Record<LandingPart, readonly (keyof LandingPageConfig)[]>>;
+/** These follow the records in the system, so there is little to type. */
+const AUTOMATIC: readonly LandingPart[] = ['programs', 'advice', 'varieties', 'board', 'progress', 'laws'];
+const partName = (part: SeenPart) => part === 'layout' ? 'the order and hidden sections' : SECTIONS[part][0];
 const BOARD_PARTS = [['totals', 'Farmer, lot and hectare totals'], ['weather', 'Farm weather'], ['harvest', 'Harvest date estimate']] as const;
 
 type Contact = ReturnType<typeof officeFields>;
@@ -84,6 +91,7 @@ export function LandingManagerView({ part, onPart, onOpen, onOpenSettings }: { p
   const [busy, setBusy] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [discarding, setDiscarding] = useState(false);
+  const [live, setLive] = useState<{ old: boolean; different: SeenPart[] } | 'offline' | null>(null);
   const [phone, setPhone] = useState(true);
   const [pane, setPane] = useState<'edit' | 'preview'>('edit');
   const [wide, setWide] = useState(() => window.matchMedia('(min-width: 1280px)').matches);
@@ -103,6 +111,17 @@ export function LandingManagerView({ part, onPart, onOpen, onOpenSettings }: { p
     return { landing, contact: officeFields(officeContactInfo),
       preferences: { showBarangayDirectory: registryPreferences.showBarangayDirectory, showLegalRepository: registryPreferences.showLegalRepository } };
   }, [landingPageConfig, officeContactInfo, registryPreferences]);
+
+  /** Reads the page the way a visitor does and compares it with what is saved. */
+  const compare = useCallback(async (config: LandingPageConfig) => {
+    const { data, error } = await supabaseClient.rpc('registry_public_landing', { previous: '' });
+    const result = error || !data ? 'offline' as const : { old: oldDatabase(data), different: differentParts(config, data, DEFAULT_LANDING_PAGE_CONFIG) };
+    setLive(result);
+    return result;
+  }, []);
+  useEffect(() => { if (!busy) void compare(landingPageConfig).catch(() => setLive('offline')); }, [compare, landingPageConfig, busy]);
+  const different = live && live !== 'offline' ? live.different : [];
+  const old = live !== null && live !== 'offline' && live.old;
 
   const pending: Changes = useMemo(() => ({ landing: changedOnly(saved.landing, changes.landing), contact: changedOnly(saved.contact, changes.contact),
     preferences: changedOnly(saved.preferences, changes.preferences) }), [saved, changes]);
@@ -164,13 +183,20 @@ export function LandingManagerView({ part, onPart, onOpen, onOpenSettings }: { p
       const landing = { ...pending.landing };
       if (landing.assistanceSteps) landing.assistanceSteps = landingSteps(landing.assistanceSteps);
       if (landing.mandateCards) landing.mandateCards = landing.mandateCards.filter((card) => card.title.trim());
-      if (Object.keys(landing).length) updateLandingPageConfig(landing);
+      const next = { ...saved.landing, ...landing };
+      const status = await compare(landingPageConfig).catch(() => 'offline' as const);
+      // An old database leaves out most of the page, so the rest travels in a field it does pass.
+      const carried = status !== 'offline' && status.old ? carryLanding(next) : typeof next.footerHoursTitle === 'string' ? {} : { footerHoursTitle: DEFAULT_LANDING_PAGE_CONFIG.footerHoursTitle };
+      if (Object.keys(landing).length || different.length) updateLandingPageConfig({ ...landing, ...carried });
       if (Object.keys(pending.contact).length) updateOfficeContactInfo(officeFields(contact));
       if (Object.keys(pending.preferences).length) await saveRegistryPreferences(pending.preferences);
       const synced = await flushAdminSettings();
       setChanges(NONE);
+      const result = synced ? await compare(next).catch(() => 'offline' as const) : 'offline';
       if (synced) await deleteLandingPhotos(before, after).catch(() => {});
-      setNotice(synced ? { bad: false, text: 'Published. The public page updates in a few seconds.' } : { bad: true, text: 'Saved on this device only. It will publish when the internet returns.' });
+      setNotice(synced ? result === 'offline' ? { bad: false, text: 'Published. The public page could not be checked. Open it to look.' } :
+        result.different.length ? { bad: true, text: `Saved, but the public page still shows the old ${result.different.map(partName).join(', ')}. Try Publish again.` } :
+        { bad: false, text: 'Published. Checked: the public page now shows what is here.' } : { bad: true, text: 'Saved on this device only. It will publish when the internet returns.' });
     } catch { setNotice({ bad: true, text: 'The changes were not published. Try again.' }); }
     finally { setBusy(false); }
   };
@@ -193,9 +219,10 @@ export function LandingManagerView({ part, onPart, onOpen, onOpenSettings }: { p
 
   const original = part === 'headline' || part === 'assistance' ? () => setLanding(Object.fromEntries(LANDING_KEYS[part].filter((key) => !key.startsWith('heroBg')).map((key) =>
     [key, key === 'assistanceSteps' ? landingSteps(undefined) : DEFAULT_LANDING_PAGE_CONFIG[key] ?? ''])) as Partial<LandingPageConfig>) : null;
-  const text = (key: 'heroHeadline' | 'heroDescription' | 'coverageTitle', name: string, rows = 1) => <label className={label}>{name}{rows > 1 ?
+  const text = (key: 'heroHeadline' | 'heroDescription' | 'coverageTitle', name: string, rows = 1) => <div><label className={label}>{name}{rows > 1 ?
     <textarea rows={rows} maxLength={400} className={input} value={form[key] || ''} onChange={(event) => setLanding({ [key]: event.target.value })} /> :
-    <input maxLength={160} className={input} value={form[key] || ''} onChange={(event) => setLanding({ [key]: event.target.value })} />}</label>;
+    <input maxLength={160} className={input} value={form[key] || ''} onChange={(event) => setLanding({ [key]: event.target.value })} />}</label>
+    {form[key]?.trim() && <p className="mt-1 text-sm">{landingText('CEB', form[key]) === form[key] ? 'Shown exactly like this in English and Cebuano.' : <>In Cebuano: {landingText('CEB', form[key])}</>}</p>}</div>;
   const go = (tab: PortalTab, name: string) => <button type="button" className="gov-btn gov-btn-secondary" onClick={() => onOpen(tab)}>{name}</button>;
   const programs = subsidyPrograms.filter((program) => program.showPublic && program.status !== 'Completed');
   const laws = publicDecrees(legalDecrees);
@@ -241,9 +268,9 @@ export function LandingManagerView({ part, onPart, onOpen, onOpenSettings }: { p
   };
 
   const published = useDeferredValue(useMemo<Published>(() => ({ revision: 'preview', landing: { ...saved.landing, ...pending.landing }, contact: { ...saved.contact, ...pending.contact }, preferences: { ...saved.preferences, ...pending.preferences },
-    branding: municipalBranding, zones: barangayProfiles, decrees: legalDecrees,
-    programs: subsidyPrograms.filter((program) => program.showPublic && program.status !== 'Completed').map((program) => ({ title: program.title, item: program.itemDescription, amount: program.defaultQuantity, season: program.season,
-      barangay: program.targetBarangay, date: program.distributionDate, venue: program.venue, bring: program.bring, status: program.status })) }), [saved, pending, municipalBranding, barangayProfiles, legalDecrees, subsidyPrograms]));
+    branding: municipalBranding, zones: barangayProfiles, decrees: old ? undefined : legalDecrees,
+    programs: old ? undefined : subsidyPrograms.filter((program) => program.showPublic && program.status !== 'Completed').map((program) => ({ title: program.title, item: program.itemDescription, amount: program.defaultQuantity, season: program.season,
+      barangay: program.targetBarangay, date: program.distributionDate, venue: program.venue, bring: program.bring, status: program.status })) }), [old, saved, pending, municipalBranding, barangayProfiles, legalDecrees, subsidyPrograms]));
 
   const at = isBlock(part) ? order.indexOf(part) : -1;
   const [title, about] = SECTIONS[part];
@@ -253,14 +280,15 @@ export function LandingManagerView({ part, onPart, onOpen, onOpenSettings }: { p
   return <div className="space-y-4">
     <header className="sticky top-0 z-20 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-gov-line bg-white px-4 py-3">
       <div><h1 className="text-xl font-bold">Landing Page</h1>
-        <p role="status" className={`text-sm ${notice?.bad ? 'font-semibold text-red-800' : 'text-gov-muted'}`}>{notice?.text || (dirty ? 'You have changes that farmers cannot see yet.' : 'Everything here is published.')}</p></div>
+        <p role="status" className={`text-sm ${notice?.bad ? 'font-semibold text-red-800' : 'text-gov-muted'}`}>{notice?.text || (dirty ? 'You have changes that farmers cannot see yet.' : live === null ? 'Checking the public page…' : live === 'offline' ? 'The public page could not be checked. Check the internet connection.' : different.length ? 'The public page is not the same as this page yet.' : 'The public page is the same as this page.')}</p></div>
       <div className="flex flex-wrap gap-2">
         {discarding ? <><button type="button" className="gov-btn gov-btn-danger" onClick={discard}>Remove my changes</button><button type="button" className="gov-btn gov-btn-secondary" onClick={() => setDiscarding(false)}>Keep them</button></> :
           dirty && <button type="button" className="gov-btn gov-btn-secondary" disabled={busy || uploading} onClick={() => setDiscarding(true)}>Discard</button>}
-        <button type="button" className="gov-btn gov-btn-primary" disabled={!dirty || busy || uploading} onClick={() => void publish()}>{busy ? 'Publishing…' : 'Publish changes'}</button>
+        <button type="button" className="gov-btn gov-btn-primary" disabled={!(dirty || different.length) || busy || uploading} onClick={() => void publish()}>{busy ? 'Publishing…' : 'Publish changes'}</button>
       </div>
     </header>
-    <PublicPageStatus />
+    {!busy && different.length > 0 && <p role="status" className="rounded-md bg-amber-100 p-3 text-sm text-amber-950"><strong>Farmers still see the old version of:</strong> {different.map(partName).join(', ')}. Click Publish changes to show what is here.</p>}
+    {old && <p className="rounded-md bg-slate-100 p-3 text-sm text-slate-900">Your text, photos and videos reach the public page. Open programs, office laws, planted varieties and the received counts still need the newest SUPABASE_UPDATE.sql, run once in the Supabase SQL Editor.</p>}
 
     {!wide && <div className="space-y-3">
       <label className={label}>Section to edit<select className={input} value={part} onChange={(event) => { onPart(event.target.value as LandingPart); }}>{list.map((id) => <option key={id} value={id}>{SECTIONS[id][0]}{shown(id) ? '' : ' (hidden)'}{edited(id) ? ' (edited)' : ''}</option>)}</select></label>
@@ -270,8 +298,8 @@ export function LandingManagerView({ part, onPart, onOpen, onOpenSettings }: { p
     <div className="grid items-start gap-4 xl:grid-cols-[250px_minmax(0,1fr)_minmax(300px,390px)]">
       {wide && <nav aria-label="Sections of the landing page" className="sticky top-24 max-h-[calc(100vh-12rem)] overflow-y-auto rounded-xl border border-gov-line bg-white p-2">
         <ul>{list.map((id) => <li key={id} className={`flex items-center rounded-md ${part === id ? 'bg-gov-green-soft' : ''}`}>
-          <button type="button" aria-current={part === id ? 'true' : undefined} onClick={() => onPart(id)} className={`min-w-0 flex-1 cursor-pointer rounded-md px-3 py-2 text-left text-sm hover:bg-gov-green-soft ${part === id ? 'font-bold' : ''} ${shown(id) ? '' : 'text-gov-muted'}`}>
-            {SECTIONS[id][0]}{edited(id) && <span className="block text-xs font-semibold text-gov-gold">Not published yet</span>}</button>
+          <button type="button" aria-current={part === id ? 'true' : undefined} title={AUTOMATIC.includes(id) ? 'Updates on its own from the records' : undefined} onClick={() => onPart(id)} className={`min-w-0 flex-1 cursor-pointer rounded-md px-3 py-2 text-left text-sm hover:bg-gov-green-soft ${part === id ? 'font-bold' : ''} ${shown(id) ? '' : 'text-gov-muted'}`}>
+            {SECTIONS[id][0]}{AUTOMATIC.includes(id) && <span className="block text-xs font-normal text-gov-muted">Updates on its own</span>}{edited(id) && <span className="block text-xs font-semibold text-gov-gold">Not published yet</span>}</button>
           {isBlock(id) && <Switch name={SECTIONS[id][0]} on={shown(id)} onChange={(on) => show(id, on)} />}</li>)}</ul></nav>}
 
       {(wide || pane === 'edit') && <section aria-labelledby="landing-part" className="@container rounded-xl border border-gov-line bg-white p-4 sm:p-5">

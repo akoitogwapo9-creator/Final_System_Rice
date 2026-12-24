@@ -1,7 +1,5 @@
-import { useEffect, useState } from 'react';
 import type { LandingPageConfig } from '../types';
 import { landingSteps } from '../data/landingContent';
-import { supabaseClient } from '../utils/supabaseClient';
 
 export type LandingContent = Pick<LandingPageConfig, 'sections' | 'assistanceIntro' | 'assistanceSteps' | 'priorityNote' | 'mandateCards' | 'aboutTitle' | 'aboutText' | 'aboutImage' | 'galleryTitle' | 'galleryText' | 'gallery' | 'videosTitle' | 'videosText' | 'videos' | 'coverageTitle' | 'footerOfficeName' | 'footerOfficeSubtitle' | 'footerOfficeAddress' | 'footerCopyright'>;
 
@@ -10,19 +8,6 @@ const action = 'rounded-md border border-gov-line-strong px-3 py-2 text-sm font-
 const label = 'block text-sm font-semibold text-slate-800';
 
 /** Tells the admin when the database cannot send every part to the public page yet. */
-export function PublicPageStatus() {
-  const [state, setState] = useState<'ready' | 'old' | 'offline'>('ready');
-  useEffect(() => {
-    let active = true;
-    void supabaseClient.rpc('registry_public_landing', { previous: '' }).then(({ data, error }) => { if (active) setState(error || !data ? 'offline' : data.version >= 4 ? 'ready' : 'old'); });
-    return () => { active = false; };
-  }, []);
-  if (state === 'ready') return null;
-  return <p role="status" className={`rounded-md p-3 text-sm ${state === 'old' ? 'bg-amber-100 text-amber-950' : 'bg-slate-100 text-slate-800'}`}>{state === 'old' ?
-    'Some changes will not reach the public page yet, and photo uploads may fail. Run the newest SUPABASE_UPDATE.sql once in the Supabase SQL Editor.' :
-    'The public page could not be checked. Check the internet connection.'}</p>;
-}
-
 export function LandingContentEditor({ part, form, onChange }: { part: 'steps' | 'cards' | 'footer'; form: LandingContent; onChange: (change: Partial<LandingContent>) => void }) {
   const steps = Array.isArray(form.assistanceSteps) ? form.assistanceSteps : landingSteps(form.assistanceSteps);
   const cards = Array.isArray(form.mandateCards) ? form.mandateCards : [];

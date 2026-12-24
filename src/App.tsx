@@ -506,11 +506,10 @@ const AppContent: React.FC = () => {
   }
 
   if (currentUser && viewMode === 'landing') return <LandingPage currentUser={currentUser} language={language} setLanguage={setLanguage}
-    onOpenLogin={() => setViewMode('portal')} onNavigateToPortalTab={handleNavigateToPortalTab}
-    onEditSection={isCentralAdmin ? (section) => { if (isLandingPart(section)) setLandingPart(section); handleNavigateToPortalTab('landing_cms'); } : undefined}/>;
+    onOpenLogin={() => setViewMode('portal')} onNavigateToPortalTab={handleNavigateToPortalTab}/>;
   if (!currentUser) return <>
-    <VisitorPresence login={isLoginModalOpen}/>
     <LandingPage language={language} setLanguage={setLanguage} onOpenLogin={handleOpenLogin} onNavigateToPortalTab={handleOpenLogin}/>
+    <VisitorPresence login={isLoginModalOpen}/>
     <LoginModal isOpen={isLoginModalOpen} onClose={() => setIsLoginModalOpen(false)} onSuccess={handleLoginSuccess}/>
   </>;
   return (

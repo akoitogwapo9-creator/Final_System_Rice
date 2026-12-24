@@ -45,6 +45,7 @@ const calls = {
 const writes = [], photos = [], files = [];
 const picture = readFileSync('public/assets/silago_seal.png');
 let aiReady = false, checksInstalled = false, keepReleases = false;
+let oldDatabase = false;
 
 function answer(request) {
   const url = new URL(request.url());
@@ -60,6 +61,7 @@ function answer(request) {
     precipitation_sum: [2, 4, 26, 8, 3, 1, 0], temperature_2m_max: Array(7).fill(30), wind_speed_10m_max: Array(7).fill(12) } } };
   if (url.hostname === 'i.ytimg.com') return { body: picture, contentType: 'image/png' };
   if (!url.hostname.endsWith('.supabase.co')) return null;
+  if (oldDatabase && url.pathname.startsWith('/storage/v1/object/landing-media')) return { status: 400, json: { statusCode: '404', error: 'Bucket not found', message: 'Bucket not found' } };
   if (url.pathname.startsWith('/storage/v1/object/public/landing-media/')) return { body: picture, contentType: 'image/png' };
   if (url.pathname.startsWith('/storage/v1/object/landing-media')) {
     files.push([request.method(), url.pathname.split('/').pop(), request.headers()['content-type']]);
@@ -74,6 +76,7 @@ function answer(request) {
       .map(p => ({ title: p.title, item: p.itemDescription, amount: p.defaultQuantity, season: p.season, barangay: p.targetBarangay, date: p.distributionDate, venue: p.venue, bring: p.bring, status: p.status }));
     const decrees = settings.silago_legal_decrees?.filter(law => law.category !== 'Archive') ?? null, contact = settings.silago_office_contact_info, preferences = settings.silago_registry_preferences_v1 || {}, branding = settings.silago_municipal_branding || {};
     const revision = JSON.stringify([landing, programs, decrees, contact, preferences, branding]);
+    if (oldDatabase) return { json: request.postDataJSON()?.previous === revision ? null : { revision, contact, preferences, branding, landing: Object.fromEntries(['footerHoursTitle', 'heroHeadline', 'heroDescription', 'heroBgImageUrl', 'heroBgColor', 'heroBgOpacity', 'heroBgBlur', 'heroBgOverlayOpacity', 'publicLogos'].filter(key => key in landing).map(key => [key, landing[key]])) } };
     return { json: request.postDataJSON()?.previous === revision ? null : { revision, version: 4, landing, programs, decrees, contact, preferences, branding } };
   }
   if (url.pathname.includes('/rpc/')) return { json: calls[name] ?? null };
@@ -534,8 +537,8 @@ try {
     const hide = async name => { if (width < 1280) { await pick(name); await page.getByRole('switch').click(); } else await page.getByRole('switch', { name: 'Show ' + name }).click(); };
     const preview = page.frameLocator('iframe[title="Preview of the landing page"]');
     const seen = async check => { if (width < 1280) await page.getByRole('button', { name: 'Preview', exact: true }).click(); await check(); if (width < 1280) { await shot('manager-preview'); await page.getByRole('button', { name: 'Edit', exact: true }).click(); } };
-    const publish = async () => { await page.getByRole('button', { name: 'Publish changes' }).click(); await page.getByText('Published. The public page updates', { exact: false }).waitFor(); };
-    await page.getByText('Everything here is published.').waitFor();
+    const publish = async () => { await page.getByRole('button', { name: 'Publish changes' }).click(); await page.getByText('Published. Checked: the public page now shows what is here.').waitFor(); };
+    await page.getByText('The public page is the same as this page.').waitFor();
     assert.equal(await page.getByRole('button', { name: 'Publish changes' }).isDisabled(), true);
     await pick('Headline and background');
     await page.getByLabel('Headline', { exact: true }).fill('Rice help for Silago ' + width);
@@ -625,8 +628,10 @@ try {
     assert.deepEqual(await gallery.getByRole('heading', { level: 3 }).allTextContents(), ['Seed release ' + width, 'First visit']);
     await gallery.getByRole('button', { name: 'View larger photo: First visit' }).click();
     await page.getByRole('dialog', { name: 'First visit' }).waitFor();
+    await page.keyboard.press('ArrowRight');
+    await page.getByRole('dialog', { name: 'Seed release ' + width }).waitFor();
     await page.keyboard.press('Escape');
-    await page.getByRole('dialog', { name: 'First visit' }).waitFor({ state: 'hidden' });
+    await page.getByRole('dialog').waitFor({ state: 'hidden' });
     await page.getByRole('button', { name: 'Play video: Transplanting guide' }).click();
     assert.match(await page.locator('iframe[title="Transplanting guide"]').getAttribute('src'), /^https:\/\/www\.youtube-nocookie\.com\/embed\/abcdefghi_1\?/);
     await page.getByRole('heading', { name: 'When is the harvest?' }).waitFor();
@@ -636,7 +641,14 @@ try {
     await fits('Edited landing page');
     await shot('landing-edited', true);
     // Delete a photo. The page and the stored file both go.
-    await gallery.getByRole('button', { name: 'Edit photos' }).click();
+    // The admin sees the same view-only page as everyone else.
+    assert.equal(await page.getByRole('button', { name: /^(Edit|Add|Customize|Delete|Publish)/ }).count(), 0, 'The landing page has editing buttons');
+    assert.equal(await page.getByText(/Session Active|Signed in as/i).count(), 0);
+    if (width < 640) await page.getByLabel('Toggle Navigation Menu').click();
+    await page.getByRole('button', { name: /^Return to (Staff )?Portal/ }).click();
+    if (width < 1024) await page.getByTitle('Open Navigation Menu').click();
+    await page.getByRole('button', { name: 'Landing Page', exact: true }).click();
+    await pick('Photo gallery');
     const stored = files.filter(([method]) => method === 'DELETE').length;
     await page.getByRole('listitem', { name: 'Photo 2' }).getByRole('button', { name: 'Delete photo' }).click();
     await pick('Videos');
@@ -654,7 +666,27 @@ try {
     await page.getByRole('button', { name: 'Discard' }).click();
     await page.getByRole('button', { name: 'Remove my changes' }).click();
     assert.equal(await page.getByLabel('Headline', { exact: true }).inputValue(), 'Rice help for Silago ' + width);
-    assert.deepEqual(errors, []);
+    // Before the SQL is run, edits and photos still reach the public page.
+    oldDatabase = true;
+    await pick('Photo gallery');
+    await page.getByLabel('Upload photos').setInputFiles('public/assets/silago_seal.png');
+    await page.getByText('2 of 12 photos').waitFor();
+    await page.getByLabel('Photo title').nth(1).fill('Kept with the page ' + width);
+    await publish();
+    assert.match(settings.silago_landing_page_config.gallery[1].url, /^data:image\/jpeg;base64,/);
+    await page.getByText(/still need the newest SUPABASE_UPDATE.sql/).waitFor();
+    await fits('Landing editor with an old database');
+    await shot('manager-old');
+    if (width < 1024) await page.getByTitle('Open Navigation Menu').click();
+    await page.getByRole('button', { name: 'View landing page' }).click();
+    const inlinePhoto = page.getByRole('img', { name: 'Kept with the page ' + width });
+    await inlinePhoto.waitFor();
+    assert.ok(await inlinePhoto.evaluate(node => { node.scrollIntoView(); return node.decode().then(() => node.naturalWidth > 0); }), 'The photo does not show');
+    await page.getByRole('heading', { name: 'Field school ' + width }).waitFor();
+    assert.equal(await page.getByRole('heading', { name: 'Farm weather' }).count(), 0, 'A hidden section came back');
+    await shot('landing-old', true);
+    oldDatabase = false;
+    assert.deepEqual(errors.splice(0).filter(error => !/400/.test(error)), []);
     console.log('Landing, dashboard, priority list, release, records, harvest, crop health, activity, import, messages and notices passed at ' + width + 'px');
     await page.close();
   }

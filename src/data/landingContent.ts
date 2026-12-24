@@ -73,8 +73,13 @@ export const DEFAULT_GALLERY_TEXT = 'Farm visits, trainings and releases in the 
 export const DEFAULT_VIDEOS_TITLE = 'Rice farming videos';
 export const DEFAULT_VIDEOS_TEXT = 'Guides chosen by the Municipal Agriculture Office.';
 
-/** Only secure web addresses can be shown to the public. */
+/** A small picture kept with the text. Used while the photo storage is not set up. */
+export const inlinePhoto = (value: unknown): value is string => typeof value === 'string' && value.length < 250000 && /^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/.test(value);
+export const MAX_INLINE_PHOTOS = 6;
+
+/** Only secure web addresses and small JPEG pictures can be shown to the public. */
 export const photoUrl = (value: unknown) => {
+  if (inlinePhoto(value)) return value;
   try { const url = new URL(text(value, 1000)); return url.protocol === 'https:' && !url.username && !url.password ? url.href : ''; } catch { return ''; }
 };
 
@@ -109,7 +114,7 @@ export function moveItem<T>(list: T[], index: number, step: number): T[] {
 }
 
 /** Parts of the page the office can put in another order. The headline stays first and the contact details stay last. */
-export const LANDING_BLOCKS = ['programs', 'advice', 'varieties', 'board', 'progress', 'assistance', 'about', 'gallery', 'videos', 'barangays', 'laws'] as const;
+export const LANDING_BLOCKS = ['programs', 'gallery', 'advice', 'varieties', 'board', 'progress', 'assistance', 'about', 'videos', 'barangays', 'laws'] as const;
 export type LandingBlock = typeof LANDING_BLOCKS[number];
 
 /** The saved order, with anything missing or unknown put right. */
