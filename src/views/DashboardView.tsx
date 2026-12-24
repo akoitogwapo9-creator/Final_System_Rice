@@ -1,5 +1,6 @@
 import { formatRegistryName } from '../data/registryPreferences';
 import { SeasonProductionPanel } from '../components/SeasonProductionPanel';
+import { StartHere } from '../components/StartHere';
 import { LatestUpdates, OfficeTasks } from '../components/FieldActivity';
 import { farmerKey } from '../data/officeRegistry';
 import { hasFarmPoint } from '../data/landOverlap';
@@ -347,13 +348,11 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   <option key={barangay.name} value={barangay.name}>Brgy. {getBarangayLabel(barangay.name, barangayProfiles)}</option>)}
               </optgroup>)}
             </select></label>
-          {permissions.canAddParcels && <button type="button" onClick={onOpenAddParcel} className="gov-btn gov-btn-secondary"><Plus className="h-4 w-4" /> Farm registration</button>}
-          {permissions.canAddParcels && onOpenCropPlanting && <button type="button" onClick={onOpenCropPlanting} className="gov-btn gov-btn-secondary"><Wheat className="h-4 w-4" /> Record planting</button>}
-          <button type="button" onClick={() => onNavigateToTab('map')} className="gov-btn gov-btn-primary"><MapPinned className="h-4 w-4" /> GIS Rice Map</button>
         </div>
       </div>
 
       {/* Primary KPI Summary Strip */}
+      <StartHere isAdmin onNavigate={onNavigateToTab} onRegister={permissions.canAddParcels ? onOpenAddParcel : undefined} onPlanting={permissions.canAddParcels ? onOpenCropPlanting : undefined} />
       <OfficeKpiStrip items={kpiItems} animate />
       <BarangayField plants={plants} selected={selectedBarangay} onSelect={(name) => setSelectedBarangay(selectedBarangay === name ? 'ALL' : name)} />
       <OfficeTasks parcels={visibleParcels} programs={subsidyPrograms} onNavigate={onNavigateToTab} />

@@ -178,12 +178,19 @@ export const UnifiedSidebarNav: React.FC<UnifiedSidebarNavProps> = ({
   );
 
   const menuGroups = [
-    { title: 'Overview', tabs: ['dashboard', 'lft_dashboard', 'map'] },
-    { title: 'Farm records', tabs: ['eartags', 'crop_advisor', 'harvest', 'crop_health'] },
-    { title: 'Assistance', tabs: ['aid_programs', 'aid_stock', 'aid_priority', 'subsidies', 'aid_history'] },
+    { title: 'Overview', tabs: ['dashboard', 'lft_dashboard'] },
+    { title: 'Farmers and farms', tabs: ['eartags', 'map'] },
+    { title: 'Crops', tabs: ['crop_advisor', 'harvest', 'crop_health'] },
+    { title: 'Seed and fertilizer', tabs: ['aid_programs', 'aid_stock', 'aid_priority', 'subsidies', 'aid_history'] },
     { title: 'Reports', tabs: ['reports', 'legal_decrees', 'activity'] },
     { title: 'Office', tabs: ['messages', 'barangays', 'evaluation', 'account'] }
   ];
+
+  // One short line for pages whose names alone are easy to mix up.
+  const uses: Partial<Record<PortalTab, string>> = {
+    crop_advisor: 'What to plant, apply and treat', harvest: 'Set the harvest day', crop_health: 'Where crops have problems',
+    aid_programs: 'What, when and where to give', aid_stock: 'What is left in the office', aid_priority: 'Who should receive first', subsidies: 'Save who receives today', aid_history: 'Everyone who received before'
+  };
 
   // Collapsed icon-rail mode
   if (isSidebarCollapsed) {
@@ -251,7 +258,7 @@ export const UnifiedSidebarNav: React.FC<UnifiedSidebarNavProps> = ({
           className="w-full min-w-0 bg-transparent py-3 text-sm outline-none placeholder:text-current placeholder:opacity-60" /></label>
       {header}
       {menuGroups.map(group => {
-        const items = filteredPrimary.filter(item => group.tabs.includes(item.tab));
+        const items = group.tabs.flatMap(tab => filteredPrimary.filter(item => item.tab === tab));
         if (isCentralAdmin && group.title === 'Office') items.push(...filteredAdmin);
         if (!items.length) return null;
         return <div key={group.title} className="space-y-1">
@@ -273,7 +280,7 @@ export const UnifiedSidebarNav: React.FC<UnifiedSidebarNavProps> = ({
             >
               <div className="flex items-center gap-2.5 truncate">
                 <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-white' : 'text-emerald-300'}`} />
-                <span className="truncate">{item.label}</span>
+                <span className="min-w-0 text-left"><span className="block truncate">{item.label}</span>{uses[item.tab] && <span className={`block truncate text-xs font-normal ${isActive ? 'text-white' : 'text-emerald-100/80'}`}>{uses[item.tab]}</span>}</span>
               </div>
               {item.badge !== undefined && (
                 <span

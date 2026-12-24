@@ -25,3 +25,21 @@ export function AfterRegistration({ parcel, parcels, online, onGive, onPlanting,
     <button type="button" className="gov-btn gov-btn-secondary mt-5" onClick={onClose}>Done</button>
   </dialog>;
 }
+
+/** Shown once planting is saved: when to expect the harvest, and what to do for the same farm. */
+export function AfterPlanting({ parcel, onAdvice, onHarvests, onAnother, onClose }: { parcel: FarmParcel; onAdvice: () => void; onHarvests: () => void; onAnother: () => void; onClose: () => void }) {
+  const box = useRef<HTMLDialogElement>(null);
+  useEffect(() => { const dialog = box.current; dialog?.showModal(); return () => dialog?.close(); }, []);
+  const row = 'w-full cursor-pointer rounded-lg border border-gov-line px-4 py-3 text-left hover:bg-gov-green-soft';
+  return <dialog ref={box} aria-labelledby="planted-title" onCancel={onClose} className="m-auto w-[min(32rem,calc(100vw-2rem))] rounded-xl border border-gov-line bg-white p-5 text-gov-ink shadow-xl backdrop:bg-black/50 sm:p-6">
+    <h2 id="planted-title" className="text-xl font-bold">Planting saved: {parcel.raiserName}</h2>
+    <p className="mt-1 text-sm">{farmLabel(parcel)}, {parcel.barangay}.{parcel.harvestDate && <> Expected harvest: <strong>{parcel.harvestDate}</strong>. It appears in Ready for Harvest when the crop is near maturity.</>}</p>
+    <p className="mt-5 text-sm font-semibold">What is next?</p>
+    <div className="mt-2 space-y-2 text-sm">
+      <button type="button" className={`${row} border-gov-green bg-gov-green-soft`} onClick={onAdvice}><strong className="block">Fertilizer and pest advice for this farm</strong>Opens Crop Advisor with the farm already chosen.</button>
+      <button type="button" className={row} onClick={onHarvests}><strong className="block">Open Ready for Harvest</strong>Set a harvest day for fields that are near maturity.</button>
+      <button type="button" className={row} onClick={onAnother}><strong className="block">Record another planting</strong>Opens a blank form.</button>
+    </div>
+    <button type="button" className="gov-btn gov-btn-secondary mt-5" onClick={onClose}>Done</button>
+  </dialog>;
+}

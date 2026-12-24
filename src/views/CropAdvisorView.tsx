@@ -35,7 +35,7 @@ async function smallJpeg(file: File) {
   return canvas.toDataURL('image/jpeg', 0.82).split(',')[1];
 }
 
-export function CropAdvisorView() {
+export function CropAdvisorView({ farm }: { farm?: string }) {
   const { parcels, currentUser, language } = useApp();
   const t = (text: string) => landingText(language, text);
   const userId = currentUser?.id || currentUser?.username || '';
@@ -93,6 +93,8 @@ export function CropAdvisorView() {
     setKind(fieldType(next.ecosystem || next.purpose));
     setStage(cropStage(calculateCropGrowthStage(next.plantingDate, next.variety || next.breed)));
   };
+
+  useEffect(() => { if (farm) pick(farm); }, [farm]);
 
   const readPhoto = async (file?: File) => {
     if (!file) return;

@@ -1,4 +1,4 @@
-import { useCallback, useDeferredValue, useEffect, useMemo, useState } from 'react';
+import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import type { ChangeEvent, ReactNode } from 'react';
 import { Eye, EyeOff, Monitor, Smartphone } from 'lucide-react';
 import { DEFAULT_LANDING_PAGE_CONFIG, useApp } from '../context/AppContext';
@@ -19,7 +19,7 @@ import { publicDecrees } from '../data/legalDecrees';
 import { carryLanding, differentParts, oldDatabase } from '../data/publicLanding';
 import type { SeenPart } from '../data/publicLanding';
 import { landingText } from '../locales/landing';
-import { supabaseClient } from '../utils/supabaseClient';
+import { supabaseClient, supabaseDb } from '../utils/supabaseClient';
 import { deleteLandingPhotos } from '../utils/landingMedia';
 import type { Language, LandingPageConfig, PortalTab, SettingsTab } from '../types';
 
@@ -174,7 +174,7 @@ export function LandingManagerView({ part, onPart, onOpen, onOpenSettings }: { p
     return null;
   };
 
-  const publish = async () => {
+  const publish = async (alone = false) => {
     const stop = problem();
     if (stop) { onPart(stop[0]); setPane('edit'); setNotice({ bad: true, text: stop[1] }); return; }
     setBusy(true); setNotice(null);
@@ -191,15 +191,27 @@ export function LandingManagerView({ part, onPart, onOpen, onOpenSettings }: { p
       if (Object.keys(pending.contact).length) updateOfficeContactInfo(officeFields(contact));
       if (Object.keys(pending.preferences).length) await saveRegistryPreferences(pending.preferences);
       const synced = await flushAdminSettings();
-      setChanges(NONE);
+      // Typing that started while an automatic update ran is kept.
+      if (!alone) setChanges(NONE);
       const result = synced ? await compare(next).catch(() => 'offline' as const) : 'offline';
       if (synced) await deleteLandingPhotos(before, after).catch(() => {});
       setNotice(synced ? result === 'offline' ? { bad: false, text: 'Published. The public page could not be checked. Open it to look.' } :
         result.different.length ? { bad: true, text: `Saved, but the public page still shows the old ${result.different.map(partName).join(', ')}. Try Publish again.` } :
-        { bad: false, text: 'Published. Checked: the public page now shows what is here.' } : { bad: true, text: 'Saved on this device only. It will publish when the internet returns.' });
+        { bad: false, text: alone ? 'The public page was behind, so it was updated. It now shows what is here.' : 'Published. Checked: the public page now shows what is here.' } : { bad: true, text: 'Saved on this device only. It will publish when the internet returns.' });
     } catch { setNotice({ bad: true, text: 'The changes were not published. Try again.' }); }
     finally { setBusy(false); }
   };
+  // Saved work that never reached the public page goes out by itself. Drafts still wait for Publish.
+  const updating = useRef(false);
+  useEffect(() => {
+    if (updating.current || dirty || busy || uploading || !different.length || problem()) return;
+    updating.current = true;
+    void supabaseDb.getSetting<LandingPageConfig>('silago_landing_page_config').then((stored) => {
+      // An old copy on this device must not replace newer work from another one.
+      if (!stored || differentParts(landingPageConfig, { version: 4, landing: stored }, DEFAULT_LANDING_PAGE_CONFIG).length) { updating.current = false; return; }
+      return publish(true);
+    }).catch(() => {});
+  }, [different.length, dirty, busy, uploading, landingPageConfig]);
   const discard = () => {
     // Photos uploaded for this draft are not used anywhere else.
     void deleteLandingPhotos(photosIn(form), photosIn(saved.landing)).catch(() => {});
@@ -321,7 +333,8 @@ export function LandingManagerView({ part, onPart, onOpen, onOpenSettings }: { p
             className={`flex cursor-pointer items-center gap-1.5 rounded-md px-2.5 py-1.5 text-sm font-semibold ${phone === value ? 'bg-gov-forest text-white' : 'hover:bg-gov-green-soft'}`}><Icon className="h-4 w-4" />{name}</button>)}</div>
           <label className="text-sm"><span className="sr-only">Preview language</span><select className="rounded-md border border-gov-line-strong bg-white px-2 py-1.5 text-sm" value={previewLanguage} onChange={(event) => setPreviewLanguage(event.target.value as Language)}><option value="EN">English</option><option value="CEB">Cebuano</option></select></label>
         </div>
-        <div className="h-[calc(100vh-17rem)] min-h-96"><LandingPreview width={phone ? 390 : 1280} target={part === 'contact' ? 'contact-section' : `block-${part}`}>
+        <p className={`px-3 py-2 text-sm ${dirty || different.length ? 'bg-amber-100 font-semibold text-amber-950' : 'bg-gov-green-soft'}`}>{dirty ? 'Farmers do not see this yet. Click Publish changes.' : live === null || live === 'offline' ? 'Preview of the public page.' : different.length ? 'The public page still shows older content.' : 'Farmers see exactly this.'}</p>
+        <div className="h-[calc(100vh-20rem)] min-h-96"><LandingPreview width={phone ? 390 : 1280} target={part === 'contact' ? 'contact-section' : `block-${part}`}>
           <LandingPage preview={published} language={previewLanguage} setLanguage={nothing} onOpenLogin={nothing} onNavigateToPortalTab={nothing} /></LandingPreview></div>
       </section>}
     </div>

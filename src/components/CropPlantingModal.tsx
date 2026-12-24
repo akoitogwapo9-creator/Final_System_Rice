@@ -1,7 +1,8 @@
-import { farmerKey, farmLabel, groupFarmerParcels } from '../data/officeRegistry';
+import { farmLabel } from '../data/officeRegistry';
 import React, { useEffect, useMemo, useState } from 'react';
 import { getParcelSeasonOptions, getRecordedCropValue, getSeasonRecord, hasActualProduction, matchesSeasonFilter, normalizeSeasonalRecord, seasonOrder } from '../data/seasonalProduction';
 import { FarmParcel, SeasonalProductionRecord } from '../types';
+import { matchesWords } from '../data/aidPriority';
 import { useApp } from '../context/AppContext';
 import { isUserAuthorizedForBarangay } from '../data/barangays';
 import { calculateCropGrowthStage, SEED_TYPE_LABELS } from '../data/riceVarieties';
@@ -23,11 +24,12 @@ import {
   mergeCustomFieldValues,
   validateRequiredCustomFields
 } from './OfficeFormPrimitives';
-import { Save, Search, AlertTriangle, Loader2 } from 'lucide-react';
+import { Save, AlertTriangle, Loader2 } from 'lucide-react';
 
 interface CropPlantingModalProps {
   isOpen: boolean;
   onClose: () => void;
+  onSaved?: (parcel: FarmParcel) => void;
   initialParcel?: FarmParcel | null;
 }
 
@@ -42,6 +44,24 @@ const EMPTY_CROP_DATA = {
   targetYieldMt: ''
 };
 
+/** What the form shows for one season. A season that is already recorded opens with its own details. */
+function cropFor(parcel: FarmParcel, season: string, blank: typeof EMPTY_CROP_DATA): typeof EMPTY_CROP_DATA {
+  const record = season ? getSeasonRecord(parcel, season) : undefined;
+  if (!record) return { ...blank, croppingSeason: season };
+  const current = matchesSeasonFilter(parcel.croppingSeason || parcel.season || '', season);
+  const target = record.targetYieldMt === undefined && current ? parcel.targetYieldMt : record.targetYieldMt;
+  return {
+    croppingSeason: season,
+    breed: getRecordedCropValue(record.seedVariety),
+    seedType: getRecordedCropValue(record.seedType),
+    purpose: record.ecosystem ?? (current ? parcel.purpose || '' : ''),
+    irrigationAssociation: record.irrigationAssociation ?? (current ? parcel.irrigationAssociation || '' : ''),
+    sex: record.tenure ?? (current ? parcel.sex || '' : ''),
+    plantingDate: record.plantingDate,
+    targetYieldMt: target == null ? '' : String(target)
+  };
+}
+
 /**
  * Municipal Agriculture Office Crop Variety & Planting Schedule Form.
  * Shows the complete office-style crop entry form immediately on open with a
@@ -50,10 +70,12 @@ const EMPTY_CROP_DATA = {
 export const CropPlantingModal: React.FC<CropPlantingModalProps> = ({
   isOpen,
   onClose,
+  onSaved,
   initialParcel = null
 }) => {
   const {
     currentUser,
+    activeSeason,
     parcels,
     updateParcel,
     varieties,
@@ -65,13 +87,13 @@ export const CropPlantingModal: React.FC<CropPlantingModalProps> = ({
 
   const formSchema = useRegistryFormSchema();
   const [searchQuery, setSearchQuery] = useState('');
-  const [selectedFarmer, setSelectedFarmer] = useState('');
   const [selectedParcel, setSelectedParcel] = useState<FarmParcel | null>(null);
   const [manageType, setManageType] = useState<ManageType | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [customValues, setCustomValues] = useState<Record<string, string>>({});
 
+  const plain = (label: string) => label.replace(/^\d+\.\s*/, '');
   const sec3Label =
     formSchema.sections.find((s) => s.id === 'sec-crop')?.label ||
     '3. Variety, Irrigation & Tenure';
@@ -83,7 +105,9 @@ export const CropPlantingModal: React.FC<CropPlantingModalProps> = ({
   const [cropData, setCropData] = useState(EMPTY_CROP_DATA);
 
   const populateFromParcel = (parcel: FarmParcel) => {
-    setCropData({ ...EMPTY_CROP_DATA });
+    const farm = { ...EMPTY_CROP_DATA, purpose: parcel.purpose || parcel.ecosystem || '', irrigationAssociation: parcel.irrigationAssociation || '', sex: parcel.sex || '' };
+    const season = getParcelSeasonOptions([parcel], seasons).find((option) => matchesSeasonFilter(option, activeSeason)) || '';
+    setCropData(season ? cropFor(parcel, season, farm) : farm);
     setCustomValues(parcel.customFields || getParcelCustomFields(parcel.tagNumber));
   };
 
@@ -93,11 +117,9 @@ export const CropPlantingModal: React.FC<CropPlantingModalProps> = ({
     setIsSubmitting(false);
     setSearchQuery('');
     if (initialParcel) {
-      setSelectedFarmer(farmerKey(initialParcel));
       setSelectedParcel(initialParcel);
       populateFromParcel(initialParcel);
     } else {
-      setSelectedFarmer('');
       setSelectedParcel(null);
       setCropData({ ...EMPTY_CROP_DATA });
       setCustomValues({});
@@ -108,47 +130,21 @@ export const CropPlantingModal: React.FC<CropPlantingModalProps> = ({
     return parcels.filter((p) => !p.isArchived && isUserAuthorizedForBarangay(currentUser, p.barangay));
   }, [parcels, currentUser]);
 
-  const matchingFarmers = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    if (!q) return authorizedFarmers;
-    return authorizedFarmers.filter((p) => {
-      const fullName =
-        `${p.raiserName || ''} ${p.farmerFamilyName || ''} ${p.farmerGivenName || ''} ${p.farmerMiddleName || ''}`.toLowerCase();
-      const rsbsa = `${p.swineNameOrId || ''} ${p.rsbsa_no || ''}`.toLowerCase();
-      const tag = (p.tagNumber || '').toLowerCase();
-      const brgy = (p.barangay || '').toLowerCase();
-      return fullName.includes(q) || rsbsa.includes(q) || tag.includes(q) || brgy.includes(q);
-    });
-  }, [authorizedFarmers, searchQuery]);
+  const found = searchQuery.trim() ? authorizedFarmers.filter((p) => matchesWords(`${p.raiserName} ${p.barangay} ${p.tagNumber} ${p.swineNameOrId || ''}`, searchQuery)) : [];
 
   const handleSelectFarmer = (parcel: FarmParcel) => {
     setSelectedParcel(parcel);
     populateFromParcel(parcel);
+    setSearchQuery('');
     setError(null);
   };
 
-  const handleSeasonChange = (season: string) => {
-    const record = selectedParcel && season ? getSeasonRecord(selectedParcel, season) : undefined;
-    const parcelSeason = selectedParcel?.croppingSeason || selectedParcel?.season || '';
-    const isCurrent = record && (season ? matchesSeasonFilter(parcelSeason, season) : !parcelSeason);
-    const target = record?.targetYieldMt === undefined && isCurrent ? selectedParcel.targetYieldMt : record?.targetYieldMt;
-    setCropData((previous) => {
-      if (!record) {
-        const editingExisting = selectedParcel && previous.croppingSeason && getSeasonRecord(selectedParcel, previous.croppingSeason);
-        return { ...(editingExisting ? EMPTY_CROP_DATA : previous), croppingSeason: season };
-      }
-      return {
-        croppingSeason: season,
-        breed: getRecordedCropValue(record.seedVariety),
-        seedType: getRecordedCropValue(record.seedType),
-        purpose: record.ecosystem ?? (isCurrent ? selectedParcel.purpose : ''),
-        irrigationAssociation: record.irrigationAssociation ?? (isCurrent ? selectedParcel.irrigationAssociation || '' : ''),
-        sex: record.tenure ?? (isCurrent ? selectedParcel.sex : ''),
-        plantingDate: record.plantingDate,
-        targetYieldMt: target == null ? '' : String(target)
-      };
-    });
-  };
+  const handleSeasonChange = (season: string) => setCropData((previous) => {
+    if (!selectedParcel) return { ...previous, croppingSeason: season };
+    const leaving = previous.croppingSeason && getSeasonRecord(selectedParcel, previous.croppingSeason);
+    return cropFor(selectedParcel, season, leaving ? { ...EMPTY_CROP_DATA, purpose: previous.purpose, irrigationAssociation: previous.irrigationAssociation, sex: previous.sex } : previous);
+  });
+  const existing = selectedParcel && cropData.croppingSeason ? getSeasonRecord(selectedParcel, cropData.croppingSeason) : undefined;
 
   const phenology = useMemo(() => {
     return cropData.plantingDate && cropData.breed
@@ -249,6 +245,7 @@ export const CropPlantingModal: React.FC<CropPlantingModalProps> = ({
       await updateParcel(selectedParcel.tagNumber, updatedParcel);
       saveParcelCustomFields(selectedParcel.tagNumber, mergedCustomValues);
       onClose();
+      onSaved?.({ ...latestParcel, ...updatedParcel, harvestDate: seasonRecord.actualHarvestDate || phenology?.estimatedHarvestDate || '' });
     } catch (error) {
       setError(error?.message || 'Unable to save crop and planting details.');
     } finally {
@@ -261,10 +258,10 @@ export const CropPlantingModal: React.FC<CropPlantingModalProps> = ({
   return (
     <>
       <div className="fixed inset-0 z-50 bg-slate-900/55 flex items-center justify-center p-2 sm:p-4 overflow-y-auto">
-        <div className="bg-white border border-slate-300 rounded-lg w-full max-w-3xl shadow-xl overflow-hidden flex flex-col my-auto max-h-[95vh]">
+        <div className="easy-form bg-white border border-slate-300 rounded-lg w-full max-w-3xl shadow-xl overflow-hidden flex flex-col my-auto max-h-[95vh]">
           <OfficeModalHeader
-            title="Crop & Planting Record Form"
-            subtitle="Municipal Agriculture Office • Rice Variety, Irrigation & Planting Schedule"
+            title="Record planting"
+            subtitle="Choose the farm, then the rice variety and the planting date."
             onClose={onClose}
           />
 
@@ -277,120 +274,23 @@ export const CropPlantingModal: React.FC<CropPlantingModalProps> = ({
                 </div>
               )}
 
-              {/* Section 1: Clean Office Search + Dropdown Farmer Selector */}
-              <OfficeSectionCard
-                title="Registered Farmer"
-                rightContent={
-                  <span className="text-[11px] font-medium text-slate-600">
-                    {authorizedFarmers.length}{' '}
-                    {authorizedFarmers.length === 1 ? 'registered record' : 'registered records'}
-                  </span>
-                }
-              >
-                <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
-                  <div className="sm:col-span-5 space-y-1">
-                    <label className={OFFICE_LABEL_CLASS}>Search Filter</label>
-                    <div className="relative">
-                      <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                      <input
-                        type="text"
-                        value={searchQuery}
-                        onChange={(e) => setSearchQuery(e.target.value)}
-                        placeholder="Name, RSBSA No., or Barangay..."
-                        className={`${OFFICE_INPUT_CLASS} pl-8 pr-12`}
-                      />
-                      {searchQuery && (
-                        <button
-                          type="button"
-                          onClick={() => setSearchQuery('')}
-                          className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[11px] font-medium text-slate-500 hover:text-slate-800 cursor-pointer"
-                        >
-                          Clear
-                        </button>
-                      )}
-                    </div>
-                  </div>
-
-                  <div className="sm:col-span-7 space-y-1">
-                    <label className={OFFICE_LABEL_CLASS}>
-                      Select Registered Farmer <span className="text-red-600">*</span>
-                    </label>
-                    <select
-                      aria-label="Select Registered Farmer"
-                      value={selectedFarmer}
-                      onChange={(e) => {
-                        setSelectedFarmer(e.target.value);
-                        setSelectedParcel(null);
-                        setCropData({ ...EMPTY_CROP_DATA });
-                        setError(null);
-                      }}
-                      className={OFFICE_SELECT_CLASS}
-                    >
-                      <option value="">
-                        -- Select Registered Farmer ({groupFarmerParcels(matchingFarmers).length}) --
-                      </option>
-                      {groupFarmerParcels(matchingFarmers).map((p) => (
-                        <option key={farmerKey(p)} value={farmerKey(p)}>
-                          {p.raiserName} · {p.swineNameOrId === 'NO RSBSA' ? p.tagNumber : p.swineNameOrId}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                </div>
-
-                {searchQuery && matchingFarmers.length === 0 && (
-                  <p className="text-[11px] text-amber-700">
-                    No registered farmer matched &ldquo;{searchQuery}&rdquo;.
-                  </p>
-                )}
-
-                <label className="block space-y-1">
-                  <span className={OFFICE_LABEL_CLASS}>Select Farm <span className="text-red-600">*</span></span>
-                  <select aria-label="Select Farm" className={OFFICE_SELECT_CLASS} required disabled={!selectedFarmer}
-                    value={selectedParcel?.tagNumber || ''} onChange={event => {
-                      const parcel = authorizedFarmers.find(p => p.tagNumber === event.target.value && farmerKey(p) === selectedFarmer);
-                      if (parcel) handleSelectFarmer(parcel);
-                      else setSelectedParcel(null);
-                    }}>
-                    <option value="">Choose a farm parcel</option>
-                    {authorizedFarmers.filter(p => farmerKey(p) === selectedFarmer).map(p =>
-                      <option key={p.tagNumber} value={p.tagNumber}>{farmLabel(p)} · {p.barangay} · {p.tagNumber}</option>
-                    )}
-                  </select>
-                </label>
-
-                {selectedParcel && (
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 bg-slate-50 border border-slate-200 rounded-md px-3 py-2 text-[11px]">
-                    <div className="min-w-0">
-                      <span className="text-slate-500 block">Farmer Name</span>
-                      <span className="font-bold text-slate-900 truncate block">
-                        {selectedParcel.raiserName}
-                      </span>
-                    </div>
-                    <div className="min-w-0">
-                      <span className="text-slate-500 block">RSBSA No.</span>
-                      <span className="font-mono font-semibold text-slate-800 truncate block">
-                        {selectedParcel.swineNameOrId || 'NO RSBSA'}
-                      </span>
-                    </div>
-                    <div className="min-w-0">
-                      <span className="text-slate-500 block">Barangay</span>
-                      <span className="font-semibold text-slate-800 truncate block">
-                        {selectedParcel.barangay}
-                      </span>
-                    </div>
-                    <div>
-                      <span className="text-slate-500 block">Farm Area</span>
-                      <span className="font-semibold text-slate-800">
-                        {Number(selectedParcel.weightKg || selectedParcel.areaHa || 0).toFixed(2)} ha
-                      </span>
-                    </div>
-                  </div>
-                )}
+              <OfficeSectionCard title="Which farm?">
+                {selectedParcel ? <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-gov-green-soft p-3 text-sm">
+                  <p><strong className="block text-base">{selectedParcel.raiserName}</strong>{farmLabel(selectedParcel)}, {selectedParcel.barangay}, {Number(selectedParcel.weightKg || selectedParcel.areaHa || 0).toFixed(2)} ha</p>
+                  <button type="button" className="gov-btn gov-btn-secondary" onClick={() => { setSelectedParcel(null); setCropData({ ...EMPTY_CROP_DATA }); setCustomValues({}); setError(null); }}>Change farm</button>
+                </div> : <div className="text-sm">
+                  <label className="block font-semibold">Type the farmer’s name<input type="search" autoFocus value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} className={`${OFFICE_INPUT_CLASS} mt-1`} /></label>
+                  {searchQuery.trim() && <ul aria-label="Farms" className="mt-2 divide-y divide-gov-line rounded-lg border border-gov-line">{found.slice(0, 6).map((p) => <li key={p.tagNumber}>
+                    <button type="button" onClick={() => handleSelectFarmer(p)} className="w-full cursor-pointer px-3 py-2.5 text-left hover:bg-gov-green-soft"><strong>{p.raiserName}</strong>, {farmLabel(p)}, {p.barangay}, {Number(p.weightKg || p.areaHa || 0).toFixed(2)} ha</button></li>)}
+                    {!found.length && <li className="p-3">No farm matches. Check the spelling, or register the farmer first.</li>}
+                    {found.length > 6 && <li className="p-3 text-gov-muted">{found.length - 6} more. Type more of the name.</li>}</ul>}
+                </div>}
+                {existing && <p role="status" className="rounded-md bg-amber-50 p-3 text-sm text-amber-950">This farm already has a record for this season. Saving will update it.</p>}
               </OfficeSectionCard>
 
+              {selectedParcel && <>
               {/* Section 3: Variety, Irrigation & Tenurial Details */}
-              <OfficeSectionCard title={sec3Label}>
+              <OfficeSectionCard title={plain(sec3Label)}>
                 <div className="max-w-lg">
                   {formSchema.isVisible('crop-season') && (
                     <div style={{ order: formSchema.getFieldOrder('crop-season') }} className="space-y-1">
@@ -410,7 +310,7 @@ export const CropPlantingModal: React.FC<CropPlantingModalProps> = ({
                         onChange={(e) => handleSeasonChange(e.target.value)}
                         className={OFFICE_SELECT_CLASS}
                       >
-                        <option value="">-- Select / N/A --</option>
+                        <option value="">Choose, or leave blank</option>
                         {getParcelSeasonOptions(selectedParcel ? [selectedParcel] : [], seasons).map((seas) => (
                           <option key={seas} value={seas}>
                             {seas}
@@ -442,7 +342,7 @@ export const CropPlantingModal: React.FC<CropPlantingModalProps> = ({
                         onChange={(e) => setCropData({ ...cropData, breed: e.target.value })}
                         className={OFFICE_SELECT_CLASS}
                       >
-                        <option value="">-- Select / N/A --</option>
+                        <option value="">Choose, or leave blank</option>
                         {cropData.breed && !varieties.some((variety) => variety.name === cropData.breed) && <option>{cropData.breed}</option>}
                         {varieties.map((v) => (
                           <option key={v.name} value={v.name}>
@@ -467,7 +367,7 @@ export const CropPlantingModal: React.FC<CropPlantingModalProps> = ({
                         onChange={(e) => setCropData({ ...cropData, seedType: e.target.value })}
                         className={OFFICE_SELECT_CLASS}
                       >
-                        <option value="">-- Select / N/A --</option>
+                        <option value="">Choose, or leave blank</option>
                         <option value="INBRED">Inbred (RCEF)</option>
                         <option value="HYBRID">Hybrid</option>
                         <option value="UNKNOWN">UNKNOWN / Farmer Saved</option>
@@ -494,7 +394,8 @@ export const CropPlantingModal: React.FC<CropPlantingModalProps> = ({
                         onChange={(e) => setCropData({ ...cropData, purpose: e.target.value })}
                         className={OFFICE_SELECT_CLASS}
                       >
-                        <option value="">-- Select / N/A --</option>
+                        <option value="">Choose, or leave blank</option>
+                        {cropData.purpose && !ecosystems.includes(cropData.purpose) && <option>{cropData.purpose}</option>}
                         {ecosystems.map((eco) => (
                           <option key={eco} value={eco}>
                             {eco}
@@ -525,7 +426,8 @@ export const CropPlantingModal: React.FC<CropPlantingModalProps> = ({
                         }
                         className={OFFICE_SELECT_CLASS}
                       >
-                        <option value="">-- Select / N/A --</option>
+                        <option value="">Choose, or leave blank</option>
+                        {cropData.irrigationAssociation && !irrigationAssociations.includes(cropData.irrigationAssociation) && <option>{cropData.irrigationAssociation}</option>}
                         {irrigationAssociations.map((ia) => (
                           <option key={ia} value={ia}>
                             {ia}
@@ -552,7 +454,8 @@ export const CropPlantingModal: React.FC<CropPlantingModalProps> = ({
                         onChange={(e) => setCropData({ ...cropData, sex: e.target.value })}
                         className={OFFICE_SELECT_CLASS}
                       >
-                        <option value="">-- Select / N/A --</option>
+                        <option value="">Choose, or leave blank</option>
+                        {cropData.sex && !tenures.includes(cropData.sex) && <option>{cropData.sex}</option>}
                         {tenures.map((ten) => (
                           <option key={ten} value={ten}>
                             {ten}
@@ -575,7 +478,7 @@ export const CropPlantingModal: React.FC<CropPlantingModalProps> = ({
               </OfficeSectionCard>
 
               {/* Section 4: Planting Schedule & Automated Phenology Summary */}
-              <OfficeSectionCard title={sec4Label}>
+              <OfficeSectionCard title={plain(sec4Label)}>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                   {formSchema.isVisible('crop-planting-date') && (
                     <div style={{ order: formSchema.getFieldOrder('crop-planting-date') }} className="space-y-1">
@@ -679,6 +582,7 @@ export const CropPlantingModal: React.FC<CropPlantingModalProps> = ({
                   </OfficeSectionCard>
                 );
               })}
+              </>}
             </div>
 
             {/* Footer */}
@@ -686,7 +590,7 @@ export const CropPlantingModal: React.FC<CropPlantingModalProps> = ({
               <span className="text-[11px] font-medium text-slate-600">
                 {selectedParcel
                   ? `${selectedParcel.raiserName} · ${farmLabel(selectedParcel)}`
-                  : 'Select a registered farmer to enable saving'}
+                  : 'Choose a farm first'}
               </span>
 
               <div className="flex items-center gap-2 ml-auto">
@@ -715,7 +619,7 @@ export const CropPlantingModal: React.FC<CropPlantingModalProps> = ({
                   ) : (
                     <>
                       <Save className="w-3.5 h-3.5" />
-                      <span>Save Crop &amp; Planting Record</span>
+                      <span>Save planting</span>
                     </>
                   )}
                 </button>

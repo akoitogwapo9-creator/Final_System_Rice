@@ -2,6 +2,7 @@ import { farmerKey } from '../data/officeRegistry';
 import { HarvestWatch, LatestUpdates } from '../components/FieldActivity';
 import { isUserAuthorizedForBarangay } from '../data/barangays';
 import React, { useMemo, useState } from 'react';
+import { StartHere } from '../components/StartHere';
 import { useApp } from '../context/AppContext';
 import { BARANGAYS } from '../data/barangays';
 import { FarmParcel, Barangay, PortalTab } from '../types';
@@ -106,35 +107,6 @@ export const LftDashboardView: React.FC<LftDashboardViewProps> = ({
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
-              onClick={onOpenAddParcel}
-              className="gov-btn gov-btn-primary"
-            >
-              <Plus className="w-3.5 h-3.5 " />
-              <span>Register Rice Farm</span>
-            </button>
-
-            {onOpenCropPlanting && (
-              <button
-                type="button"
-                onClick={onOpenCropPlanting}
-                className="gov-btn gov-btn-secondary"
-              >
-                <Wheat className="w-3.5 h-3.5 text-gov-gold" />
-                <span>Crop &amp; Planting Form</span>
-              </button>
-            )}
-
-            <button
-              type="button"
-              onClick={() => onNavigateToTab('map')}
-              className="gov-btn gov-btn-secondary"
-            >
-              <Compass className="w-3.5 h-3.5 text-gov-muted" />
-              <span>GIS Map</span>
-            </button>
-
-            <button
-              type="button"
               onClick={() => onNavigateToTab('reports')}
               className="gov-btn gov-btn-primary"
             >
@@ -146,6 +118,7 @@ export const LftDashboardView: React.FC<LftDashboardViewProps> = ({
       </header>
 
       {/* 4-Column LFT Summary Strip */}
+      <StartHere isAdmin={false} onNavigate={onNavigateToTab} onRegister={onOpenAddParcel} onPlanting={onOpenCropPlanting} />
       <OfficeKpiStrip items={kpiItems} />
 
       <HarvestWatch parcels={lftParcels} onSelectParcel={onSelectParcel} />

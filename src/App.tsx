@@ -17,7 +17,7 @@ import { ParcelDetailModal } from './components/ParcelDetailModal';
 import { ParcelDetailErrorBoundary } from './components/ParcelDetailErrorBoundary';
 import { BarangayDetailModal } from './components/BarangayDetailModal';
 import { AddParcelModal } from './components/AddParcelModal';
-import { AfterRegistration } from './components/AfterRegistration';
+import { AfterPlanting, AfterRegistration } from './components/AfterRegistration';
 import { CropPlantingModal } from './components/CropPlantingModal';
 import { RegistryLogos, sidebarColor } from './components/InterfaceEditor';
 import { DaLogo, SilagoSeal, BagOngSilagoLogo, OfficialSealsTrio } from './components/Seals';
@@ -192,6 +192,9 @@ const AppContent: React.FC = () => {
   const [registered, setRegistered] = useState<FarmParcel>();
   const giveTo = (parcel: FarmParcel) => { setRegistered(undefined); setSelectedParcel(null); setReleaseTarget({ program: '', parcel: parcel.tagNumber }); setActiveTab('subsidies'); setViewMode('portal'); };
   const [isCropPlantingOpen, setIsCropPlantingOpen] = useState(false);
+  const [planted, setPlanted] = useState<FarmParcel>();
+  const [adviceFarm, setAdviceFarm] = useState('');
+  useEffect(() => { if (activeTab !== 'crop_advisor') setAdviceFarm(''); }, [activeTab]);
   const [cropTargetParcel, setCropTargetParcel] = useState<FarmParcel | null>(null);
   const [initialCoordsForAdd, setInitialCoordsForAdd] = useState<{
     lat: number;
@@ -913,7 +916,7 @@ const AppContent: React.FC = () => {
 
               {activeTab === 'harvest' && currentUser && <HarvestReadyView onSelectParcel={(parcel) => setSelectedParcel(parcel)} />}
               {activeTab === 'crop_health' && currentUser && <CropHealthView onOpenHarvest={() => setActiveTab('harvest')} />}
-              {activeTab === 'crop_advisor' && currentUser && <CropAdvisorView key={currentUser.id || currentUser.username} />}
+              {activeTab === 'crop_advisor' && currentUser && <CropAdvisorView key={currentUser.id || currentUser.username} farm={adviceFarm} />}
               {activeTab === 'activity' && currentUser && <div className="space-y-6"><ActivityLogView />{isCentralAdmin && <OfficeAuditView />}</div>}
               {activeTab === 'messages' && currentUser && <MessagesView box={messageBox} />}
 
@@ -1031,8 +1034,14 @@ const AppContent: React.FC = () => {
         onPlanting={() => { setCropTargetParcel(parcels.find((item) => item.tagNumber === registered.tagNumber) || registered); setRegistered(undefined); setIsCropPlantingOpen(true); }}
         onAnother={() => { setRegistered(undefined); setEditingParcel(null); setIsAddParcelOpen(true); }} />}
 
+      {currentUser && planted && <AfterPlanting parcel={planted} onClose={() => setPlanted(undefined)}
+        onAdvice={() => { setActiveTab('crop_advisor'); setAdviceFarm(planted.tagNumber); setPlanted(undefined); setViewMode('portal'); }}
+        onHarvests={() => { setPlanted(undefined); setActiveTab('harvest'); setViewMode('portal'); }}
+        onAnother={() => { setPlanted(undefined); setCropTargetParcel(null); setIsCropPlantingOpen(true); }} />}
+
       <CropPlantingModal
         isOpen={Boolean(currentUser) && isCropPlantingOpen}
+        onSaved={setPlanted}
         initialParcel={cropTargetParcel}
         onClose={() => {
           setIsCropPlantingOpen(false);
@@ -1068,6 +1077,7 @@ const AppContent: React.FC = () => {
       )}
 
       {/* Floating AI Chatbot Assistant (RiceSsistant - Role-restricted to Central Admin & LFT Field Officers) */}
+      <div hidden={isAddParcelOpen || isCropPlantingOpen}>
       <RiceSsistantChat
         viewMode={viewMode}
         activeTab={activeTab}
@@ -1104,6 +1114,7 @@ const AppContent: React.FC = () => {
           handleNavigateToPortalTab('map');
         }}
       />
+      </div>
     </div>
   );
 };

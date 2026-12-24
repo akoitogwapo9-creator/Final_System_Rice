@@ -26,6 +26,7 @@ export function DistributionBoard({ programs, program, onProgram, parcels, stock
 }) {
   const [search, setSearch] = useState('');
   const [shown, setShown] = useState([PAGE, PAGE]);
+  const [view, setView] = useState<'next' | 'received'>('next');
   const [error, setError] = useState('');
   const [barangay, setBarangay] = useState('');
   const board = useMemo(() => distributionBoard({ program, parcels, stock, ...sources }), [program, parcels, stock, sources.releases, sources.history, sources.claims]);
@@ -59,6 +60,8 @@ export function DistributionBoard({ programs, program, onProgram, parcels, stock
         signatories: ['Released by', 'Witnessed by', 'Approved by the Municipal Agriculturist'] });
     } catch (reason) { setError(reason instanceof Error ? reason.message : 'The sheet could not be printed.'); }
   };
+  // A search looks in both lists, so the answer to “did this farmer receive?” is always on screen.
+  const searching = !!search.trim();
   const more = (side: 0 | 1, total: number) => total > shown[side] && <button type="button" className="gov-btn gov-btn-secondary m-4" onClick={() => setShown((value) => value.map((count, index) => index === side ? count + 25 : count))}>Show more ({total - shown[side]} left)</button>;
 
   return <div className="space-y-6">
@@ -79,14 +82,19 @@ export function DistributionBoard({ programs, program, onProgram, parcels, stock
       {error && <p role="alert" className="mt-3 text-sm text-red-800">{error}</p>}
     </section>
 
-    <div className="grid max-w-3xl gap-3 sm:grid-cols-2"><label className="block text-sm font-semibold">Find a farmer<input type="search" placeholder="Name, barangay or receipt number" value={search} onChange={(event) => setSearch(event.target.value)} className={field} /></label>
-      <label className="block text-sm font-semibold">Barangay<select value={barangay} onChange={(event) => { setBarangay(event.target.value); setShown([PAGE, PAGE]); }} className={field}><option value="">All barangays</option>{board.barangays.map((row) => <option key={row.name}>{row.name}</option>)}</select></label></div>
+    <section aria-label="Farmers" className="rounded-lg border border-gov-line bg-white p-4 sm:p-5">
+      <div className="grid gap-3 sm:grid-cols-[2fr_1fr]"><label className="block text-sm font-semibold">Find a farmer<input type="search" placeholder="Type a name or receipt number" value={search} onChange={(event) => setSearch(event.target.value)} className={field} /></label>
+        <label className="block text-sm font-semibold">Barangay<select value={barangay} onChange={(event) => { setBarangay(event.target.value); setShown([PAGE, PAGE]); }} className={field}><option value="">All barangays</option>{board.barangays.map((row) => <option key={row.name}>{row.name}</option>)}</select></label></div>
+      {!searching ? <div className="mt-4 flex flex-wrap gap-2" role="group" aria-label="Choose the list">{([['next', 'Not yet received', board.next.length], ['received', 'Already received', board.received.length]] as const).map(([value, name, count]) =>
+        <button key={value} type="button" aria-pressed={view === value} className={`gov-btn min-h-11 ${view === value ? 'gov-btn-primary' : 'gov-btn-secondary'}`} onClick={() => setView(value)}>{name} ({count})</button>)}</div> :
+        !next.length && !received.length && <p role="status" className="mt-4 text-sm">No farmer in this program matches. Check the spelling, or register the farmer first.</p>}
+    </section>
 
-    <div className="grid items-start gap-6 lg:grid-cols-2">
-      <section aria-labelledby="next-title" className="overflow-hidden rounded-lg border border-gov-line bg-white">
+    <div className="space-y-6">
+      {(searching ? next.length > 0 : view === 'next') && <section aria-labelledby="next-title" className="overflow-hidden rounded-lg border border-gov-line bg-white">
         <div className="border-b border-gov-line p-4"><h2 id="next-title" className="text-lg font-bold">Not yet received ({board.next.length})</h2>
           <p className="text-sm text-gov-muted">{isAdmin ? 'In order of need. The same rules apply to everyone.' : 'Follow the list approved by the MAO.'}</p></div>
-        {!next.length ? <p className="p-4 text-sm">{board.next.length ? 'No one here matches. Check the other list.' : 'Everyone in this program has received.'}</p> :
+        {!next.length ? <p className="p-4 text-sm">{board.next.length ? 'No one in this barangay is waiting.' : 'Everyone in this program has received.'}</p> :
           <ol className="divide-y divide-gov-line">{next.slice(0, shown[0]).map((row) => <li key={row.key} className="flex items-start gap-3 p-4 text-sm">
             {isAdmin && <span className="w-8 shrink-0 text-lg font-bold tabular-nums text-gov-gold">{row.place}</span>}
             <div className="min-w-0 flex-1"><button type="button" title="See what this farmer received" className="cursor-pointer text-left text-base font-bold text-gov-green underline" onClick={() => onHistory(row.parcel)}>{row.parcel.raiserName}</button><span className="block text-gov-muted">{row.parcel.barangay}, {row.areaHa.toFixed(2)} ha</span>
@@ -94,23 +102,23 @@ export function DistributionBoard({ programs, program, onProgram, parcels, stock
               {isAdmin && board.reach !== null && row.status === 'Waiting' && row.place === board.reach && board.reach < waiting && <strong className="mt-1 block text-red-800">The stock runs out after this farmer.</strong>}</div>
             <button type="button" className={`gov-btn shrink-0 ${row.hold ? 'gov-btn-secondary' : 'gov-btn-primary'}`} onClick={() => onGive(row.key, row.parcel.tagNumber)}>{row.hold ? 'Check' : 'Give'}</button></li>)}</ol>}
         {more(0, next.length)}
-      </section>
-      <section aria-labelledby="received-title" className="overflow-hidden rounded-lg border border-gov-line bg-white">
+      </section>}
+      {(searching ? received.length > 0 : view === 'received') && <section aria-labelledby="received-title" className="overflow-hidden rounded-lg border border-gov-line bg-white">
         <div className="border-b border-gov-line p-4"><h2 id="received-title" className="text-lg font-bold">Already received ({board.received.length})</h2><p className="text-sm text-gov-muted">These farmers cannot receive again from this program.</p></div>
-        {!received.length ? <p className="p-4 text-sm">{board.received.length ? 'No one here matches. Check the other list.' : 'No one yet. The first farmer you give to will appear here.'}</p> :
+        {!received.length ? <p className="p-4 text-sm">{board.received.length ? 'No one in this barangay has received yet.' : 'No one yet. The first farmer you give to will appear here.'}</p> :
           <ul className="divide-y divide-gov-line">{received.slice(0, shown[1]).map((row) => <li key={row.key} className="flex items-start justify-between gap-3 p-4 text-sm">
             <div className="min-w-0">{row.parcel ? <button type="button" title="See what this farmer received" className="cursor-pointer text-left text-base font-bold text-gov-green underline" onClick={() => onHistory(row.parcel!)}>{row.name}</button> : <strong className="text-base">{row.name}</strong>}<span className="block text-gov-muted">{row.barangay}{!row.parcel && ', no longer in the active list'}</span>
               {row.items.map((item) => <span key={item.id} className="mt-1 block">{item.text}, {item.date || 'no date'}{item.receipt && `, receipt ${item.receipt}`}{item.ledger && <> <button type="button" className="cursor-pointer font-semibold text-gov-green underline" onClick={() => onReceipt(item.id)}>Print receipt</button></>}</span>)}</div>
             {row.partial && row.parcel && <button type="button" className="gov-btn gov-btn-secondary shrink-0" onClick={() => onGive(row.key, row.parcel!.tagNumber)}>Give the other item</button>}</li>)}</ul>}
         {more(1, received.length)}
-      </section>
+      </section>}
     </div>
 
-    <section aria-labelledby="share-title" className="rounded-lg border border-gov-line bg-white p-4 sm:p-5">
-      <h2 id="share-title" className="text-lg font-bold">Is every barangay getting its share?</h2>
+    <details className="rounded-lg border border-gov-line bg-white p-4 sm:p-5">
+      <summary className="cursor-pointer font-semibold text-gov-green">Is every barangay getting its share?</summary>
       <ul className="mt-3 grid gap-x-10 sm:grid-cols-2">{board.barangays.map((row) => { const share = Math.round(row.received / row.farmers * 100); return <li key={row.name} className="border-b border-gov-line py-3 text-sm">
         <div className="flex justify-between gap-3"><strong>{row.name}</strong><span className="tabular-nums">{row.received} of {row.farmers} farmers, {share}%</span></div>
         <div aria-hidden="true" className="mt-2 h-2 overflow-hidden rounded bg-slate-200"><div className="h-full bg-gov-green" style={{ width: `${share}%` }} /></div></li>; })}</ul>
-    </section>
+    </details>
   </div>;
 }

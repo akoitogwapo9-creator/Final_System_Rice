@@ -1081,3 +1081,7 @@ textarea:focus {
 @media (prefers-reduced-motion: reduce) {
   .chart-sweep, .chart-grow-x, .chart-grow-y, .chart-draw, .chart-fade, .rice-grow, .rice-sway, .rice-plant:hover .rice-sway { animation: none; }
 }
+
+/* Larger, calmer text for the two main entry forms. */
+.easy-form form :is(label, input, select, textarea, label > span, dt, dd, p, li, button):not([class*="text-lg"], .text-base) { font-size: 0.875rem; line-height: 1.4; }
+.easy-form form h3 { font-size: 1rem; letter-spacing: 0; text-transform: none; }

@@ -212,7 +212,42 @@ try {
     await page.getByRole('heading', { name: 'Barangay Coverage Ranking' }).evaluate(node => node.scrollIntoView({ block: 'center' }));
     await shot('dashboard-lower');
 
+    await page.getByRole('heading', { name: 'What do you want to do?' }).waitFor();
     const open = async name => { if (width < 1024) await page.getByTitle('Open Navigation Menu').click(); await page.locator('aside').getByRole('button', { name }).click(); };
+    // Registration asks for the name first, without repeated N/A boxes or a chat button over the form.
+    await page.getByRole('button', { name: 'Register a farmer or a farm' }).click();
+    await page.getByPlaceholder('e.g. ALAS').waitFor();
+    assert.equal(await page.getByRole('checkbox', { name: /N\/A/ }).count(), 0, 'Optional fields still ask for N/A');
+    const top = async field => (await page.locator('[data-registration="' + field + '"]').boundingBox()).y;
+    assert.ok(await top('reg-family-name') < await top('reg-rsbsa'), 'The codes come before the name');
+    await shot('register');
+    await page.getByPlaceholder('e.g. ALAS').fill('Reyes');
+    await page.getByPlaceholder('e.g. MARIO').fill('Ana ' + width);
+    await page.getByRole('button', { name: 'Next: Farm location' }).click();
+    await page.locator('form').getByLabel('Ecosystem').waitFor();
+    await fits('Registration');
+    await shot('register-farm');
+    await page.getByRole('button', { name: 'Close form' }).click();
+    // Planting: one search, the farm's own details filled in, then a clear next step.
+    await page.getByRole('button', { name: 'Record what was planted' }).click();
+    const planting = page.locator('.easy-form');
+    await planting.getByLabel('Type the farmer’s name').fill('sample050');
+    await planting.getByRole('button', { name: /^SAMPLE050/ }).click();
+    assert.match(await planting.getByLabel('Cropping Season').inputValue(), /2027|2026/);
+    assert.ok(await planting.locator('select').evaluateAll(list => list.some(node => node.value === 'Irrigated Lowland (NIA)')), 'The known water source is not filled in');
+    await planting.getByLabel(/Variety/).selectOption({ index: 1 });
+    await planting.locator('input[type="date"]').fill(day(-20));
+    await fits('Planting');
+    await shot('planting');
+    const plantedRow = farmers.find(row => row.id === 'TEST-50'), beforePlanting = { ...plantedRow };
+    await planting.getByRole('button', { name: 'Save planting' }).click();
+    const plantedBox = page.getByRole('dialog', { name: 'Planting saved: SAMPLE050, FARMER' });
+    await plantedBox.getByText('Expected harvest:').waitFor();
+    await shot('planted');
+    await plantedBox.getByRole('button', { name: /^Fertilizer and pest advice/ }).click();
+    await page.getByRole('heading', { name: 'Fertilizer for this farm' }).waitFor();
+    await page.getByText('SAMPLE050, FARMER').first().waitFor();
+    Object.assign(plantedRow, beforePlanting);
     await open('Assistance Programs');
     await page.getByRole('table', { name: 'Programs' }).getByText('1 of 230').waitFor();
     assert.equal(await page.locator('main').evaluate(node => node.parentElement.scrollTop), 0, 'A page opens scrolled down');
@@ -288,14 +323,17 @@ try {
     await page.getByRole('button', { name: 'Back to the list' }).click();
     // One page shows who received, who is next, and each barangay's share.
     await page.getByRole('heading', { name: 'Not yet received (229)' }).waitFor();
+    await page.getByRole('button', { name: 'Already received (1)' }).click();
     await page.getByRole('heading', { name: 'Already received (1)' }).waitFor();
+    assert.equal(await page.getByRole('heading', { name: /^Not yet received/ }).count(), 0, 'Two lists show at once');
+    await page.getByRole('button', { name: 'Not yet received (229)' }).click();
     await page.getByText('Enough for the next 100 farmers.').waitFor();
+    await page.getByText('Is every barangay getting its share?').click();
     await page.getByText('1 of 46 farmers, 2%').waitFor();
     await page.getByText('1 farmer received today.').waitFor();
     await page.getByRole('button', { name: 'Print signing sheet (100)' }).click();
     assert.equal(await page.frameLocator('iframe[title="Release Day Signing Sheet"]').locator('tbody tr').count(), 100);
     await page.getByRole('combobox', { name: 'Barangay', exact: true }).selectOption('Tubod');
-    await page.getByText('No one here matches', { exact: false }).waitFor({ state: 'hidden' });
     assert.equal(await page.locator('ol li').filter({ hasText: 'Catmon' }).count(), 0);
     await page.getByRole('combobox', { name: 'Barangay', exact: true }).selectOption('');
     await fits('Distribution board');
@@ -723,6 +761,15 @@ try {
     assert.equal(await page.getByLabel('Headline', { exact: true }).inputValue(), 'Rice help for Silago ' + width);
     // Before the SQL is run, edits and photos still reach the public page.
     oldDatabase = true;
+    // Saved photos that never reached the public page go out by themselves when the editor opens.
+    await page.reload();
+    if (width < 1024) await page.getByTitle('Open Navigation Menu').click();
+    await page.getByRole('button', { name: 'Landing Page', exact: true }).click();
+    await page.getByText('The public page was behind, so it was updated.', { exact: false }).waitFor();
+    if (width < 1280) await page.getByRole('button', { name: 'Preview', exact: true }).click();
+    await page.getByText('Farmers see exactly this.').waitFor();
+    await shot('manager-same');
+    if (width < 1280) await page.getByRole('button', { name: 'Edit', exact: true }).click();
     await pick('Photo gallery');
     await page.getByLabel('Upload photos').setInputFiles('public/assets/silago_seal.png');
     await page.getByText('2 of 12 photos').waitFor();
