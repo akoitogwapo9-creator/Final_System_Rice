@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { blockOrder, changedOnly, LANDING_BLOCKS } from '../src/data/landingContent.ts';
+import { blockOrder, changedOnly, LANDING_BLOCKS, popularRice } from '../src/data/landingContent.ts';
 import { noticeProblem, noticeState } from '../src/data/announcements.ts';
 import { DEFAULT_LEGAL_DECREES, publicDecrees } from '../src/data/legalDecrees.ts';
 
@@ -10,6 +10,12 @@ test('the page order survives missing, repeated and unknown parts', () => {
   const moved = ['laws', ...LANDING_BLOCKS.filter((id) => id !== 'laws')];
   assert.deepEqual(blockOrder(moved), moved);
   assert.deepEqual(blockOrder(moved.filter((id) => id !== 'gallery')), moved);
+});
+
+test('the variety list ignores broken counts', () => {
+  assert.deepEqual(popularRice(null), { farmers: 0, varieties: [] });
+  assert.deepEqual(popularRice({ farmers: 1, varieties: [null, { name: ' ', farmers: 2 }, { name: 'B', farmers: 0 }, { name: 'NSIC Rc 222', farmers: 4, received: 'x', yield: null }] }),
+    { farmers: 4, varieties: [{ name: 'NSIC Rc 222', farmers: 4, received: 0, yield: null }] });
 });
 
 test('only real changes are published', () => {

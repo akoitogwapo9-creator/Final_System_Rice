@@ -2,6 +2,7 @@
 export const LANDING_SECTIONS = [
   ['programs', 'Open assistance programs'],
   ['advice', 'Seed, fertilizer and pest advice'],
+  ['varieties', 'Most planted rice varieties'],
   ['totals', 'Farmer, lot and hectare totals'],
   ['weather', 'Farm weather'],
   ['harvest', 'Harvest date estimate'],
@@ -48,6 +49,16 @@ export function publicPrograms(value: unknown): PublicProgram[] {
       date: /^\d{4}-\d{2}-\d{2}$/.test(item.date) ? item.date : '', venue: text(item.venue, 160), bring: text(item.bring, 300), open: item.status === 'Active'
     }];
   }).sort((a, b) => Number(b.open) - Number(a.open) || (a.date || '9999').localeCompare(b.date || '9999'));
+}
+
+export interface PopularVarieties { farmers: number; varieties: { name: string; farmers: number; received: number; yield: number | null }[] }
+
+/** Checks the counts sent by the database before they are shown. */
+export function popularRice(value: unknown): PopularVarieties {
+  const data = value as Partial<PopularVarieties> | null, count = (number: unknown) => Number.isFinite(Number(number)) ? Math.max(0, Number(number)) : 0;
+  const varieties = (Array.isArray(data?.varieties) ? data.varieties : []).flatMap((row) => text(row?.name, 60) && count(row.farmers) ?
+    [{ name: text(row.name, 60), farmers: count(row.farmers), received: count(row.received), yield: count(row.yield) || null }] : []);
+  return { farmers: Math.max(count(data?.farmers), ...varieties.map((row) => row.farmers)), varieties };
 }
 
 export interface LandingPhoto { id: string; url: string; title: string; text: string; tag: string }
@@ -98,7 +109,7 @@ export function moveItem<T>(list: T[], index: number, step: number): T[] {
 }
 
 /** Parts of the page the office can put in another order. The headline stays first and the contact details stay last. */
-export const LANDING_BLOCKS = ['programs', 'advice', 'board', 'progress', 'assistance', 'about', 'gallery', 'videos', 'barangays', 'laws'] as const;
+export const LANDING_BLOCKS = ['programs', 'advice', 'varieties', 'board', 'progress', 'assistance', 'about', 'gallery', 'videos', 'barangays', 'laws'] as const;
 export type LandingBlock = typeof LANDING_BLOCKS[number];
 
 /** The saved order, with anything missing or unknown put right. */

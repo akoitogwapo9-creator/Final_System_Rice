@@ -8,6 +8,7 @@ import { LandingPreview } from '../components/LandingPreview';
 import { LandingContentEditor, PublicPageStatus } from '../components/LandingContentEditor';
 import { LandingMediaEditor, mediaProblem } from '../components/LandingMediaEditor';
 import { LandingBarangays, LogoRow } from '../components/LandingControls';
+import { usePopularRice } from '../components/PopularRice';
 import { UpdatesEditor } from '../components/UpdatesEditor';
 import { uploadHeroBackgroundImage } from '../components/HeroBackgroundEditor';
 import { facebookUrl, officeFields } from '../components/PublicOffice';
@@ -24,6 +25,7 @@ const SECTIONS = {
   updates: ['Updates for farmers', 'Notices beside the headline: release days, meetings and warnings.'],
   programs: ['Open assistance programs', 'What will be given, when and where.'],
   advice: ['Seed, fertilizer and pest advice', 'The guide farmers use to choose seed, compute fertilizer and check pests.'],
+  varieties: ['Most planted rice varieties', 'The five varieties planted by the most farmers.'],
   board: ['Totals, weather and harvest', 'Registry totals, farm weather and the harvest date estimate.'],
   progress: ['How many farmers have received', 'Counts for each open program. No names are shown.'],
   assistance: ['How to get seed and fertilizer', 'The steps a farmer follows, and who goes first.'],
@@ -62,6 +64,14 @@ const photosIn = (config: Partial<LandingPageConfig>) => [config.aboutImage, ...
 function Switch({ name, on, onChange }: { name: string; on: boolean; onChange: (on: boolean) => void }) {
   return <button type="button" role="switch" aria-checked={on} aria-label={`Show ${name}`} title={on ? 'Shown to the public. Click to hide.' : 'Hidden. Click to show.'} onClick={() => onChange(!on)}
     className={`cursor-pointer rounded-md p-2 ${on ? 'text-gov-green hover:bg-gov-green-soft' : 'text-gov-muted hover:bg-gov-canvas'}`}>{on ? <Eye className="h-4 w-4" /> : <EyeOff className="h-4 w-4" />}</button>;
+}
+
+function PopularList() {
+  const data = usePopularRice();
+  if (data === undefined) return <p className="text-sm">Counting the farm records…</p>;
+  if (!data) return <p role="status" className="rounded-md bg-amber-100 p-3 text-sm text-amber-950">The counts are not ready, so farmers do not see this section. Run the newest SUPABASE_UPDATE.sql once in the Supabase SQL Editor.</p>;
+  if (!data.varieties.length) return <p className="text-sm">No rice variety is recorded yet, so farmers do not see this section.</p>;
+  return <ol className="divide-y divide-gov-line border-y border-gov-line text-sm">{data.varieties.map((row) => <li key={row.name} className="flex justify-between gap-3 py-2"><strong>{row.name}</strong><span>{row.farmers} {row.farmers === 1 ? 'farmer' : 'farmers'}</span></li>)}</ol>;
 }
 
 /** One place for everything on the public page. Only the Central Admin can open it; the public page itself is view only. */
@@ -216,6 +226,7 @@ export function LandingManagerView({ part, onPart, onOpen, onOpenLogos }: { part
         <p className="text-sm">No program is shown to the public now.</p>}
       <p className="text-sm">Add, edit or delete these in Assistance Programs. Turn on “Show on the landing page” in the program.</p>{go('aid_programs', 'Open Assistance Programs')}</>,
     advice: <><p className="text-sm">The advice comes from PhilRice guides built into the system. The mark “Available at the office” follows your stock.</p>{go('aid_stock', 'Open Seed & Fertilizer Stock')}</>,
+    varieties: <><PopularList /><p className="text-sm">The list comes from the rice variety in each farm record and updates on its own. To correct it, edit the variety in Rice Farm Records.</p>{go('eartags', 'Open Rice Farm Records')}</>,
     board: <><fieldset className="space-y-3"><legend className={label}>Choose what to show</legend>{BOARD_PARTS.map(([key, name]) => <label key={key} className="flex items-center gap-3 text-sm"><input type="checkbox" className="h-4 w-4 accent-gov-green" checked={showsSection(form.sections, key)}
       onChange={(event) => setLanding({ sections: { ...form.sections, [key]: event.target.checked } })} />{name}</label>)}</fieldset><p className="text-sm">The numbers come from Rice Farm Records and the weather service. They update on their own.</p></>,
     progress: <><p className="text-sm">The counts come from Give Seed &amp; Fertilizer and update after each release.</p>{go('subsidies', 'Open Give Seed & Fertilizer')}</>,

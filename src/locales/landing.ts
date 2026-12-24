@@ -80,6 +80,14 @@ export const CEBUANO: Record<string, string> = {
   'Names are not shown here to protect the farmers. If you think your record is wrong, ask your LFT or visit the Municipal Agriculture Office.': 'Dili ipakita dinhi ang mga ngalan aron mapanalipdan ang mga mag-uuma. Kon sayop ang imong rekord, pangutan-a ang LFT o duawa ang Municipal Agriculture Office.',
 
   // Crop advice
+  'Most planted rice varieties': 'Mga barayti sa humay nga pinakadaghan og nagtanom',
+  'Counted from the farm records of Silago farmers.': 'Giihap gikan sa mga rekord sa uma sa mga mag-uuma sa Silago.',
+  'The most planted is not always the best for your field. Ask your LFT before you choose a seed.':
+    'Ang pinakadaghan og nagtanom dili kanunay ang pinakamaayo sa imong uma. Pangutan-a una ang inyong LFT sa dili pa mopili og binhi.',
+  'farmer planted this': 'ka mag-uuma ang nagtanom niini',
+  'farmers planted this': 'ka mag-uuma ang nagtanom niini',
+  'Received this seed from the office:': 'Nakadawat niini nga binhi gikan sa opisina:',
+  'Average harvest in tons per hectare:': 'Kasagarang ani sa tonelada matag ektarya:',
   'What does your rice need now?': 'Unsay kinahanglan sa imong humay karon?',
   'In rainy months, choose rice that will not fall over and use less fertilizer.': 'Sa ting-uwan, pilia ang humay nga dili dali matumba ug kunhori ang abono.',
   'In sunny months, rice makes better use of fertilizer. Make sure there is enough water.': 'Sa ting-init, mas magamit sa humay ang abono. Siguroha nga igo ang tubig.',

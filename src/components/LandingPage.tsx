@@ -1,4 +1,5 @@
 import { FairShare } from './FairShare';
+import { PopularRice } from './PopularRice';
 import { OpenPrograms } from './OpenPrograms';
 import { AboutRegistry, PhotoGallery, VideoList } from './LandingMedia';
 import { blockOrder, DEFAULT_ASSISTANCE_INTRO, DEFAULT_PRIORITY_NOTE, landingSteps, publicPrograms, showsSection } from '../data/landingContent';
@@ -148,6 +149,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
   const blocks: Record<LandingBlock, React.ReactNode> = {
     programs: showPrograms && <OpenPrograms value={published.programs} language={language} />,
     advice: show('advice') && <FarmerAdvice language={language} />,
+    varieties: show('varieties') && <PopularRice language={language} />,
     board: <FarmerBoard language={language} sections={landingPageConfig.sections} />,
     progress: show('progress') && <FairShare language={language} />,
     assistance: show('assistance') && <section id="assistance" className="mx-auto mt-12 w-full max-w-7xl scroll-mt-24 px-4 sm:px-6">

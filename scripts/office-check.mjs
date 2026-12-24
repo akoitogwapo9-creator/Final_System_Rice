@@ -39,6 +39,7 @@ const calls = {
   registry_staff_account: { id: 'admin', role: 'Central Admin', name: 'Sample Admin', title: 'Municipal Agriculturist' },
   public_inputs_available: [{ item: 'UREA', category: 'Fertilizer' }, { item: 'NSIC RC 222', category: 'Seed' }],
   public_distribution_progress: [{ title: program.title, category: program.category, season: program.season, status: 'Active', barangays: barangays.map((name, i) => ({ name, farmers: 46, received: i * 9 })) }],
+  public_popular_varieties: { farmers: 180, varieties: [{ name: 'NSIC Rc 222', farmers: 96, received: 40, yield: 5.1 }, { name: 'NSIC Rc 216', farmers: 51, received: 0, yield: 4.4 }, { name: 'PSB Rc 18', farmers: 1, received: 0, yield: null }] },
   rice_public_totals: { farmers: 230, parcels: 230, hectares: 427.8, updated: day(-1) }
 };
 const writes = [], photos = [], files = [];
@@ -158,6 +159,11 @@ try {
     await advice.getByRole('heading', { name: 'Golden kuhol' }).waitFor();
     await advice.evaluate(node => node.scrollIntoView());
     await shot('advice-pest', true);
+    const popular = page.locator('#popular-rice');
+    await popular.getByRole('listitem').first().getByText('NSIC Rc 222').waitFor();
+    await popular.getByText('1 farmer planted this').waitFor();
+    await popular.evaluate(node => node.scrollIntoView());
+    await shot('popular-rice');
     await page.getByRole('heading', { name: 'How many farmers have received?' }).waitFor();
     await page.getByText('/ 230 farmers have received').waitFor();
     await page.locator('#distribution').evaluate(node => node.scrollIntoView());
@@ -501,6 +507,10 @@ try {
     await seen(() => preview.getByRole('heading', { name: 'Rice help for Silago ' + width }).waitFor());
     await fits('Landing Page editor');
     await shot('manager');
+    // The variety list is counted from the records and can be hidden like the other parts.
+    await pick('Most planted rice varieties');
+    await page.locator('main').getByText('96 farmers', { exact: true }).waitFor();
+    await seen(() => preview.locator('#popular-rice').getByText('NSIC Rc 216').waitFor());
     // Updates can be added, edited and deleted.
     await pick('Updates for farmers');
     await page.getByRole('button', { name: 'Add an update' }).click();
