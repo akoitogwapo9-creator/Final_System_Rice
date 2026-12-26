@@ -15,7 +15,7 @@ export function FarmerBoard({language,sections,board:saved}:{language:Language;s
  const show=(id:LandingSection)=>showsSection(sections,id);
  const t=(text:string)=>landingText(language,text);
  const flags=(d:Day)=>weatherFlags(d).split(' / ').map(t).join(' / ');
- const [stats,setStats]=useState<{farmers:number;parcels:number;hectares:number;updated:string}|null>(null);
+ const [stats,setStats]=useState<{farmers:number;parcels:number;hectares:number|null;updated:string|null}|null>(null);
  const [live,setLive]=useState(false);
  const [name,setName]=useState(BARANGAYS[0].name);
  const [date,setDate]=useState('');
@@ -50,7 +50,7 @@ export function FarmerBoard({language,sections,board:saved}:{language:Language;s
          {[[stats?.farmers,t('Farmers')],[stats?.parcels,t('Farm lots')],[stats?.hectares,t('Hectares')]].map(([v,label])=>
            <div key={label}><dt className="text-sm text-emerald-100">{label}</dt><dd className="text-xl sm:text-3xl font-semibold">{v??'—'}</dd></div>)}
        </dl>
-       <p className="mt-4 text-sm text-emerald-100">{stats&&live&&<span className="mr-2 inline-flex items-center gap-1.5 font-semibold text-white"><span aria-hidden="true" className="h-2 w-2 rounded-full bg-lime-300 motion-safe:animate-pulse"/>{t('Live')}</span>}{stats?t('Active registry · Last farm update')+' '+new Date(stats.updated).toLocaleDateString('en-PH'):t('Registry totals unavailable')}</p>
+       <p className="mt-4 text-sm text-emerald-100">{stats&&live&&<span className="mr-2 inline-flex items-center gap-1.5 font-semibold text-white"><span aria-hidden="true" className="h-2 w-2 rounded-full bg-lime-300 motion-safe:animate-pulse"/>{t('Live')}</span>}{!stats?t('Registry totals unavailable'):stats.updated?t('Active registry · Last farm update')+' '+new Date(stats.updated).toLocaleDateString('en-PH'):t('No farms recorded yet')}</p>
      </div>
      <BoardPhotos board={board} language={language}/>
    </div>}

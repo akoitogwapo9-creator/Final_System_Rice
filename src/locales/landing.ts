@@ -157,6 +157,7 @@ export const CEBUANO: Record<string, string> = {
   'Farm lots': 'Mga luna',
   'Hectares': 'Ektarya',
   'Active registry · Last farm update': 'Aktibo nga rehistro · Kataposang update sa uma',
+  'No farms recorded yet': 'Wala pay uma nga narehistro',
   'Registry totals unavailable': 'Dili makuha ang kinatibuk-an sa rehistro',
   'Illustration of rice paddies and hills at sunrise': 'Hulagway sa basakan ug kabungtoran sa pagsubang sa adlaw',
   'Farm weather': 'Panahon sa uma',

@@ -1,3 +1,4 @@
+import { signInMessage } from '../utils/signInMessage';
 import {GoogleLogin,pendingFactor} from './StaffSecurity';
 import React, { useState, useEffect, useId } from 'react';
 import { useApp } from '../context/AppContext';
@@ -113,7 +114,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({ isOpen, onClose, onSucce
         const wait = recordLoginFailure();
         setError(wait > 0 ? `Too many failed attempts. Locked for ${wait}s.` : error.message);
       } else {
-        setError(error instanceof Error && error.message.startsWith('Too many attempts') ? error.message : 'Unable to sign in. Check your connection and try again.');
+        setError(signInMessage(error));
       }
     } finally {
       setIsSubmittingLogin(false);
