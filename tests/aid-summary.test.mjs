@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { amountNeeded, barangayTotals, supplyPlan } from '../src/data/aidSummary.ts';
+import { barangayTotals, supplyPlan } from '../src/data/aidSummary.ts';
 import { farmerAid } from '../src/data/aidPriority.ts';
 import { distributionBoard } from '../src/data/distributionBoard.ts';
 
@@ -9,9 +9,11 @@ const none = { releases: [], history: [], claims: [] };
 const program = (id, date, extra = {}) => ({ id, title: id, category: 'Seedlings / Seeds', targetBarangay: 'All Barangays', defaultQuantity: '2 bags / ha', distributionDate: date, ...extra });
 
 test('the need follows the program rate and names farms without a size', () => {
-  assert.deepEqual(amountNeeded('2 bags / ha', [{ parcel: farm('A', 1) }, { parcel: farm('B', 0.5) }, { parcel: farm('C', 0) }]), { unit: 'bag', amount: 3, unknown: 1 });
-  assert.deepEqual(amountNeeded('1 pack', [{ parcel: farm('A', 0) }]), { unit: 'pack', amount: 1, unknown: 0 });
-  assert.equal(amountNeeded('As approved', [{ parcel: farm('A', 1) }]), null);
+  const need = (defaultQuantity, sizes, rules) => { const [row] = supplyPlan({ ...none, parcels: sizes.map((size, i) => farm('F' + i, size)), stock: [], programs: [program('P', '', { defaultQuantity, rules })] }); return [row.unit, row.need, row.unknown]; };
+  assert.deepEqual(need('2 bags / ha', [1, 0.5, 0]), ['bag', 3, 1]);
+  assert.deepEqual(need('2 bags / ha', [1, 1.3, 40], { maxPerFarmer: 2 }), ['bag', 4, 1]);
+  assert.deepEqual(need('1 pack', [1]), ['pack', 1, 0]);
+  assert.deepEqual(need('As approved', [1]), ['', null, 0]);
 });
 
 test('programs share one supply, earliest release first', () => {

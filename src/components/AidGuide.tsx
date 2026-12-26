@@ -10,7 +10,7 @@ const GUIDES: Record<Page, { steps: string[]; fair: string }> = {
     fair: 'Every delivery and release is listed below with the staff who recorded it. Print the inventory and compare it with the actual count.'
   },
   aid_priority: {
-    steps: ['Choose the program, type how many farmers can be served, then click Prioritize.', 'Read “Give first”. The reason is written beside each name.', 'Look into the names under “Check first” before giving.', 'Print the list and have the MAO sign it.'],
+    steps: ['Choose the program and click Prioritize. The list uses the stock on hand and gives each barangay a fair share.', 'Read “Give first”. Each line shows the amount and the reason.', 'Settle the names under “Check first”, such as a very large farm area.', 'Click Change only when the rules are not enough. Your name and reason are saved.', 'Print the list and have the MAO sign it. Then save each release in Give.'],
     fair: 'Every farmer gets points from the same rules. Name, sex, age and barangay do not add points. Open “How is the order decided?” to show anyone the rules.'
   },
   subsidies: {

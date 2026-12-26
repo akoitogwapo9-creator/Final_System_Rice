@@ -1,32 +1,20 @@
 import type { FarmParcel } from '../types';
-import { suggestedAmount } from './aidPriority.ts';
 import type { AidSources } from './aidPriority.ts';
+import type { AidRules, PriorityChange } from './aidRules.ts';
+import { programUnit, stockCategory } from './allocation.ts';
 import { distributionBoard } from './distributionBoard.ts';
 
 export type StockLine = { item: string; category: string; unit: string; quantity: number };
-export type SupplyProgram = { id: string; title: string; category: string; targetBarangay: string; defaultQuantity: string; distributionDate?: string };
-
-const UNITS = ['bag', 'kg', 'pack', 'L'];
-export const programUnit = (rate: string) => UNITS.find((unit) => suggestedAmount(rate, 1, unit) !== null) || '';
-const area = (parcel: FarmParcel) => Number(parcel.areaHa || parcel.weightKg || 0);
-
-/** What a group of farmers needs at the program's rate. Farmers without a farm size cannot be counted when the rate is per hectare. */
-export function amountNeeded(rate: string, rows: { parcel: FarmParcel }[]) {
-  const unit = programUnit(rate);
-  if (!unit) return null;
-  const amounts = rows.map((row) => suggestedAmount(rate, area(row.parcel), unit));
-  return { unit, amount: amounts.reduce<number>((sum, value) => sum + (value || 0), 0), unknown: amounts.filter((value) => value === null).length };
-}
-
-const stockCategory = (category: string) => category === 'Fertilizer' ? 'Fertilizer' : category === 'Seedlings / Seeds' ? 'Seed' : '';
+export type SupplyProgram = { id: string; title: string; category: string; targetBarangay: string; defaultQuantity: string; distributionDate?: string; rules?: Partial<AidRules> };
 
 /** Stock against the farmers still waiting in each open program. Programs that use the same supply share it, earliest release day first. */
-export function supplyPlan({ programs, parcels, stock, ...sources }: AidSources & { programs: SupplyProgram[]; parcels: FarmParcel[]; stock: StockLine[] }) {
+export function supplyPlan({ programs, parcels, stock, changes, ...sources }: AidSources & { changes?: PriorityChange[]; programs: SupplyProgram[]; parcels: FarmParcel[]; stock: StockLine[] }) {
   const left = new Map<string, number>();
   for (const line of stock) left.set(line.category + line.unit, (left.get(line.category + line.unit) || 0) + Math.max(0, Number(line.quantity)));
   return [...programs].sort((a, b) => (a.distributionDate || '9999').localeCompare(b.distributionDate || '9999')).map((program) => {
-    const waiting = distributionBoard({ program, parcels, stock, ...sources }).next;
-    const need = amountNeeded(program.defaultQuantity, waiting);
+    const waiting = distributionBoard({ program, parcels, stock, changes, ...sources }).next;
+    const unit = programUnit(program.defaultQuantity);
+    const need = unit && { unit, amount: waiting.reduce((sum, row) => sum + (row.amount || 0), 0), unknown: waiting.filter((row) => row.amount === null).length };
     const category = stockCategory(program.category);
     if (!need || !category) return { program, farmers: waiting.length, unit: '', need: null, ready: null, short: null, unknown: 0 };
     const key = category + need.unit;

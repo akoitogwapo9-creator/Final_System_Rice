@@ -33,7 +33,7 @@ const settings = {
   silago_landing_page_config: { announcements: [notice] }
 };
 const tables = {
-  farmers, lft_technicians: [], registry_stock: [{ item: 'CERTIFIED SEED', category: 'Seed', unit: 'bag', quantity: 100 }], registry_activity: [], registry_messages: [{ id: 'm1', created_at: new Date().toISOString(), sender_id: 'lft', sender_name: 'Sample LFT', audience: 'ADMIN', priority: 'Urgent', subject: 'Kuhol report', body: 'Snails in Purok 2.' }], registry_message_state: [], registry_crop_checks: [],
+  farmers, lft_technicians: [], registry_stock: [{ item: 'CERTIFIED SEED', category: 'Seed', unit: 'bag', quantity: 100 }], registry_activity: [], registry_messages: [{ id: 'm1', created_at: new Date().toISOString(), sender_id: 'lft', sender_name: 'Sample LFT', audience: 'ADMIN', priority: 'Urgent', subject: 'Kuhol report', body: 'Snails in Purok 2.' }], registry_message_state: [], registry_crop_checks: [], registry_priority_changes: [],
   registry_distribution: [{ id: 'd1', entry_type: 'Release', parcel_id: 'TEST-2', farmer_name: 'SAMPLE002, FARMER', barangay: 'Tubod', season: program.season, item: 'CERTIFIED SEED', category: 'Seed', unit: 'bag',
     quantity: 1, program_id: 'P1', received: true, recipient: 'SAMPLE002', acknowledgment: 'R-1', allocation_reason: 'Approved list', recorded_at: new Date().toISOString(), recorded_by: 'MAO' }]
 };
@@ -50,7 +50,7 @@ const writes = [], photos = [], files = [];
 const clip = readFileSync('tests/fixtures/field-clip.webm');
 const picture = readFileSync('public/assets/silago_seal.png');
 let aiReady = false, checksInstalled = false, keepReleases = false;
-let analysesInstalled = false, integrityInstalled = false;
+let changesInstalled = false, analysesInstalled = false, integrityInstalled = false;
 const securityHeaders = Object.fromEntries(JSON.parse(readFileSync('vercel.json', 'utf8')).headers[0].headers.map(row => [row.key.toLowerCase(), row.value]));
 let oldDatabase = false, cancelReady = true;
 
@@ -104,6 +104,7 @@ function answer(request) {
   if (url.pathname.includes('/rpc/')) return { json: calls[name] ?? null };
   if (!url.pathname.startsWith('/rest/v1/')) return null;
   if (name === 'registry_crop_checks' && !checksInstalled) return { status: 404, json: { code: 'PGRST205', message: 'Could not find the table' } };
+  if (name === 'registry_priority_changes' && !changesInstalled) return { status: 404, json: { code: 'PGRST205', message: 'Could not find the table' } };
   if (name === 'registry_analyses' && !analysesInstalled) return { status: 404, json: { code: 'PGRST205', message: 'Could not find the table' } };
   if (request.method() === 'PATCH' && name === 'registry_analyses') {
     const row = tables[name].find(item => 'eq.' + item.id === url.searchParams.get('id'));
@@ -120,6 +121,7 @@ function answer(request) {
     if (name === 'registry_messages') tables[name].unshift({ id: 'm' + writes.length, created_at: new Date().toISOString(), sender_id: userId, sender_name: 'Sample Admin', ...body });
     if (name === 'registry_crop_checks') tables[name].unshift({ ...body, status: 'Not checked', created_name: 'Sample Admin' });
     if (name === 'registry_analyses') { const farm = farmers.find(row => row.id === body.parcel_id); tables[name].unshift({ ...body, farmer_id: farm.farmer_group_id, farmer_name: farm.farmer_name, barangay: farm.barangay, created_name: 'Sample Admin', created_at: new Date().toISOString(), status: 'Pending', review_note: '', reviewed_by: null, reviewed_at: null }); }
+    if (name === 'registry_priority_changes') tables[name].push({ id: tables[name].length + 1, ...body, farmer_name: farmers.find(row => row.id === body.parcel_id).farmer_name, changed_by: 'Sample Admin', changed_at: new Date().toISOString() });
     if (name === 'registry_message_state') tables[name] = [body];
     if (name === 'registry_distribution' && keepReleases) tables[name].unshift({ ...body, farmer_name: farmers.find(row => row.id === body.parcel_id).farmer_name, barangay: farmers.find(row => row.id === body.parcel_id).barangay, recorded_at: new Date().toISOString(), recorded_by: 'MAO' });
     if (name === 'system_settings') settings[body.key] = body.value;
@@ -366,6 +368,10 @@ try {
     assert.equal(await planting.getByRole('list', { name: 'Farms' }).getByRole('button').count(), 50);
     assert.ok(await planting.getByLabel('Cropping Season').isVisible() && await planting.getByLabel('Cropping Season').isDisabled());
     await shot('crop-registry');
+    await planting.getByRole('button', { name: /^No crop/ }).click();
+    await planting.getByText('No farm matches.', { exact: false }).waitFor();
+    await planting.getByRole('button', { name: /^All/ }).click();
+    await fits('Crop registry');
     await planting.getByLabel('Type the farmer’s name').fill('sample050');
     await planting.getByRole('button', { name: /^SAMPLE050/ }).click();
     assert.match(await planting.getByLabel('Cropping Season').inputValue(), /2027|2026/);
@@ -439,11 +445,70 @@ try {
     await page.getByRole('button', { name: 'Check first 1' }).click();
     await page.getByText('Received the same assistance in the last 6 months.').filter({ visible: true }).waitFor();
     await page.getByRole('button', { name: 'Give first 100' }).click();
-    await page.getByText('These 100 farmers need 100 bags.').waitFor();
-    await page.getByText('100 bags in stock, which is enough.').waitFor();
-    await page.getByLabel('How many farmers can be served?').fill('101');
-    await page.getByText('short by 1 bag.', { exact: false }).waitFor();
-    await page.getByLabel('How many farmers can be served?').fill('100');
+    await page.getByText('If you follow this list, 100 farmers receive 100 bags.').waitFor();
+    // A higher number never passes the stock, and a lower one leaves the rest in the office.
+    const mostFarmers = page.getByLabel('Most farmers to serve now (optional)');
+    await mostFarmers.fill('150');
+    await page.getByRole('button', { name: 'Give first 100' }).waitFor();
+    await mostFarmers.fill('40');
+    await page.getByText('60 bags stay in stock.', { exact: false }).waitFor();
+    await mostFarmers.fill('');
+    await page.getByRole('button', { name: 'Give first 100' }).waitFor();
+    const numbers = await page.getByRole('region', { name: 'Distribution summary' }).innerText();
+    for (const part of [/Eligible farmers\s+230/, /Already served\s+1\b/, /Not yet served\s+229/, /Barangays served\s+1 of 5/, /Recommended to give\s+100 bags/, /Left after giving\s+0 bags/, /Already released\s+1 bag/]) assert.match(numbers, part);
+    await page.getByText('Does each barangay get its fair share?').click();
+    const shares = await page.getByRole('table', { name: 'Share of each barangay' }).locator('tbody tr').evaluateAll(list => list.map(row => [...row.cells].map(cell => cell.textContent)));
+    assert.deepEqual(shares.map(row => row[1]), Array(5).fill('46'));
+    assert.ok(shares.every(row => Math.abs(Number(row[4]) + Number(row[5]) - 20.2) < 1), 'The barangays do not get equal shares: ' + JSON.stringify(shares));
+    await fits('Barangay shares');
+    await shot('priority-top');
+    // Filters work together.
+    await page.getByRole('combobox', { name: 'Barangay', exact: true }).selectOption('Tubod');
+    await page.getByRole('combobox', { name: 'Assistance before' }).selectOption('none');
+    assert.equal(await page.getByRole('table', { name: 'Farmers in order of need' }).locator('tbody tr').filter({ hasNotText: 'Tubod' }).count(), 0);
+    await page.getByRole('combobox', { name: 'Assistance before' }).selectOption('');
+    await page.getByRole('combobox', { name: 'Barangay', exact: true }).selectOption('');
+    // Rules belong to the program and change the list at once.
+    await page.getByRole('button', { name: 'Change the rules' }).click();
+    const ruleForm = page.getByRole('dialog', { name: 'Rules of this program' });
+    await ruleForm.getByLabel('Confirm farms above (ha)').fill('3.5');
+    await fits('Rules');
+    await shot('rules');
+    await ruleForm.getByRole('button', { name: 'Save rules' }).click();
+    await page.getByRole('button', { name: /^Check first 4\d/ }).click();
+    assert.equal(settings.silago_subsidy_programs.find(item => item.id === 'P1').rules.checkHa, 3.5);
+    const bigFarm = page.getByRole('table', { name: 'Farmers in order of need' }).getByRole('row').filter({ hasText: 'SAMPLE010' });
+    assert.equal(await bigFarm.getByRole('button', { name: /give/i }).count(), 0, 'A very large farm can receive before it is confirmed');
+    await bigFarm.getByRole('button', { name: /^Change the place/ }).click();
+    const manual = page.getByRole('dialog', { name: 'SAMPLE010, FARMER' });
+    await manual.getByText('Manual changes are not turned on yet.', { exact: false }).waitFor();
+    await manual.getByRole('button', { name: 'Cancel' }).click();
+    changesInstalled = true;
+    await open('Assistance Programs');
+    await page.getByRole('table', { name: 'Programs' }).getByRole('row', { name: /1 of 184\s*46 to check first/ }).getByRole('button', { name: /^Prioritize farmers for/ }).click();
+    await page.getByRole('button', { name: /^Check first/ }).click();
+    await bigFarm.getByRole('button', { name: /^Change the place/ }).click();
+    assert.ok(await manual.getByRole('radio', { name: /I checked the record/ }).isChecked());
+    await manual.getByLabel('Reason').fill('Measured on site with the owner');
+    await fits('Manual change');
+    await shot('manual-change');
+    await manual.getByRole('button', { name: 'Save change' }).click();
+    await manual.waitFor({ state: 'detached' });
+    await page.getByText('Changes made by hand (1)').click();
+    await page.getByText('Measured on site with the owner', { exact: false }).first().waitFor();
+    assert.equal(writes.filter(write => write.name === 'registry_priority_changes').length, 1);
+    assert.equal(await bigFarm.count(), 0, 'The confirmed farm is still waiting for a check');
+    await page.getByRole('button', { name: 'Print the list for approval' }).click();
+    const approval = page.frameLocator('iframe[title="Proposed Distribution List for MAO Review"]');
+    await approval.getByText('Measured on site with the owner').first().waitFor({ state: 'attached' });
+    assert.equal(await approval.locator('table').nth(1).locator('tbody tr').count(), 100);
+    tables.registry_priority_changes = []; changesInstalled = false;
+    delete settings.silago_subsidy_programs.find(item => item.id === 'P1').rules;
+    await page.getByRole('button', { name: 'Change the rules' }).click();
+    await ruleForm.getByRole('button', { name: 'Use the usual rules' }).click();
+    await ruleForm.getByRole('button', { name: 'Save rules' }).click();
+    await page.getByRole('button', { name: 'Check first 1' }).waitFor();
+    await page.getByRole('button', { name: 'Give first 100' }).click();
     const csvFile = page.waitForEvent('download');
     await page.getByRole('button', { name: 'Export CSV' }).click();
     assert.match((await csvFile).suggestedFilename(), /^silago-priority-list/);
@@ -1051,6 +1116,27 @@ try {
     await page.getByRole('heading', { name: 'Field school ' + width }).waitFor();
     assert.equal(await page.getByRole('heading', { name: 'Farm weather' }).count(), 0, 'A hidden section came back');
     await shot('landing-old', true);
+    // Cash needs an open program, a signed receipt and a farmer who can receive.
+    settings.silago_subsidy_programs = [{ ...program, id: 'CASH', title: 'Cash help', category: 'Cash / Voucher', defaultQuantity: 'PHP 5,000', showPublic: false, rules: { checkHa: 3.5 } }];
+    settings.silago_subsidy_claims = [];
+    await page.reload();
+    await open('Assistance Programs');
+    await page.getByRole('button', { name: 'Cash help', exact: true }).click();
+    const cashFarmer = number => page.getByRole('row').filter({ hasText: 'SAMPLE' + number + ',' });
+    await cashFarmer('005').getByRole('button', { name: 'Mark as received' }).click();
+    await page.getByText('cannot receive yet. The farm area of 4.00 ha is unusually large.', { exact: false }).waitFor();
+    await cashFarmer('003').getByRole('button', { name: 'Mark as received' }).click();
+    await page.getByRole('button', { name: /^Save/ }).last().click();
+    assert.equal(settings.silago_subsidy_claims.filter(claim => claim.claimed).length, 0, 'Cash was saved without a receipt number');
+    await page.getByPlaceholder('e.g. SLG-2026-0041').fill('CASH-1');
+    await page.getByRole('button', { name: /^Save/ }).last().click();
+    await cashFarmer('003').getByText('Received', { exact: true }).waitFor();
+    await cashFarmer('004').getByRole('button', { name: 'Mark as received' }).click();
+    await page.getByPlaceholder('e.g. SLG-2026-0041').fill('cash-1');
+    await page.getByRole('button', { name: /^Save/ }).last().click();
+    await page.getByText('That receipt number is already used.', { exact: false }).waitFor();
+    await page.keyboard.press('Escape');
+    settings.silago_subsidy_claims = [];
     oldDatabase = false;
     assert.deepEqual(errors.splice(0).filter(error => !/400/.test(error)), []);
     console.log('Landing, dashboard, priority list, release, records, harvest, crop health, activity, import, messages and notices passed at ' + width + 'px');

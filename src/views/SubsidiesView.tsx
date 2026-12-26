@@ -4,6 +4,10 @@ import { AidFarmersTable, DeletedRecords, DeleteRecord, FarmerAidDialog } from '
 import { DuplicateAid } from '../components/DuplicateAid';
 import { AidGuide } from '../components/AidGuide';
 import { AidPriority } from '../components/AidPriority';
+import { DistributionSummary } from '../components/DistributionSummary';
+import { distributionBoard } from '../data/distributionBoard';
+import { programWarnings } from '../data/aidRules';
+import { useAllocationData } from '../utils/priorityChanges';
 import { AidTotals, AID_LABELS } from '../components/AidTotals';
 import { barangayTotals } from '../data/aidSummary';
 import { findDuplicateAid, matchesWords, releaseDate, seasonKey } from '../data/aidPriority';
@@ -218,6 +222,10 @@ export const SubsidiesView: React.FC<{section:SubsidiesViewMode;onOpen:(tab:Port
     return ()=>{active=false};
   },[version]);
   const subsidyClaims=useMemo(()=>[...legacyClaims,...receipts],[legacyClaims,receipts]);
+  const allocation = useAllocationData();
+  const aidSources = useMemo(() => ({ releases: [], history: subsidyHistory, claims: subsidyClaims }), [subsidyHistory, subsidyClaims]);
+  // One count for every table, card and list, so the numbers always agree.
+  const boards = useMemo(() => new Map(subsidyPrograms.map((program) => [program.id, distributionBoard({ program, parcels, stock: allocation.stock, changes: allocation.changes, ...aidSources })])), [subsidyPrograms, parcels, allocation.stock, allocation.changes, aidSources]);
   const assignedBrgys = useMemo(() => getUserAssignedBarangays(currentUser), [currentUser]);
   const isLftUser = Boolean(
     assignedBrgys && assignedBrgys.length > 0 && currentUser?.role === 'Barangay Focal Person'
@@ -261,6 +269,7 @@ export const SubsidiesView: React.FC<{section:SubsidiesViewMode;onOpen:(tab:Port
   const [noReceipt, setNoReceipt] = useState(false);
   const [historyTypeFilter, setHistoryTypeFilter] = useState<'All' | SubsidyCategory>('All');
   const [selectedTags, setSelectedTags] = useState<string[]>([]);
+  const [payrollNo, setPayrollNo] = useState('');
   const [notice, setNotice] = useState<string | null>(null);
   const [confirmDeleteProgramId, setConfirmDeleteProgramId] = useState<string | null>(null);
   const [printModalOpen, setPrintModalOpen] = useState(false);
@@ -389,31 +398,16 @@ export const SubsidiesView: React.FC<{section:SubsidiesViewMode;onOpen:(tab:Port
     );
   }, [subsidyHistory, subsidyClaims, subsidyPrograms]);
 
-  const aidRecords = useMemo(() => {
-    const byTag = new Map(parcels.map((p) => [p.tagNumber, farmerKey(p)]));
-    const byReference = new Map(parcels.map((p) => [rsbsaReference(p.swineNameOrId), farmerKey(p)]));
-    byReference.delete('');
-    byReference.delete('NO RSBSA');
-    return unifiedHistoryEntries.flatMap((entry) => {
-      const farmer = byTag.get(entry.parcelTag) || byReference.get(rsbsaReference(entry.rsbsaNo));
-      return farmer ? [{ farmer, category: entry.inputType, date: entry.dateGiven, programId: entry.programId }] : [];
-    });
-  }, [parcels, unifiedHistoryEntries]);
-
   const ledgerIds = useMemo(() => new Set(receipts.map((entry) => `hist::${entry.id}`)), [receipts]);
   const duplicates = useMemo(() => {
     const people = personKeys(parcels);
     const byTag = new Map(parcels.map((p) => [p.tagNumber, people.get(farmerKey(p)) || farmerKey(p)]));
     return findDuplicateAid(unifiedHistoryEntries.map((entry) => ({ ...entry, farmer: byTag.get(entry.parcelTag) || rsbsaReference(entry.rsbsaNo) || entry.parcelTag, category: entry.inputType, date: entry.dateGiven })));
   }, [parcels, unifiedHistoryEntries]);
+  /** Any record at all, also from farmers who left the registry. Used only to protect a program from being deleted. */
   const claimedFarmers = (programId: string) => new Set(subsidyClaims.filter((claim) => claim.programId === programId && claim.claimed)
     .map((claim) => { const parcel = parcels.find((item) => item.tagNumber === claim.parcelTag); return parcel ? farmerKey(parcel) : claim.parcelTag; })).size;
-  const farmersFor = (barangay: string) => new Set(activeParcels.filter((parcel) => barangay === 'All Barangays' || matchBarangay(parcel.barangay, barangay)).map(farmerKey)).size;
-  const servedByOpen = useMemo(() => {
-    const open = new Set(subsidyPrograms.filter((program) => program.status === 'Active').map((program) => program.id));
-    const byTag = new Map(parcels.map((p) => [p.tagNumber, farmerKey(p)]));
-    return new Set(subsidyClaims.filter((claim) => claim.claimed && open.has(claim.programId)).map((claim) => byTag.get(claim.parcelTag) || claim.parcelTag)).size;
-  }, [subsidyPrograms, subsidyClaims, parcels]);
+  const servedByOpen = useMemo(() => new Set(subsidyPrograms.filter((program) => program.status === 'Active').flatMap((program) => boards.get(program.id)!.rows.filter((row) => row.status === 'Received').map((row) => row.key))).size, [subsidyPrograms, boards]);
   const shownPrograms = subsidyPrograms.filter((program) => (!programStatus || program.status === programStatus) &&
     matchesWords(`${program.title} ${program.itemDescription} ${program.season} ${program.targetBarangay} ${program.fundingSource}`, programQuery));
   const recentCash = (parcel: FarmParcel) => unifiedHistoryEntries.find((entry) => entry.inputType === 'Cash / Voucher' && entry.programId !== selectedProgram?.id &&
@@ -608,33 +602,30 @@ export const SubsidiesView: React.FC<{section:SubsidiesViewMode;onOpen:(tab:Port
     setProgramModalOpen(false);
   };
 
+  /** Marking as received always asks for the signed receipt. Undo clears the mark. */
   const handleQuickMark = (parcel: FarmParcel, claimed: boolean) => {
-    if (!selectedProgram || (claimed && stopRepeatCash(parcel))) return;
-    const areaHa = Number(parcel.areaHa || parcel.weightKg || 0);
-    const suggestedQty = computeSuggestedQuantity(selectedProgram.defaultQuantity, areaHa);
-    setOwnerSubsidyClaim(selectedProgram.id, parcel, {
-      claimed,
-      inputType: selectedProgram.category,
-      itemGiven: selectedProgram.itemDescription || selectedProgram.title,
-      claimedAt: claimed ? quickDateGiven || todayIso() : '',
-      quantityReceived: claimed ? suggestedQty : '',
-      recipientName: claimed ? 'Owner (Self)' : ''
-    });
-    showNotice(
-      claimed
-        ? `Marked ${parcel.raiserName} as Claimed (${selectedProgram.category} • Given ${quickDateGiven || todayIso()}).`
-        : `Reverted ${parcel.raiserName} to Not Yet Claimed.`
-    );
+    if (!selectedProgram) return;
+    if (claimed) { openClaimDetailsModal(parcel); return; }
+    setOwnerSubsidyClaim(selectedProgram.id, parcel, { claimed, inputType: selectedProgram.category, itemGiven: selectedProgram.itemDescription || selectedProgram.title, claimedAt: '', quantityReceived: '', recipientName: '' });
+    showNotice(`${parcel.raiserName} is back to not yet received.`);
+  };
+
+  /** Why this farmer cannot receive yet, from the same list as Prioritize. */
+  const heldBack = (parcel: FarmParcel) => {
+    const row = selectedProgram && boards.get(selectedProgram.id)?.rows.find((item) => item.parcels.some((lot) => lot.tagNumber === parcel.tagNumber));
+    return row && row.status !== 'Received' && (row.stop || row.status === 'Not eligible') ? row.hold || 'This farmer is not eligible for this program.' : '';
   };
 
   const openClaimDetailsModal = (parcel: FarmParcel) => {
     if (!selectedProgram) return;
     const existing = selectedClaimMap.get(parcel.tagNumber);
+    const held = existing?.claimed ? '' : heldBack(parcel);
+    if (held) { showNotice(`${parcel.raiserName} cannot receive yet. ${held} Click Prioritize to settle it.`); return; }
     const areaHa = Number(parcel.areaHa || parcel.weightKg || 0);
     const suggestedQty = computeSuggestedQuantity(selectedProgram.defaultQuantity, areaHa);
     setClaimModal({
       parcel,
-      claimed: existing ? existing.claimed : true,
+      claimed: true,
       inputType: existing?.inputType || selectedProgram.category,
       itemGiven: existing?.itemGiven || selectedProgram.itemDescription || selectedProgram.title,
       claimedAt: existing?.claimedAt || quickDateGiven || todayIso(),
@@ -649,7 +640,12 @@ export const SubsidiesView: React.FC<{section:SubsidiesViewMode;onOpen:(tab:Port
   const handleSaveClaimModal = (e: React.FormEvent) => {
     e.preventDefault();
     if (!claimModal || !selectedProgram) return;
-    if (claimModal.claimed && !selectedClaimMap.get(claimModal.parcel.tagNumber)?.claimed && stopRepeatCash(claimModal.parcel)) return;
+    const isNew = claimModal.claimed && !selectedClaimMap.get(claimModal.parcel.tagNumber)?.claimed;
+    const reference = claimModal.slipOrVoucherNo.trim().toLowerCase();
+    if (isNew && selectedProgram.status !== 'Active') { showNotice('This program is not open, so no new release can be recorded.'); return; }
+    if (claimModal.claimed && !reference) { showNotice('Type the number on the signed receipt first.'); return; }
+    if (isNew && unifiedHistoryEntries.some((entry) => entry.inputType === claimModal.inputType && entry.slipOrVoucherNo?.trim().toLowerCase() === reference)) { showNotice('That receipt number is already used. Check the History.'); return; }
+    if (isNew && stopRepeatCash(claimModal.parcel)) return;
     setOwnerSubsidyClaim(selectedProgram.id, claimModal.parcel, {
       claimed: claimModal.claimed,
       inputType: claimModal.inputType,
@@ -763,10 +759,14 @@ export const SubsidiesView: React.FC<{section:SubsidiesViewMode;onOpen:(tab:Port
 
   const handleBulkAction = (claimed: boolean) => {
     if (!selectedProgram || selectedTags.length === 0) return;
+    const payroll = payrollNo.trim();
+    if (claimed && selectedProgram.status !== 'Active') { showNotice('This program is not open, so no new release can be recorded.'); return; }
+    if (claimed && !payroll) { showNotice('Type the number of the signed payroll first.'); return; }
+    if (claimed && unifiedHistoryEntries.some((entry) => entry.slipOrVoucherNo?.trim().toLowerCase().startsWith(payroll.toLowerCase() + '-'))) { showNotice('That payroll number is already used. Check the History.'); return; }
     const chosen = programEligibleParcels.filter((p) => selectedTags.includes(p.tagNumber));
-    const targetParcels = claimed ? chosen.filter((p) => !recentCash(p)) : chosen;
+    const targetParcels = claimed ? chosen.filter((p) => !recentCash(p) && !heldBack(p)) : chosen;
     const skipped = chosen.length - targetParcels.length;
-    if (!targetParcels.length) { showNotice('Nothing was saved. These farmers received cash from another program in the last 4 months.'); return; }
+    if (!targetParcels.length) { showNotice('Nothing was saved. These farmers need checking first, or received cash from another program in the last 4 months.'); return; }
     bulkMarkSubsidyClaims(
       selectedProgram.id,
       targetParcels,
@@ -774,11 +774,13 @@ export const SubsidiesView: React.FC<{section:SubsidiesViewMode;onOpen:(tab:Port
       selectedProgram.defaultQuantity,
       claimed ? quickDateGiven || todayIso() : undefined,
       selectedProgram.category,
-      selectedProgram.itemDescription || selectedProgram.title
+      selectedProgram.itemDescription || selectedProgram.title,
+      payroll
     );
+    setPayrollNo('');
     showNotice(
       claimed
-        ? `Marked ${targetParcels.length} as received.${skipped ? ` Skipped ${skipped} who got cash from another program in the last 4 months.` : ''}`
+        ? `Marked ${targetParcels.length} as received.${skipped ? ` Skipped ${skipped} who need checking first or got cash from another program in the last 4 months.` : ''}`
         : `Reverted ${targetParcels.length} riceland owner(s) to Not Yet Claimed.`
     );
     setSelectedTags([]);
@@ -922,7 +924,8 @@ export const SubsidiesView: React.FC<{section:SubsidiesViewMode;onOpen:(tab:Port
 
       {viewMode !== 'history' ? (
         <>
-          {viewMode === 'priority' ? (selectedProgram ? <AidPriority key={selectedProgram.id} program={selectedProgram} parcels={parcels} aid={aidRecords} ledgerError={ledgerError} onRelease={onRelease} onHistory={setHistoryOwnerParcel}
+          {viewMode === 'priority' ? (!allocation.loaded ? <p role="status" className="text-sm">Loading the stock and the list…</p> : selectedProgram ? <AidPriority key={selectedProgram.id} program={selectedProgram} parcels={parcels} sources={aidSources} stock={allocation.stock} changes={allocation.changes} ready={allocation.ready} onChanged={allocation.reload} ledgerError={ledgerError || allocation.failed}
+            onRules={(rules) => { updateSubsidyProgram(selectedProgram.id, { rules }); showNotice('Rules saved. The list now follows them.'); }} onRelease={onRelease} onHistory={setHistoryOwnerParcel}
             picker={<label className="block text-sm font-semibold">Program
               <select value={selectedProgram.id} onChange={(event) => setSelectedProgramId(event.target.value)} className={`${OFFICE_SELECT_CLASS} mt-1 block !py-2.5 !text-base`}>
                 {subsidyPrograms.map((program) => <option key={program.id} value={program.id}>{program.title}, {program.season}{program.status === 'Active' ? '' : ` (${program.status === 'Completed' ? 'finished' : 'coming soon'})`}</option>)}</select></label>} /> :
@@ -940,15 +943,15 @@ export const SubsidiesView: React.FC<{section:SubsidiesViewMode;onOpen:(tab:Port
             <thead className="bg-slate-100"><tr>{['Program', 'Season and place', 'Release day', 'Farmers served', 'Status', ''].map((name) => <th key={name} scope="col" className="p-3">{name || <span className="sr-only">Action</span>}</th>)}</tr></thead>
             <tbody>{shownPrograms.map((program) => {
             const selected = selectedProgram?.id === program.id;
-            const served = claimedFarmers(program.id);
-            const total = farmersFor(program.targetBarangay);
+            const { served, eligible: total, verify } = boards.get(program.id)!.totals;
+            const warnings = programWarnings(program, todayIso());
             const pick = () => { setSelectedProgramId(program.id); setSelectedTags([]); setConfirmDeleteProgramId(null); };
             return <tr key={program.id} onClick={pick} className={`cursor-pointer border-t border-gov-line align-top ${selected ? 'bg-gov-green-soft' : 'hover:bg-slate-50'}`}>
               <td className="p-3"><button type="button" aria-pressed={selected} className="cursor-pointer text-left text-base font-bold text-gov-green underline">{program.title}</button><span className="block text-gov-muted">{program.itemDescription}{program.defaultQuantity && `, ${program.defaultQuantity}`}</span>
-                {program.showPublic && program.status !== 'Completed' && <span className="block font-semibold text-gov-green">Shown on the landing page</span>}</td>
+                {program.showPublic && program.status !== 'Completed' && <span className="block font-semibold text-gov-green">Shown on the landing page</span>}{warnings.map((note) => <span key={note} className="mt-1 block text-amber-900">{note}</span>)}</td>
               <td className="p-3">{program.season}<span className="block text-gov-muted">{program.targetBarangay}</span></td>
               <td className="p-3">{program.distributionDate ? releaseDay(program.distributionDate) : 'Not set'}{program.venue && <span className="block text-gov-muted">{program.venue}</span>}</td>
-              <td className="p-3"><strong className="tabular-nums">{served} of {total}</strong><span aria-hidden="true" className="mt-2 block h-2 w-28 rounded bg-slate-200"><span className="block h-2 rounded bg-gov-green" style={{ width: `${total ? Math.min(100, served / total * 100) : 0}%` }} /></span></td>
+              <td className="p-3"><strong className="tabular-nums">{served} of {total}</strong>{verify > 0 && <span className="block text-amber-900">{verify} to check first</span>}<span aria-hidden="true" className="mt-2 block h-2 w-28 rounded bg-slate-200"><span className="block h-2 rounded bg-gov-green" style={{ width: `${total ? Math.min(100, served / total * 100) : 0}%` }} /></span></td>
               <td className="p-3"><span className={`rounded px-2 py-1 font-semibold ${program.status === 'Active' ? 'bg-emerald-100 text-emerald-950' : 'bg-slate-100 text-slate-800'}`}>{program.status === 'Active' ? 'Open' : program.status === 'Completed' ? 'Finished' : 'Coming soon'}</span></td>
               <td className="p-3 text-right"><button type="button" className="gov-btn gov-btn-primary" aria-label={`Prioritize farmers for ${program.title}`} onClick={(event) => { event.stopPropagation(); prioritize(program.id); }}>Prioritize</button></td></tr>;
           })}</tbody></table></div>}
@@ -968,6 +971,8 @@ export const SubsidiesView: React.FC<{section:SubsidiesViewMode;onOpen:(tab:Port
               <button type="button" onClick={() => setConfirmDeleteProgramId(selectedProgram.id)} className="gov-btn gov-btn-danger"><Trash2 className="h-4 w-4" /> Delete program</button>)}
             {permissions.isCentralAdmin && claimedFarmers(selectedProgram.id) > 0 && <span className="text-sm text-gov-muted">Farmers already received from it, so it cannot be deleted. Mark it as finished instead.</span>}
           </div>}
+
+          {selectedProgram && <DistributionSummary board={boards.get(selectedProgram.id)!} />}
 
           {/* STEP 2. OFFICIAL RICELAND OWNER DISTRIBUTION TALAAN */}
           <OfficePanel
@@ -1068,6 +1073,7 @@ export const SubsidiesView: React.FC<{section:SubsidiesViewMode;onOpen:(tab:Port
                   <span className="text-[11px] font-bold text-emerald-900">
                     {selectedTags.length} selected
                   </span>
+                  <input aria-label="Signed payroll number" placeholder="Signed payroll number" value={payrollNo} onChange={(event) => setPayrollNo(event.target.value)} className={`${OFFICE_INPUT_CLASS} !w-44`} />
                   <button
                     type="button"
                     hidden={selectedProgram?.category!=="Cash / Voucher"} onClick={() => handleBulkAction(true)}
@@ -1161,14 +1167,6 @@ export const SubsidiesView: React.FC<{section:SubsidiesViewMode;onOpen:(tab:Port
                                 >
                                   <Check className="w-3 h-3 stroke-[2.5]" />
                                   <span>Mark as received</span>
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => openClaimDetailsModal(parcel)}
-                                  title="Set give-away type (Seeds/Fertilizer), Date Given, voucher #, or recipient"
-                                  className="px-2 py-1 rounded-md border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-[11px] font-semibold cursor-pointer"
-                                >
-                                  Details
                                 </button>
                               </div>
                             )}
@@ -1610,6 +1608,7 @@ export const SubsidiesView: React.FC<{section:SubsidiesViewMode;onOpen:(tab:Port
                         <label className={OFFICE_LABEL_CLASS}>Claim Slip / RSBSA Voucher No.</label>
                         <input
                           type="text"
+                          required={claimModal.claimed}
                           value={claimModal.slipOrVoucherNo}
                           onChange={(e) =>
                             setClaimModal((prev) =>

@@ -33,12 +33,12 @@ test('several farms of one farmer are not a second registration',()=>{
 test('the priority list serves one record of a person and holds the other',()=>{
  const program={id:'P',category:'Fertilizer',targetBarangay:'All Barangays'};
  const parcels=[farm(1,'CRUZ, JUAN'),farm(2,'JUAN CRUZ',{barangay:'Tubod'}),farm(3,'REYES, ANA')];
- const fresh=rankBeneficiaries({parcels,program,aid:[],slots:9,now});
- assert.equal(fresh.filter(r=>r.status==='Suggested').length,2);
+ const fresh=rankBeneficiaries({parcels,program,aid:[],now});
+ assert.equal(fresh.filter(r=>r.status==='Waiting').length,2);
  assert.match(fresh.find(r=>r.status==='Check first').hold,/registered twice/);
- const served=rankBeneficiaries({parcels,program,aid:[{farmer:'F1',category:'Fertilizer',date:'2026-12-01',programId:'OTHER'}],slots:9,now});
+ const served=rankBeneficiaries({parcels,program,aid:[{farmer:'F1',category:'Fertilizer',date:'2026-12-01',programId:'OTHER'}],now});
  assert.match(served.find(r=>r.key==='F2').hold,/same person as CRUZ, JUAN, Catmon, who already received/);
- assert.deepEqual(served.filter(r=>r.status==='Suggested').map(r=>r.key),['F3']);
+ assert.deepEqual(served.filter(r=>r.status==='Waiting').map(r=>r.key),['F3']);
 });
 test('a request waits until the same input is released',()=>{
  const parcels=[farm(1,'A'),farm(1,'A',{tagNumber:'T1b'}),farm(2,'BB')];

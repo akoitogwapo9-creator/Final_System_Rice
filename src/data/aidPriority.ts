@@ -1,12 +1,15 @@
 import type { FarmParcel, SubsidyCategory, SubsidyClaimRecord, SubsidyHistoryEntry } from '../types';
 import type { DistributionEntry } from '../utils/officeDistribution';
+import { aidRules } from './aidRules.ts';
+import type { AidRules, PriorityChange } from './aidRules.ts';
 import { landConflicts } from './landOverlap.ts';
-import { farmerKey } from './officeRegistry.ts';
+import { farmerKey, rsbsaReference } from './officeRegistry.ts';
 import { calculateCropGrowthStage } from './riceVarieties.ts';
 import { otherRegistrations } from './samePerson.ts';
 
 export type AidRecord = { farmer: string; category: string; date: string; programId?: string };
-export type AidStatus = 'Suggested' | 'Waiting' | 'Check first' | 'Received';
+export type AidStatus = 'Suggested' | 'Waiting' | 'Check first' | 'Received' | 'Not eligible';
+export type AidLevel = 'High' | 'Medium' | 'Low' | 'For verification' | 'Ineligible';
 
 export interface Beneficiary {
   key: string;
@@ -18,16 +21,19 @@ export interface Beneficiary {
   reasons: string[];
   hold: string;
   needsVerification: boolean;
+  level: AidLevel;
+  /** Nothing can be saved for this farmer until the problem is settled. */
+  stop: boolean;
+  /** Only the lots inside the program's barangay. The amount is based on these. */
+  eligibleHa: number;
+  /** Everything received before, from any program. */
+  before: number;
+  lastDate: string;
+  /** The farmer's number in the draw. The lower number goes first when everything else is equal. */
+  draw: number;
+  change?: PriorityChange;
+  verified?: PriorityChange;
 }
-
-/** Shown to staff beside the list. Keep it in step with the scoring below. */
-export const PRIORITY_RULES = [
-  ['Time since the same assistance', 40, 'Never received 40, over 2 years 30, over 1 year 20, over 6 months 8'],
-  ['Farm size, all lots combined', 20, 'Up to 0.5 ha 20, up to 1 ha 16, up to 2 ha 10, up to 3 ha 4'],
-  ['Crop loss in the last 12 months', 15, 'Recorded as damaged in the harvest log'],
-  ['Right time for this input', 15, 'Seed before planting, fertilizer while the crop is still growing leaves'],
-  ['No other assistance in the last 12 months', 10, 'Any other seed, fertilizer or cash']
-] as const;
 
 const MONTH = 30.44 * 86400000;
 const DAMAGED = 'Crop Failure / Damaged';
@@ -68,100 +74,120 @@ function rightTime(category: string, parcels: FarmParcel[], now: Date) {
   return '';
 }
 
-export function rankBeneficiaries({ parcels, program, aid, slots, shareByBarangay = false, now = new Date() }: {
+/** Everyone the program covers, in order. Amounts and the stock are added in allocation.ts. */
+export function rankBeneficiaries({ parcels, program, aid, changes = [], now = new Date() }: {
   parcels: FarmParcel[];
-  program: { id: string; category: string; targetBarangay: string };
+  program: { id: string; category: string; targetBarangay: string; defaultQuantity?: string; rules?: Partial<AidRules> };
   aid: AidRecord[];
-  slots: number;
-  shareByBarangay?: boolean;
+  changes?: PriorityChange[];
   now?: Date;
 }): Beneficiary[] {
+  const rules = aidRules(program.rules);
   const active = parcels.filter((parcel) => !parcel.isArchived);
   const lots = new Map<string, FarmParcel[]>();
   for (const parcel of active) lots.set(farmerKey(parcel), [...(lots.get(farmerKey(parcel)) || []), parcel]);
   const received = new Map<string, AidRecord[]>();
   for (const record of aid) received.set(record.farmer, [...(received.get(record.farmer) || []), record]);
+  // The newest change wins. A completed check stays, whatever happens to the place in the list.
+  const byTag = new Map(parcels.map((parcel) => [parcel.tagNumber, farmerKey(parcel)]));
+  const moved = new Map<string, PriorityChange>(), checked = new Map<string, PriorityChange>();
+  for (const change of [...changes].filter((item) => item.program_id === program.id).sort((a, b) => a.id - b.id)) {
+    const key = byTag.get(change.parcel_id);
+    if (key) (change.action === 'Verified' ? checked : moved).set(key, change);
+  }
+  const perHa = /\/\s*ha|per\s+ha/i.test(program.defaultQuantity || '');
 
   const twins = otherRegistrations(active);
-  const rows = [...lots].flatMap(([key, own]): (Beneficiary & { wait: number; order: number })[] => {
-    const parcel = own.find((item) => program.targetBarangay === 'All Barangays' || item.barangay === program.targetBarangay);
+  const rows = [...lots].flatMap(([key, own]): (Beneficiary & { wait: number; repeat: boolean })[] => {
+    const inside = own.filter((item) => program.targetBarangay === 'All Barangays' || item.barangay === program.targetBarangay);
+    const parcel = inside[0];
     if (!parcel) return [];
     const history = received.get(key) || [];
     const reasons: string[] = [];
     let score = 0;
     let hold = '';
+    let stop = false;
+    let repeat = false;
+    const change = moved.get(key)?.action === 'Rules' ? undefined : moved.get(key);
+    const verified = checked.get(key);
+    const check = (text: string, blocks = false) => { if (!hold && !verified) { hold = text; stop = blocks; } };
 
     const same = history.filter((record) => sameInput(record.category, program.category));
     const waits = same.map((record) => monthsAgo(record.date, now));
     const wait = !same.length ? Infinity : waits.includes(null) ? 0 : Math.min(...waits as number[]);
-    if (wait === Infinity) { score += 40; reasons.push('Never received this assistance'); }
-    else if (waits.includes(null)) { hold = 'Has an earlier release without a date. Check the record.'; }
+    if (wait === Infinity) { score += rules.points[0]; reasons.push('Never received this assistance'); }
+    else if (waits.includes(null)) check('Has an earlier release without a date. Check the record.');
     else {
-      score += wait > 24 ? 30 : wait > 12 ? 20 : wait > 6 ? 8 : 0;
+      score += rules.points[0] * (wait > 24 ? 0.75 : wait > 12 ? 0.5 : wait > 6 ? 0.2 : 0);
       reasons.push(`Last received ${wait < 1 ? 'less than a month' : `${Math.floor(wait)} months`} ago`);
-      if (wait <= 6) hold = 'Received the same assistance in the last 6 months.';
+      if (wait <= rules.repeatMonths) { hold = `Received the same assistance in the last ${rules.repeatMonths} months.`; repeat = true; }
     }
 
     // The same person under another registration already has this input.
     const twin = (twins.get(key) || []).find((item) => (received.get(farmerKey(item)) || []).some((record) => record.programId === program.id ||
-      (sameInput(record.category, program.category) && (monthsAgo(record.date, now) ?? 0) <= 6)));
-    if (twin && !hold) hold = `Looks like the same person as ${twin.raiserName}, ${twin.barangay}, who already received this.`;
+      (sameInput(record.category, program.category) && (monthsAgo(record.date, now) ?? 0) <= rules.repeatMonths)));
+    if (twin) check(`Looks like the same person as ${twin.raiserName}, ${twin.barangay}, who already received this.`);
 
-    const areaHa = own.reduce((sum, item) => sum + Number(item.areaHa || item.weightKg || 0), 0);
+    const size = (list: FarmParcel[]) => list.reduce((sum, item) => sum + Number(item.areaHa || item.weightKg || 0), 0);
+    const areaHa = size(own), eligibleHa = size(inside);
     if (areaHa > 0) {
-      score += areaHa <= 0.5 ? 20 : areaHa <= 1 ? 16 : areaHa <= 2 ? 10 : areaHa <= 3 ? 4 : 0;
+      score += rules.points[1] * (areaHa <= 0.5 ? 1 : areaHa <= 1 ? 0.8 : areaHa <= 2 ? 0.5 : areaHa <= 3 ? 0.2 : 0);
       reasons.push(`Farms ${areaHa.toFixed(2)} ha`);
     } else reasons.push('Farm area is not recorded');
+    if (areaHa > rules.checkHa) check(`The farm area of ${areaHa.toFixed(2)} ha is unusually large. Measure or confirm it first.`, true);
+    if (!(eligibleHa > 0)) { if (perHa) { hold = 'The farm area is not recorded. Add it in Rice Farm Records first.'; stop = true; } else check('The farm area is not recorded.'); }
+    if (rules.needVerified && parcel.farmerVerificationStatus !== 'Verified by MAO') check('The registration is not yet verified by the MAO.', true);
 
     if (own.some((item) => item.seasonalRecords?.some((record) => record.productionStatus === DAMAGED &&
       (monthsAgo(record.actualHarvestDate || record.plantingDate || record.recordedAt, now) ?? 99) <= 12))) {
-      score += 15;
+      score += rules.points[2];
       reasons.push('Lost a crop in the last 12 months');
     }
     const timing = rightTime(program.category, own, now);
-    if (timing) { score += 15; reasons.push(timing); }
+    if (timing) { score += rules.points[3]; reasons.push(timing); }
     if (!history.some((record) => !sameInput(record.category, program.category) && (monthsAgo(record.date, now) ?? 0) <= 12)) {
-      score += 10;
+      score += rules.points[4];
       if (wait !== Infinity) reasons.push('No other assistance in 12 months');
     } else reasons.push('Received other assistance in 12 months');
 
+    const lately = history.filter((record) => (monthsAgo(record.date, now) ?? 0) <= rules.periodMonths);
+    const barred = change?.action === 'Exclude' ? `Taken off this list by ${change.changed_by}: ${change.reason}` :
+      rules.maxFarmHa && areaHa > rules.maxFarmHa ? `Farms more than ${rules.maxFarmHa} ha, the limit of this program.` :
+      rules.needRsbsa && !own.some((item) => { const reference = rsbsaReference(item.swineNameOrId || item.rsbsa_no); return reference && reference !== 'NO RSBSA'; }) ? 'Has no RSBSA number, which this program needs.' : '';
+    if (barred) { hold = barred; stop = true; }
+    const done = history.some((record) => record.programId === program.id);
+    const level: AidLevel = done ? 'Low' : barred ? 'Ineligible' : hold && !repeat ? 'For verification' :
+      lately.some((record) => sameInput(record.category, program.category)) || lately.length > 2 ? 'Low' : lately.length ? 'Medium' : 'High';
+
     return [{
-      key, parcel, parcels: own, areaHa, score, reasons, hold, wait, order: draw(`${program.id}/${key}`),
-      status: history.some((record) => record.programId === program.id) ? 'Received' : 'Waiting',
+      key, parcel, parcels: own, areaHa, eligibleHa, score: Math.round(score), reasons, hold, stop, wait, repeat, level, change, verified,
+      before: history.length, lastDate: history.map((record) => record.date || '').sort().at(-1) || '', draw: draw(`${program.id}/${key}`),
+      status: done ? 'Received' : barred ? 'Not eligible' : 'Waiting',
       needsVerification: parcel.farmerVerificationStatus !== 'Verified by MAO'
     }];
-  }).sort((a, b) => b.score - a.score || (a.wait === b.wait ? 0 : b.wait - a.wait) || a.order - b.order || a.key.localeCompare(b.key));
+  });
+  // Level first, then points, longest wait, fewest releases, and last the draw. The name is never used.
+  const place = (row: Beneficiary) => row.change?.action === 'First' ? -1 : row.change?.action === 'Last' ? 1 : 0;
+  const levels: AidLevel[] = ['High', 'Medium', 'Low', 'For verification', 'Ineligible'];
+  rows.sort((a, b) => place(a) - place(b) || levels.indexOf(a.level) - levels.indexOf(b.level) || b.score - a.score ||
+    (a.wait === b.wait ? 0 : b.wait - a.wait) || a.before - b.before || a.draw - b.draw || a.key.localeCompare(b.key));
 
   // Only one farmer per shared piece of land. Someone already served or ranked higher comes first.
   const cleared = new Set(rows.filter((row) => row.status === 'Received').map((row) => row.key));
   for (const row of rows) {
-    if (row.status === 'Received') continue;
-    const other = row.hold ? undefined : row.parcels.flatMap((parcel) => landConflicts(parcel, active)).find((item) => cleared.has(farmerKey(item)));
+    if (row.status !== 'Waiting') continue;
+    const free = !row.hold && !row.verified;
+    const other = free ? row.parcels.flatMap((parcel) => landConflicts(parcel, active)).find((item) => cleared.has(farmerKey(item))) : undefined;
     if (other) row.hold = `Shares land with ${other.raiserName}. Check who cultivates it.`;
-    const twin = row.hold ? undefined : (twins.get(row.key) || []).find((item) => cleared.has(farmerKey(item)));
+    const twin = free && !row.hold ? (twins.get(row.key) || []).find((item) => cleared.has(farmerKey(item))) : undefined;
     if (twin) row.hold = `Looks registered twice. ${twin.raiserName}, ${twin.barangay} is already in this list.`;
+    if (other || twin) row.level = 'For verification';
     if (row.hold) row.status = 'Check first';
     else cleared.add(row.key);
   }
-
-  const open = rows.filter((row) => row.status === 'Waiting');
-  let left = Math.min(Math.max(0, Math.floor(Number(slots) || 0)), open.length);
-  if (shareByBarangay && left) {
-    const groups = new Map<string, typeof open>();
-    for (const row of open) groups.set(row.parcel.barangay, [...(groups.get(row.parcel.barangay) || []), row]);
-    const shares = [...groups].map(([name, group]) => ({ name, group, exact: left * group.length / open.length }))
-      .sort((a, b) => (b.exact % 1) - (a.exact % 1) || a.name.localeCompare(b.name));
-    let spare = left - shares.reduce((sum, share) => sum + Math.floor(share.exact), 0);
-    for (const share of shares) {
-      const count = Math.floor(share.exact) + (spare-- > 0 ? 1 : 0);
-      for (const row of share.group.slice(0, count)) { row.status = 'Suggested'; left--; }
-    }
-  }
-  for (const row of open) if (left > 0 && row.status === 'Waiting') { row.status = 'Suggested'; left--; }
-
-  const order = { Suggested: 0, Waiting: 1, 'Check first': 2, Received: 3 };
-  return rows.sort((a, b) => order[a.status] - order[b.status]).map(({ wait, order: _order, ...row }) => row);
+  return rows.sort((a, b) => STATUS_ORDER[a.status] - STATUS_ORDER[b.status]).map(({ wait, repeat, ...row }) => row);
 }
+export const STATUS_ORDER: Record<AidStatus, number> = { Suggested: 0, Waiting: 1, 'Check first': 2, Received: 3, 'Not eligible': 4 };
 
 export interface AidCheckEntry { id: string; farmer: string; category: string; date: string; programId?: string }
 
@@ -223,14 +249,17 @@ export function seasonKey(value = '') {
   return kind && year ? kind + year : value.trim().toLowerCase();
 }
 
-/** The program's usual quantity in the unit of the stock item, or null when the units differ. */
-export function suggestedAmount(rate: string, areaHa: number, unit: string): number | null {
+/** What one farmer gets, in the unit of the stock item, or null when the units differ. The database checks releases with the same rule. */
+export function suggestedAmount(rate: string, areaHa: number, unit: string, rules: { portions?: AidRules['portions']; maxPerFarmer?: number | null } = {}): number | null {
   const match = rate.match(/(\d+(?:\.\d+)?)\s*(bag|sack|kg|pack|l)[a-z]*\s*(\/\s*ha|per\s+ha)?/i);
   if (!match) return null;
   const found = match[2].toLowerCase() === 'sack' ? 'bag' : match[2].toLowerCase();
   if (found !== unit.toLowerCase()) return null;
-  if (!match[3]) return Number(match[1]);
-  return areaHa > 0 ? Math.max(0.5, Math.round(Number(match[1]) * areaHa * 2) / 2) : null;
+  const cap = (value: number) => rules.maxPerFarmer ? Math.min(value, rules.maxPerFarmer) : value;
+  if (!match[3]) return cap(Number(match[1]));
+  if (!(areaHa > 0)) return null;
+  const parts = rules.portions === 'whole' ? 1 : rules.portions === 'exact' ? 100 : 2;
+  return cap(Math.max(1 / parts, Math.round(Number(match[1]) * areaHa * parts + 1e-9) / parts));
 }
 
 /** Finds people by name in any word order, so "juan cruz" matches "CRUZ, JUAN". */

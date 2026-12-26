@@ -205,6 +205,8 @@ export interface GovernmentSubsidyProgram {
   bring?: string;
   /** Shown on the public landing page while open or coming soon. */
   showPublic?: boolean;
+  /** Priority and allocation rules of this program. Missing values use the defaults. */
+  rules?: Partial<import('./data/aidRules').AidRules>;
   createdAt: string;
 }
 

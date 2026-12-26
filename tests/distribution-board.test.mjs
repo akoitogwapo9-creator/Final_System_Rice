@@ -13,7 +13,7 @@ test('a farmer is either received or next, never both, and counts once',()=>{
  assert.deepEqual(board.received.map(r=>r.key),['F1']);
  assert.deepEqual(board.next.map(r=>r.key).sort(),['F2','F3']);
  assert.deepEqual([board.served,board.farmers],[1,3]);
- assert.deepEqual(board.barangays,[{name:'Catmon',farmers:2,received:1},{name:'Tubod',farmers:1,received:0}]);
+ assert.deepEqual(board.barangays.map(({name,farmers,received})=>({name,farmers,received})),[{name:'Catmon',farmers:2,received:1},{name:'Tubod',farmers:1,received:0}]);
 });
 test('requests, other programs and unclaimed marks do not count as received',()=>{
  const board=run([farm(1),farm(2),farm(3)],{releases:[release('a','T1','P','Fertilizer',{entry_type:'Request'}),release('b','T2','OTHER')],claims:[{id:'P::T3',programId:'P',parcelTag:'T3',claimed:false}]});

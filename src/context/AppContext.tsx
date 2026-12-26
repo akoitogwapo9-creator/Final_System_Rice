@@ -372,7 +372,8 @@ interface AppContextType {
     defaultQuantity?: string,
     claimedAtOverride?: string,
     inputTypeOverride?: SubsidyCategory,
-    itemGivenOverride?: string
+    itemGivenOverride?: string,
+    receiptPrefix?: string
   ) => void;
   addSubsidyHistoryEntries: (entries: SubsidyHistoryEntry[]) => Promise<void>;
   addSubsidyHistoryEntry: (
@@ -2123,14 +2124,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode; syncPortalNaviga
     defaultQuantity = '',
     claimedAtOverride?: string,
     inputTypeOverride?: SubsidyCategory,
-    itemGivenOverride?: string
+    itemGivenOverride?: string,
+    receiptPrefix = ''
   ) => {
     if (!currentUser || targetParcels.length === 0) return;
     const authorized = targetParcels.filter((p) => isUserAuthorizedForBarangay(currentUser, p.barangay));
     if (authorized.length === 0) return;
     let nextClaims = subsidyClaims;
     let nextHistory = [...subsidyHistory];
-    for (const parcel of authorized) {
+    for (const [index, parcel] of authorized.entries()) {
       const tags = farmerTags(parcel);
       const existing = claimForFarmer(nextClaims, programId, tags);
       if (claimed && existing?.claimed) continue; // Keep the original claim date and receipt.
@@ -2142,6 +2144,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode; syncPortalNaviga
           inputType: inputTypeOverride,
           itemGiven: itemGivenOverride,
           claimedAt: claimedAtOverride,
+          ...(claimed && receiptPrefix && { slipOrVoucherNo: `${receiptPrefix}-${String(index + 1).padStart(3, '0')}` }),
           quantityReceived: claimed ? existing?.quantityReceived || defaultQuantity : ''
         },
         existing

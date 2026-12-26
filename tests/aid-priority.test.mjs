@@ -1,13 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {farmerAid,findDuplicateAid,matchesWords,rankBeneficiaries,seasonKey,suggestedAmount} from '../src/data/aidPriority.ts';
+import {allocate} from '../src/data/allocation.ts';
 import {publicAnnouncements} from '../src/data/announcements.ts';
 
 const now=new Date('2026-12-23T04:00:00Z');
 const seed={id:'P',category:'Seedlings / Seeds',targetBarangay:'All Barangays'};
 const farm=(n,areaHa=1,more={})=>({tagNumber:'T'+n,farmerGroupId:'F'+n,raiserName:'Farmer '+n,barangay:'Catmon',areaHa,lat:10+n/100,lng:125,farmerVerificationStatus:'Verified by MAO',...more});
 const aid=(n,date,category='Seedlings / Seeds',programId='OLD')=>({farmer:'F'+n,category,date,programId});
-const run=(parcels,records=[],options={})=>rankBeneficiaries({parcels,program:seed,aid:records,slots:1,now,...options});
+const run=(parcels,records=[],{slots=1,...options}={})=>{const program=options.program||seed;return allocate(rankBeneficiaries({parcels,program,aid:records,now,...options}),{program:{defaultQuantity:'',...program},stock:[],released:new Map(),limit:slots}).rows;};
 const names=(rows,status)=>rows.filter(r=>r.status===status).map(r=>r.key);
 
 test('a farmer never served comes before one served last year',()=>{
@@ -47,7 +48,7 @@ test('ties use a repeatable draw, not the alphabet or input order',()=>{
 });
 test('100 slots for 230 farmers, shared fairly across barangays when chosen',()=>{
  const parcels=Array.from({length:230},(_,i)=>farm(i+1,i<200?1:0.4,{barangay:i<150?'Catmon':i<200?'Tubod':'Imelda',lat:10+i/1000}));
- const rows=run(parcels,[],{slots:100,shareByBarangay:true});
+ const rows=run(parcels,[],{slots:100});
  const count=b=>rows.filter(r=>r.status==='Suggested'&&r.parcel.barangay===b).length;
  assert.deepEqual([count('Catmon'),count('Tubod'),count('Imelda')],[65,22,13]);
  assert.equal(names(rows,'Waiting').length,130);

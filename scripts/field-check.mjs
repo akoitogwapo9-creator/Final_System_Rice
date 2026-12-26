@@ -13,7 +13,7 @@ const stubs = {
     export const useApp = () => window.app;
   `,
   client: `
-    const rows = { registry_distribution: () => window.log, registry_stock: () => window.stock, registry_activity: () => window.activity };
+    const rows = { registry_distribution: () => window.log, registry_stock: () => window.stock, registry_activity: () => window.activity, registry_priority_changes: () => [] };
     function from(table) {
       let data = rows[table]();
       const query = { select: () => query, order: () => query, range: () => query,
