@@ -45,7 +45,7 @@ r = await step('P1', 'start'); ok('a draft cannot start', /not possible/.test(r)
 r = await step('P1', 'send'); ok('sent for review', r === 'Pending Review', r);
 r = await program('P1', [{ ...seed, rate: 9 }], { aidStatus: 'Pending Review' }); ok('rate is fixed during the review', typeof r === 'string', r);
 r = await step('P1', 'approve'); ok('cannot approve without MAO approval', /MAO approval/.test(r), r);
-r = await step('P1', 'return', 'The amounts must be checked again'); ok('plan returned to draft', r === 'Draft', r);
+r = await step('P1', 'return', 'The amounts must be checked again'); ok('plan rejected with its reason, back to draft', r === 'Draft' && await raw("select reject_note from aid_programs where id='P1'") === 'The amounts must be checked again', r);
 await step('P1', 'send'); await as('LFT'); r = await step('P1', 'approve', 'Sample memo 1'); ok('officer cannot approve a plan', !/^Approved$/.test(r), r); await as('Central Admin');
 r = await step('P1', 'approve', 'Sample memo 1'); ok('plan approved', r === 'Approved', r);
 { const line = (await board('P1'))[0]; r = await give(line, 1); ok('nothing is given before the start', r?.code === 'closed', r); }
@@ -167,7 +167,7 @@ r = await start('N2', [{ ...seed, rate: 1 }], { season: 'Dry Season 2028' }); ok
 // Same item from another program in one cycle
 await program('N2', undefined, { season: 'Dry Season 2028' }); await deliver('RC 222', 'Seed', 'bag', 300); s = (await board('N2')).find((l) => l.can_give > 0); r = await give(s, 1); await program('N2', undefined, { season: 'Dry Season 2028', aidStatus: 'Completed' });
 await start('N3', [seed], { season: 'DS 2028' }); s = await row('N3', 'RC 222', s.parcel); r = await give(s, 1); ok('another program in the same cycle is blocked', s.status === 'Ineligible' && r?.code === 'ineligible', [s, r]);
-r = await one('select aid_overview()'); ok('overview', r.programs.length >= 6 && r.pools.length > 0, r); r = await one('select registry_system_check()'); ok('stock still adds up', r.stock.length === 0, r.stock);
+r = await one('select aid_overview()'); ok('seed is listed first', r.programs.find((p) => p.id === 'P1').items[0].category === 'Seed', r.programs.find((p) => p.id === 'P1').items); ok('overview', r.programs.length >= 6 && r.pools.length > 0, r); r = await one('select registry_system_check()'); ok('stock still adds up', r.stock.length === 0, r.stock);
 
 // Plan: choose farmers, lower an amount, share a short stock. Give: 80 kg in three parts.
 const kilo = { generic: 'SHARE SEED', category: 'Seed', unit: 'kg', basis: 'Per hectare', rate: 40 }, wet = { season: 'Wet Season 2029' };

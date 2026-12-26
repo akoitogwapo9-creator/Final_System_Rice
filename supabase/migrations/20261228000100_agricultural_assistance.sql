@@ -140,6 +140,7 @@ create index if not exists aid_log_when_idx on public.aid_log(done_at desc);
 
 alter table public.aid_programs drop constraint if exists aid_programs_status_check;
 alter table public.aid_programs add constraint aid_programs_status_check check (status in ('Draft','Pending Review','Approved','Active','Temporarily Out of Stock','Completed','Closed','Cancelled'));
+alter table public.aid_programs add column if not exists reject_note text not null default '';
 alter table public.aid_products add column if not exists formulation text;
 alter table public.aid_allocations add column if not exists recommended numeric, add column if not exists adjust_reason text not null default '';
 alter table public.registry_distribution add column if not exists allocation_id uuid references public.aid_allocations(id) on delete restrict,
@@ -409,21 +410,21 @@ begin
     select string_agg(i.generic, ', ') into missing from public.aid_items i where i.program_id = p.id and i.category <> 'Pesticide' and not exists (select 1 from public.aid_allocations x where x.item_id = i.id);
     if missing is not null then raise exception 'Choose the farmers and amounts first for: %.', missing; end if;
   end if;
-  if step = 'send' and before = 'Draft' then p.status := 'Pending Review';
+  if step = 'send' and before = 'Draft' then p.status := 'Pending Review'; p.reject_note := '';
   elsif step = 'approve' and before = 'Pending Review' then
     if reason <> '' then p.approval_ref := left(reason, 200); end if;
     if length(p.approval_ref) < 3 then raise exception 'Write the MAO approval (memo or resolution number).'; end if;
     p.status := 'Approved'; p.approved_by := who; p.approved_at := now();
-  elsif step = 'return' and before in ('Pending Review','Approved') then reason := registry_private.aid_why(reason); p.status := 'Draft'; p.approved_by := null; p.approved_at := null;
+  elsif step = 'return' and before in ('Pending Review','Approved') then reason := registry_private.aid_why(reason); p.status := 'Draft'; p.approved_by := null; p.approved_at := null; if before = 'Pending Review' then p.reject_note := reason; end if;
   elsif step = 'start' and before = 'Approved' then perform registry_private.aid_open_check(p); p.status := 'Active';
   elsif step = 'cancel' and before in ('Draft','Pending Review','Approved','Active','Temporarily Out of Stock') then
     reason := registry_private.aid_why(reason);
     if exists (select 1 from public.aid_reservations r join public.aid_allocations x on x.id = r.allocation_id where x.program_id = p.id and r.status = 'Active' and r.claim_until >= registry_private.aid_today()) then raise exception 'Cancel the reservations of this program first.'; end if;
     p.status := 'Cancelled';
   else raise exception 'This program is %, so this step is not possible. Open the page again.', lower(before); end if;
-  update public.aid_programs set status = p.status, approval_ref = p.approval_ref, approved_by = p.approved_by, approved_at = p.approved_at, updated_by = who, updated_at = now() where id = p.id returning * into p;
+  update public.aid_programs set status = p.status, approval_ref = p.approval_ref, approved_by = p.approved_by, approved_at = p.approved_at, reject_note = p.reject_note, updated_by = who, updated_at = now() where id = p.id returning * into p;
   perform registry_private.aid_copy_program(p, false);
-  insert into public.aid_log(action, reason, program_id, detail, done_by, done_by_id) values ('Program ' || lower(p.status), case when reason <> '' then reason else p.approval_ref end, p.id, jsonb_build_object('title', p.details ->> 'title', 'before', before), who, auth.uid());
+  insert into public.aid_log(action, reason, program_id, detail, done_by, done_by_id) values ('Program ' || case when step = 'return' and before = 'Pending Review' then 'rejected' else lower(p.status) end, case when reason <> '' then reason else p.approval_ref end, p.id, jsonb_build_object('title', p.details ->> 'title', 'before', before), who, auth.uid());
   if step = 'start' then
     for a in select x.*, i.generic, i.unit from public.aid_allocations x join public.aid_items i on i.id = x.item_id where x.program_id = p.id and x.hold is null and x.received < x.approved loop
       perform registry_private.tell_farmer('Assistance', 'Approved: ' || a.generic, 'Your approved amount is ' || trim_scale(a.approved) || ' ' || a.unit || ' of ' || a.generic || '. Wait for the office to tell you when to claim.', a.farmer_key, a.barangay, a.parcel_id);
@@ -944,7 +945,7 @@ begin
       when s.received > 0 then 'Partially Claimed' when coalesce(s.offer,0) <= 0 then 'Waiting for Stock' else 'Unclaimed' end,
     'reason', case when s.received >= s.approved then 'Received the complete approved amount.' when s.stop is not null then substr(s.stop,3) when not s.is_open then 'The program is not open today.'
       when s.held is not null then 'Reserved until ' || s.claim_until || '.' when coalesce(s.offer,0) <= 0 then 'WAITING FOR STOCK. The approved amount is kept.' when s.offer < s.approved - s.received then 'Only ' || trim_scale(s.offer) || ' ' || s.unit || ' can be given now.' else '' end
-  ) order by s.generic, s.place nulls last, s.farmer_name), '[]'::jsonb) from shown s);
+  ) order by array_position(array['Seed','Fertilizer','Pesticide'], s.category), s.generic, s.place nulls last, s.farmer_name), '[]'::jsonb) from shown s);
 end $$;
 create or replace function public.aid_overview() returns jsonb language plpgsql stable security definer set search_path='' as $$
 begin
@@ -952,10 +953,10 @@ begin
   return jsonb_build_object(
     'cycles', (select coalesce(jsonb_agg(to_jsonb(c) order by c.opened_at desc), '[]'::jsonb) from public.aid_cycles c),
     'programs', (select coalesce(jsonb_agg(jsonb_build_object('id', p.id, 'title', p.details ->> 'title', 'season', p.details ->> 'season', 'day', p.details ->> 'distributionDate', 'cycle_id', p.cycle_id, 'cycle', (select c.name from public.aid_cycles c where c.id = p.cycle_id), 'status', p.status, 'barangay', p.barangay, 'starts_on', p.starts_on, 'ends_on', p.ends_on,
-      'approval_ref', p.approval_ref, 'approved_by', p.approved_by, 'repeat_note', p.repeat_note, 'cash', coalesce(p.details ->> 'category' = 'Cash / Voucher', false),
+      'approval_ref', p.approval_ref, 'approved_by', p.approved_by, 'reject_note', p.reject_note, 'description', coalesce(p.details ->> 'description',''), 'repeat_note', p.repeat_note, 'cash', coalesce(p.details ->> 'category' = 'Cash / Voucher', false),
       'people', (select count(distinct a.farmer_key) from public.aid_allocations a where a.program_id = p.id), 'served', (select count(distinct a.farmer_key) from public.aid_allocations a where a.program_id = p.id and a.received > 0),
       'items', (select coalesce(jsonb_agg(to_jsonb(i) || jsonb_build_object('listed', (select count(*) from public.aid_allocations a where a.item_id = i.id), 'approved', (select coalesce(sum(a.approved),0) from public.aid_allocations a where a.item_id = i.id), 'released', (select coalesce(sum(a.received),0) from public.aid_allocations a where a.item_id = i.id),
-        'usable', registry_private.aid_usable(i.generic, i.category, i.unit), 'reserved', registry_private.aid_reserved(i.generic, i.category, i.unit)) order by i.category desc, i.generic), '[]'::jsonb) from public.aid_items i where i.program_id = p.id)) order by p.updated_at desc), '[]'::jsonb)
+        'usable', registry_private.aid_usable(i.generic, i.category, i.unit), 'reserved', registry_private.aid_reserved(i.generic, i.category, i.unit)) order by array_position(array['Seed','Fertilizer','Pesticide'], i.category), i.generic), '[]'::jsonb) from public.aid_items i where i.program_id = p.id)) order by p.updated_at desc), '[]'::jsonb)
       from public.aid_programs p where public.registry_is_admin() or p.barangay = 'All Barangays' or public.registry_can_access_barangay(p.barangay)),
     'products', (select coalesce(jsonb_agg(to_jsonb(p) order by p.item), '[]'::jsonb) from public.aid_products p),
     'batches', (select coalesce(jsonb_agg(to_jsonb(b) || jsonb_build_object('item', p.item, 'category', p.category, 'generic', p.generic, 'ok', registry_private.aid_batch_ok(b, p),

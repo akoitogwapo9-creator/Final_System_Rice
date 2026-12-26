@@ -8,7 +8,8 @@ export const AID_UNITS: AidUnit[] = ['kg', 'bag', 'pack', 'L', 'bottle'];
 export const AID_STATUSES: AidStatus[] = ['Ready to Claim', 'Reserved', 'Unclaimed', 'Partially Claimed', 'Waiting for Stock', 'Pending Verification', 'Fully Claimed', 'Ineligible'];
 /** The statuses the office may choose by hand after a program started. The steps before that have their own buttons. */
 export const STARTED_STATUSES: ProgramStatus[] = ['Active', 'Temporarily Out of Stock', 'Completed', 'Closed'];
-export const programLabel = (status: ProgramStatus) => status === 'Active' ? 'Ongoing' : status;
+export const programLabel = (status: ProgramStatus, rejected = '') => status === 'Active' ? 'Ongoing' : status === 'Draft' && rejected ? 'Rejected' : status;
+export const partlyReleased = (line: Pick<AidLine, 'received' | 'remaining'>) => line.received > 0 && line.remaining > 0;
 
 export interface AidLine {
   id: string; item: string; generic: string; category: AidCategory; unit: AidUnit; farmer_key: string; parcel: string; name: string; barangay: string;
@@ -20,7 +21,7 @@ export interface AidItem {
   rate: number | null; min_qty: number | null; max_qty: number | null; step: number; rounding: 'Down' | 'Nearest' | 'Up'; assessment_days: number | null;
   listed: number; approved: number; released: number; usable: number; reserved: number;
 }
-export interface AidProgram { id: string; title: string; season: string; day: string | null; cycle_id: string | null; cycle: string | null; status: ProgramStatus; barangay: string; starts_on: string | null; ends_on: string | null; approval_ref: string; approved_by: string | null; repeat_note: string; cash: boolean; people: number; served: number; items: AidItem[] }
+export interface AidProgram { id: string; title: string; season: string; day: string | null; cycle_id: string | null; cycle: string | null; status: ProgramStatus; barangay: string; starts_on: string | null; ends_on: string | null; approval_ref: string; approved_by: string | null; reject_note: string; description: string; repeat_note: string; cash: boolean; people: number; served: number; items: AidItem[] }
 export interface AidProduct { id: string; item: string; category: AidCategory; generic: string; kind: string | null; formulation: string | null; active_ingredient: string | null; target: string | null; label_note: string | null; fpa_no: string | null; fpa_valid_until: string | null; source_note: string | null; status: 'Not needed' | 'Pending Verification' | 'Verified' | 'Rejected' | 'Recalled'; verified_by: string | null; verified_at: string | null }
 export interface AidBatch { id: string; product_id: string; item: string; category: AidCategory; generic: string; unit: AidUnit; batch_no: string; brand: string | null; supplier: string | null; received_on: string | null; expires_on: string | null; received: number; physical: number; unusable: number; recalled: boolean; note: string; ok: boolean; given: number }
 export interface AidPool { generic: string; category: AidCategory; unit: AidUnit; physical: number; usable: number; reserved: number }
@@ -33,18 +34,18 @@ export const amountText = (quantity: number | null | undefined, unit: string) =>
 export const manilaToday = (now = Date.now()) => new Date(now + 8 * 3600000).toISOString().slice(0, 10);
 
 /** Four plain answers on screen. The exact status and its reason stay in the record, the exports and under the answer. */
-export type AidAnswer = 'Can receive now' | 'Waiting' | 'Finished' | 'Cannot receive';
-export const AID_ANSWERS: AidAnswer[] = ['Can receive now', 'Waiting', 'Finished', 'Cannot receive'];
-export const answerOf = (line: AidLine): AidAnswer => line.status === 'Fully Claimed' ? 'Finished' : line.status === 'Ineligible' || line.status === 'Pending Verification' ? 'Cannot receive' : line.can_give > 0 ? 'Can receive now' : 'Waiting';
+export type AidAnswer = 'Can receive now' | 'Waiting' | 'Fully released' | 'Cannot receive';
+export const AID_ANSWERS: AidAnswer[] = ['Can receive now', 'Waiting', 'Fully released', 'Cannot receive'];
+export const answerOf = (line: AidLine): AidAnswer => line.status === 'Fully Claimed' ? 'Fully released' : line.status === 'Ineligible' || line.status === 'Pending Verification' ? 'Cannot receive' : line.can_give > 0 ? 'Can receive now' : 'Waiting';
 /** Green can receive or finished, amber waiting, red not allowed, gray to be checked. The words always show too. */
-export const answerTone = (line: AidLine) => ({ 'Can receive now': 'bg-emerald-100 text-emerald-950', Finished: 'bg-white text-emerald-900 border border-emerald-300', Waiting: 'bg-amber-100 text-amber-950', 'Cannot receive': line.status === 'Ineligible' ? 'bg-red-100 text-red-900' : 'bg-slate-200 text-slate-900' })[answerOf(line)];
+export const answerTone = (line: AidLine) => ({ 'Can receive now': 'bg-emerald-100 text-emerald-950', 'Fully released': 'bg-white text-emerald-900 border border-emerald-300', Waiting: 'bg-amber-100 text-amber-950', 'Cannot receive': line.status === 'Ineligible' ? 'bg-red-100 text-red-900' : 'bg-slate-200 text-slate-900' })[answerOf(line)];
 
 /** People, each counted once: anyone who can receive something today, else still waiting, else stopped, else finished. */
 export function peopleTotals(lines: AidLine[]) {
-  const people = new Map<string, AidAnswer>(), rank: AidAnswer[] = ['Finished', 'Cannot receive', 'Waiting', 'Can receive now'];
+  const people = new Map<string, AidAnswer>(), rank: AidAnswer[] = ['Fully released', 'Cannot receive', 'Waiting', 'Can receive now'];
   for (const line of lines) { const answer = answerOf(line), old = people.get(line.farmer_key); if (!old || rank.indexOf(answer) > rank.indexOf(old)) people.set(line.farmer_key, answer); }
   const count = (answer: AidAnswer) => [...people.values()].filter((value) => value === answer).length;
-  return { farmers: people.size, ready: count('Can receive now'), waiting: count('Waiting'), finished: count('Finished'), stopped: count('Cannot receive') };
+  return { farmers: people.size, ready: count('Can receive now'), waiting: count('Waiting'), finished: count('Fully released'), stopped: count('Cannot receive') };
 }
 
 /** The one thing to do next in a program. */
@@ -110,5 +111,5 @@ export function itemTotals(programs: AidProgram[]) {
     row.approved += Number(item.approved); row.released += Number(item.released); if (open) row.left += Number(item.approved) - Number(item.released);
     totals.set(key, row);
   }
-  return [...totals.values()].sort((a, b) => a.category.localeCompare(b.category) || a.generic.localeCompare(b.generic));
+  return [...totals.values()].sort((a, b) => AID_CATEGORIES.indexOf(a.category) - AID_CATEGORIES.indexOf(b.category) || a.generic.localeCompare(b.generic));
 }

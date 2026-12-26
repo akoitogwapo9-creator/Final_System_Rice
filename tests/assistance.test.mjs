@@ -12,7 +12,7 @@ test('each item is counted on its own', () => {
 
 test('reserved farmers are found and come first on the giving day', () => {
   const ready = line({ id: 'ready', status: 'Ready to Claim', reserved: 4, can_give: 4 }), open = line({ id: 'open', can_give: 4 }), waits = line({ id: 'waits', status: 'Waiting for Stock' }), done = line({ id: 'done', status: 'Fully Claimed', received: 4, remaining: 0 });
-  assert.deepEqual([done, waits, open, ready].map(answerOf), ['Finished', 'Waiting', 'Can receive now', 'Can receive now']);
+  assert.deepEqual([done, waits, open, ready].map(answerOf), ['Fully released', 'Waiting', 'Can receive now', 'Can receive now']);
   assert.deepEqual(forToday([done, waits, open, ready]).map((item) => item.id), ['ready', 'open', 'waits', 'done']);
 });
 
@@ -68,5 +68,6 @@ test('words for amounts, rates and every status', () => {
 test('report counts approved plans only, and nothing remains in a finished program', () => {
   const item = { generic: 'UREA', category: 'Fertilizer', unit: 'bag', approved: 10, released: 4, usable: 3 }, program = (status) => ({ status, items: [item] });
   assert.deepEqual(itemTotals([program('Draft'), program('Pending Review'), program('Active'), program('Completed')]), [{ generic: 'UREA', category: 'Fertilizer', unit: 'bag', approved: 20, released: 8, left: 6, available: 3 }]);
-  assert.deepEqual(itemTotals([program('Draft')]), []); assert.equal(programLabel('Active'), 'Ongoing'); assert.equal(programLabel('Approved'), 'Approved');
+  assert.deepEqual(itemTotals([program('Draft')]), []); assert.equal(programLabel('Active'), 'Ongoing'); assert.equal(programLabel('Approved'), 'Approved'); assert.equal(programLabel('Draft', 'Wrong area'), 'Rejected');
+  const seed = { ...item, generic: 'RC 222', category: 'Seed' }, spray = { ...item, generic: 'A SPRAY', category: 'Pesticide' }; assert.deepEqual(itemTotals([{ status: 'Active', items: [spray, item, seed] }]).map((row) => row.category), ['Seed', 'Fertilizer', 'Pesticide']);
 });

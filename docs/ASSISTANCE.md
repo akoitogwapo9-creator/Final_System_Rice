@@ -7,7 +7,8 @@ Seed, Fertilizer & Pesticide Distribution. The four pages (Give, Programs, Stock
 | Status | Meaning |
 |---|---|
 | Draft | The office types items and rates, then chooses farmers and amounts. |
-| Pending Review | Items and farmers are fixed. The Central Admin approves with the MAO number, or returns it to draft. |
+| Pending Review | Items and farmers are fixed. The Central Admin approves with the MAO number, or rejects it with a reason. |
+| Rejected (saved as `Draft` with `reject_note`) | Correct it, then send it again. |
 | Approved | Ready, but nothing can be given yet. |
 | Ongoing (saved as `Active`) | Releases are allowed. |
 | Temporarily Out of Stock, Completed, Closed, Cancelled | No release. |
@@ -15,6 +16,8 @@ Seed, Fertilizer & Pesticide Distribution. The four pages (Give, Programs, Stock
 `aid_plan_step` is the only way from one step to the next. A plan never changes the stock. Only `aid_release` does, by the amount really given.
 
 The recommended amount is the verified area times the MAO rate. The office may lower it, or leave out a farmer who qualifies, with a written reason. It can never go above the rate. When the stock is short the office chooses: full amounts with a waiting list, or an equal share (need × available ÷ total need, rounded down to the smallest amount given, the steps left go to the largest remainders). The recommended amount, the approved amount and the reason are all kept. A shared plan is not raised by a later delivery: make a second program, or withdraw the list before the first release.
+
+Seed comes first: it is the first item to plan and the kind that Give opens with.
 
 ## Rules
 

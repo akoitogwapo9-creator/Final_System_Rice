@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import type { AidAnswer, AidCategory, AidLine, AidOverview } from '../../data/assistance';
-import { AID_CATEGORIES, AID_ANSWERS, amountText, answerOf, forToday } from '../../data/assistance';
+import { AID_CATEGORIES, AID_ANSWERS, amountText, answerOf, forToday, partlyReleased } from '../../data/assistance';
 import { matchesWords } from '../../data/aidPriority';
 import { farmerKey } from '../../data/officeRegistry';
 import type { FarmParcel, PortalTab } from '../../types';
@@ -67,14 +67,17 @@ export function GiveAssistance({ data, parcels, focus, programId, onProgram, isA
   const programs = data.programs.filter((program) => !program.cash && (program.status === 'Active' || program.status === 'Temporarily Out of Stock'));
   const program = programs.find((item) => item.id === programId) || programs.find((item) => item.items.length) || programs[0];
   const board = useBoard(program?.id || '');
-  const [category, setCategory] = useState<AidCategory | ''>(''), [status, setStatus] = useState<AidAnswer | ''>(''), [place, setPlace] = useState(''), [item, setItem] = useState(''), [query, setQuery] = useState(''), [size, setSize] = useState(PAGE);
+  // Seed comes first. The other kinds are one click away.
+  const [kind, setCategory] = useState<AidCategory | '' | null>(null), [status, setStatus] = useState<AidAnswer | 'Partially released' | ''>(''), [place, setPlace] = useState(''), [item, setItem] = useState(''), [query, setQuery] = useState(''), [size, setSize] = useState(PAGE);
   const [giving, setGiving] = useState<AidLine | null>(null), [visit, setVisit] = useState(false), [saved, setSaved] = useState<Saved | null>(null);
+  const category = kind ?? (program?.items.some((entry) => entry.category === 'Seed') ? 'Seed' : '');
   const notice = useRef<HTMLDivElement>(null);
   useEffect(() => { const parcel = parcels.find((entry) => entry.tagNumber === focus); if (parcel) { setQuery(parcel.raiserName); setStatus(''); setPlace(''); } }, [focus]);
   useEffect(() => { if (saved) notice.current?.scrollIntoView({ block: 'center' }); }, [saved]);
   useEffect(() => { setSize(PAGE); }, [category, status, place, item, query, program?.id]);
   const byKind = useMemo(() => board.lines.filter((line) => (!category || line.category === category) && (!item || line.item === item)), [board.lines, category, item]);
-  const shown = forToday(byKind).filter((line) => (!place || line.barangay === place) && (!status || answerOf(line) === status) && matchesWords(`${line.name} ${line.barangay} ${line.parcel}`, query));
+  const shown = forToday(byKind).filter((line) => (!place || line.barangay === place) && (!status || (status === 'Partially released' ? partlyReleased(line) : answerOf(line) === status)) && matchesWords(`${line.name} ${line.barangay} ${line.parcel}`, query));
+  const others = query.trim() && category ? board.lines.filter((line) => line.category !== category && line.remaining > 0 && matchesWords(`${line.name} ${line.barangay} ${line.parcel}`, query)) : [];
   const items = (program?.items || []).filter((entry) => !category || entry.category === category);
   const pesticides = (program?.items || []).filter((entry) => entry.category === 'Pesticide');
   const rows = () => [['Farmer', 'Barangay', 'Area (ha)', 'Item', 'Recommended', 'Approved', 'Released', 'Remaining', 'Unit', 'Status', 'Note', 'Last release'], ...shown.map((line) => [line.name, line.barangay, line.area ?? '', line.generic, line.recommended, line.approved, line.received, line.remaining, line.unit, line.status, line.reason, line.last_release?.slice(0, 10) || ''])];
@@ -83,7 +86,7 @@ export function GiveAssistance({ data, parcels, focus, programId, onProgram, isA
   return <div className="space-y-5">
     {saved && <div ref={notice} role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-emerald-300 bg-emerald-50 p-4 text-emerald-950"><strong>Saved. {saved.line.name} received {amountText(saved.quantity, saved.line.unit)} of {saved.line.generic}.</strong><button type="button" className="gov-btn gov-btn-secondary" onClick={() => printReceipt(saved, program.title, program.season, by)}>Print receipt</button></div>}
     <div className="flex flex-wrap items-end gap-3">
-      <label className={`${aidLabel} w-full max-w-md`}>What are you giving?<select value={program.id} onChange={(event) => { onProgram(event.target.value); setItem(''); setSaved(null); }} className={`${aidField} !text-base`}>{programs.map((entry) => <option key={entry.id} value={entry.id}>{entry.title}, {entry.cycle || entry.season}{entry.items.length ? '' : ' (items not set)'}</option>)}</select></label>
+      <label className={`${aidLabel} w-full max-w-md`}>What are you giving?<select value={program.id} onChange={(event) => { onProgram(event.target.value); setItem(''); setCategory(null); setSaved(null); }} className={`${aidField} !text-base`}>{programs.map((entry) => <option key={entry.id} value={entry.id}>{entry.title}, {entry.cycle || entry.season}{entry.items.length ? '' : ' (items not set)'}</option>)}</select></label>
       <div role="group" aria-label="Kind of assistance" className="flex flex-wrap gap-2">{(['', ...AID_CATEGORIES] as const).map((value) => <button key={value} type="button" aria-pressed={category === value} className={`gov-btn ${category === value ? 'gov-btn-primary' : 'gov-btn-secondary'}`} onClick={() => { setCategory(value); setItem(''); }}>{value || 'All'}</button>)}</div>
       {pesticides.length > 0 && <button type="button" className="gov-btn gov-btn-secondary" onClick={() => setVisit(true)}>Record a pest assessment</button>}</div>
     {!program.items.length ? <p role="status" className="rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950">This older program has no approved items and rates yet, so nothing can be given from it. {isAdmin ? <button type="button" className="font-semibold underline" onClick={() => onOpen('aid_programs')}>Edit it in Programs</button> : 'Ask the Central Admin to add them.'}</p> : <>
@@ -95,11 +98,12 @@ export function GiveAssistance({ data, parcels, focus, programId, onProgram, isA
         <div className="flex flex-wrap items-end gap-3 border-b border-gov-line p-4">
           <label className={`${aidLabel} min-w-52 flex-1`}>Find a farmer<input type="search" value={query} onChange={(event) => setQuery(event.target.value)} className={aidField} /></label>
           <label className={aidLabel}>Barangay<select value={place} onChange={(event) => setPlace(event.target.value)} className={aidField}><option value="">All</option>{[...new Set(board.lines.map((line) => line.barangay))].sort().map((name) => <option key={name}>{name}</option>)}</select></label>
-          <label className={aidLabel}>Status<select value={status} onChange={(event) => setStatus(event.target.value as AidAnswer)} className={aidField}><option value="">All</option>{AID_ANSWERS.map((name) => <option key={name}>{name}</option>)}</select></label>
+          <label className={aidLabel}>Status<select value={status} onChange={(event) => setStatus(event.target.value as typeof status)} className={aidField}><option value="">All</option>{[...AID_ANSWERS, 'Partially released'].map((name) => <option key={name}>{name}</option>)}</select></label>
           <ScanCard parcels={parcels} onFound={(parcel) => { setQuery(parcel.raiserName); setStatus(''); setPlace(''); }} />
           <button type="button" className="gov-btn gov-btn-secondary" disabled={!shown.length} onClick={() => saveCsv('assistance-list', rows())}>Export CSV</button>
           <button type="button" className="gov-btn gov-btn-secondary" disabled={!shown.length} onClick={() => printOfficeDocument({ title: 'Assistance Signing Sheet', landscape: true, sections: [{ title: `${program.title}, ${program.cycle || program.season}`, rows: [['No.', 'Farmer', 'Barangay', 'Item', 'Can receive', 'Receipt no.', 'Signature'], ...shown.filter((line) => line.can_give > 0).map((line, index) => [index + 1, line.name, line.barangay, line.generic, amountText(line.can_give, line.unit), '', ''])] }], signatories: ['Released by', 'Witnessed by', 'Noted by the Municipal Agriculturist'] })}>Print signing sheet</button></div>
         {board.error && <p role="alert" className="p-4 text-sm font-semibold text-red-800">{board.error} <button type="button" className="underline" onClick={() => void board.reload()}>Try again</button></p>}
+        {others.length > 0 && <p role="status" className="flex flex-wrap items-center gap-3 border-b border-gov-line bg-amber-50 p-3 text-sm text-amber-950">Also approved for this search: {[...new Set(others.map((line) => line.generic))].join(', ')}.<button type="button" className="font-semibold underline" onClick={() => setCategory('')}>Show all kinds</button></p>}
         {!board.loaded ? <p role="status" className="p-4 text-sm">Loading the approved list…</p> : !shown.length ? <p className="p-4 text-sm">{query.trim() ? 'No approved farmer matches. A farmer who is not listed here is not on the approved list of this program.' : board.lines.length ? 'No farmer has this status.' : 'No list is approved yet.'}{isAdmin && !board.lines.length && ' Open Programs and approve the list.'}</p> :
           <div className="overflow-x-auto"><table aria-label="Approved farmers" className="w-full min-w-[900px] text-left text-sm"><thead className="bg-slate-100"><tr>{['Farmer', 'Item', 'Approved', 'Released', 'Remaining', 'Status', ''].map((name) => <th key={name} scope="col" className="p-3">{name || <span className="sr-only">Action</span>}</th>)}</tr></thead>
             <tbody>{shown.slice(0, size).map((line) => { const farm = parcelOf(line); return <tr key={line.id} className="border-t border-gov-line align-top">

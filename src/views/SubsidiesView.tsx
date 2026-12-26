@@ -186,7 +186,7 @@ function ProgramSummary({ programs, served }: { programs: GovernmentSubsidyProgr
     <div key={name}><dt className="text-sm text-gov-muted">{name}</dt><dd className="mt-0.5 text-2xl font-extrabold tabular-nums">{value}</dd></div>)}</dl>;
 }
 
-const newSetup = (): ProgramSetup => ({ items: [emptyItem()], aidStatus: 'Draft', approvalRef: '', startsOn: '', endsOn: '', repeatNote: '' });
+const newSetup = (): ProgramSetup => ({ items: [emptyItem()], aidStatus: 'Draft', approvalRef: '', startsOn: '', endsOn: '', repeatNote: '', description: '' });
 
 const csvCell = (val: unknown) => `"${String(val ?? '').replace(/"/g, '""')}"`;
 
@@ -584,7 +584,7 @@ export const SubsidiesView: React.FC<{section:SubsidiesViewMode;onOpen:(tab:Port
       status: program.status
     });
     const known = aid.data?.programs.find((item) => item.id === program.id);
-    setSetup(known ? { items: known.items.length ? known.items.map(itemDraft) : [emptyItem(program.category === 'Fertilizer' ? 'Fertilizer' : program.category === 'Pesticide' ? 'Pesticide' : 'Seed')], aidStatus: known.status, approvalRef: known.approval_ref, startsOn: known.starts_on || '', endsOn: known.ends_on || '', repeatNote: known.repeat_note } : newSetup());
+    setSetup(known ? { items: known.items.length ? known.items.map(itemDraft) : [emptyItem(program.category === 'Fertilizer' ? 'Fertilizer' : program.category === 'Pesticide' ? 'Pesticide' : 'Seed')], aidStatus: known.status, approvalRef: known.approval_ref, startsOn: known.starts_on || '', endsOn: known.ends_on || '', repeatNote: known.repeat_note, description: known.description } : newSetup());
     setProgramError('');
     setProgramModalOpen(true);
   };
@@ -624,7 +624,7 @@ export const SubsidiesView: React.FC<{section:SubsidiesViewMode;onOpen:(tab:Port
       payload.itemDescription = setup.items.map((item) => item.generic.trim()).join(', ');
       payload.defaultQuantity = setup.items.map((item) => item.basis === 'Assessment' ? 'After a field check' : `${item.rate} ${item.unit}${item.basis === 'Per hectare' ? ' / ha' : ''}`).join(', ');
     }
-    const extra = managedDraft ? { aidStatus: setup.aidStatus, approvalRef: setup.approvalRef, startsOn: setup.startsOn, endsOn: setup.endsOn, repeatNote: setup.repeatNote, items: setup.items.map(itemPayload) } : undefined;
+    const extra = managedDraft ? { aidStatus: setup.aidStatus, approvalRef: setup.approvalRef, startsOn: setup.startsOn, endsOn: setup.endsOn, repeatNote: setup.repeatNote, description: setup.description.trim(), items: setup.items.map(itemPayload) } : undefined;
     setSavingProgram(true);
     if (programDraft.id) {
       const problem = await updateSubsidyProgram(programDraft.id, payload, extra);
@@ -996,7 +996,7 @@ export const SubsidiesView: React.FC<{section:SubsidiesViewMode;onOpen:(tab:Port
               <td className="p-3">{program.season}<span className="block text-gov-muted">{program.targetBarangay}</span></td>
               <td className="p-3">{program.distributionDate ? releaseDay(program.distributionDate) : 'Not set'}{program.venue && <span className="block text-gov-muted">{program.venue}</span>}</td>
               <td className="p-3"><strong className="tabular-nums">{given} of {all}</strong>{!known?.items.length && verify > 0 && <span className="block text-amber-900">{verify} to check first</span>}<span aria-hidden="true" className="mt-2 block h-2 w-28 rounded bg-slate-200"><span className="block h-2 rounded bg-gov-green" style={{ width: `${all ? Math.min(100, given / all * 100) : 0}%` }} /></span></td>
-              <td className="p-3"><span className={`inline-block whitespace-nowrap rounded px-2 py-1 font-semibold ${program.status === 'Active' ? 'bg-emerald-100 text-emerald-950' : 'bg-slate-100 text-slate-800'}`}>{known && !known.cash && known.items.length ? programLabel(known.status) : program.status === 'Active' ? 'Open' : program.status === 'Completed' ? 'Finished' : 'Coming soon'}</span></td>
+              <td className="p-3"><span className={`inline-block whitespace-nowrap rounded px-2 py-1 font-semibold ${program.status === 'Active' ? 'bg-emerald-100 text-emerald-950' : 'bg-slate-100 text-slate-800'}`}>{known && !known.cash && known.items.length ? programLabel(known.status, known.reject_note) : program.status === 'Active' ? 'Open' : program.status === 'Completed' ? 'Finished' : 'Coming soon'}</span></td>
               <td className="p-3 text-right"><button type="button" className="gov-btn gov-btn-primary" aria-label={`Prioritize farmers for ${program.title}`} onClick={(event) => { event.stopPropagation(); prioritize(program.id); }}>Prioritize</button></td></tr>;
           })}</tbody></table></div>}
           {selectedProgram && <div className="flex flex-wrap items-center gap-2.5">
