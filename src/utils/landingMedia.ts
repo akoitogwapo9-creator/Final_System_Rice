@@ -43,6 +43,33 @@ export async function uploadLandingPhoto(file: File): Promise<string> {
   return supabaseClient.storage.from(BUCKET).getPublicUrl(path).data.publicUrl;
 }
 
+export const MAX_VIDEO_MB = 50;
+const VIDEO_TYPES: Record<string, string> = { 'video/mp4': 'mp4', 'video/webm': 'webm', 'video/quicktime': 'mov' };
+
+/** Rejects a file that visitors would see as a black box. */
+const canPlay = (file: File) => new Promise<boolean>((resolve) => {
+  const video = document.createElement('video'), url = URL.createObjectURL(file);
+  const done = (ok: boolean) => { clearTimeout(timer); URL.revokeObjectURL(url); video.removeAttribute('src'); resolve(ok); };
+  const timer = window.setTimeout(() => done(false), 15000);
+  video.preload = 'metadata'; video.muted = true;
+  video.onloadeddata = () => done(video.videoWidth > 0);
+  video.onerror = () => done(false);
+  video.preload = 'auto'; video.src = url;
+});
+
+/** Saves a video for the public landing page and returns its address. */
+export async function uploadLandingVideo(file: File): Promise<string> {
+  const ending = VIDEO_TYPES[file.type];
+  if (!ending) throw new Error('Choose an MP4, WebM or MOV video.');
+  if (file.size > MAX_VIDEO_MB * 1024 * 1024) throw new Error(`This video is ${Math.ceil(file.size / 1048576)} MB. The limit is ${MAX_VIDEO_MB} MB. Shorten it, or upload it to YouTube or Facebook and paste the link.`);
+  if (!await canPlay(file)) throw new Error('This video cannot play in a browser. Save it as MP4 (H.264), or upload it to YouTube or Facebook and paste the link.');
+  const path = `${crypto.randomUUID()}.${ending}`;
+  const { error } = await supabaseClient.storage.from(BUCKET).upload(path, file, { contentType: file.type, cacheControl: '31536000' });
+  if (error && /bucket not found|mime type|maximum allowed size|too large/i.test(error.message)) throw new Error('Video uploads are not set up yet. Run the newest SUPABASE_UPDATE.sql once in the Supabase SQL Editor, or paste a video link instead.');
+  if (error) throw new Error(/row-level security|unauthorized/i.test(error.message) ? 'Only the Central Admin can upload landing page videos. Sign in again and retry.' : 'The video was not uploaded. Check the connection and try again.');
+  return supabaseClient.storage.from(BUCKET).getPublicUrl(path).data.publicUrl;
+}
+
 /** Deletes uploaded files that the landing page no longer uses. Links to other sites are left alone. */
 export async function deleteLandingPhotos(before: (string | undefined)[], after: (string | undefined)[]) {
   const kept = new Set(after);

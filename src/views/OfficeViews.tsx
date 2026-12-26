@@ -16,9 +16,10 @@ import { canUserRecordSeasonalProduction } from '../utils/rbac';
 
 const today = () => new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10);
 
-export function PageHead({ title, text, children }: { title: string; text: string; children?: ReactNode }) {
+export function PageHead({ title, text, children, part }: { title: string; text: string; children?: ReactNode; /** A part of a page that already has its own title. */ part?: boolean }) {
+  const Title = part ? 'h2' : 'h1';
   return <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-center">
-    <div><h1 className="text-3xl font-extrabold leading-tight tracking-tight text-gov-ink">{title}</h1><p className="mt-1 max-w-[70ch] text-sm text-slate-600">{text}</p></div>
+    <div><Title className={`${part ? 'text-2xl' : 'text-3xl'} font-extrabold leading-tight tracking-tight text-gov-ink`}>{title}</Title><p className="mt-1 max-w-[70ch] text-sm text-slate-600">{text}</p></div>
     <div className="flex flex-wrap gap-2.5">{children}</div>
   </div>;
 }

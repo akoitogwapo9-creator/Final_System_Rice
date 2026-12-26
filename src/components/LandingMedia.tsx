@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
-import { ChevronLeft, ChevronRight, ExternalLink, Play, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, X } from 'lucide-react';
 import { landingPhotos, landingVideos, photoUrl, videoSource } from '../data/landingContent';
 import type { LandingPhoto, LandingVideo } from '../data/landingContent';
 import { DEFAULT_ABOUT_TEXT, DEFAULT_ABOUT_TITLE, DEFAULT_GALLERY_TEXT, DEFAULT_GALLERY_TITLE, DEFAULT_VIDEOS_TEXT, DEFAULT_VIDEOS_TITLE } from '../data/landingContent';
 import { isCropped, photoView, ratioOf, shapeOf } from '../data/photoView';
 import type { PhotoSize } from '../data/photoView';
 import { PhotoFrame } from './PhotoFrame';
+import { VideoPlayer } from './VideoPlayer';
 import { landingText } from '../locales/landing';
 import type { Language, LandingPageConfig } from '../types';
 
@@ -82,18 +83,11 @@ export function PhotoGallery({ config, language }: Props) {
 
 function VideoCard({ video, language }: { video: LandingVideo; language: Language }) {
   const t = (text: string) => landingText(language, text);
-  const [playing, setPlaying] = useState(false);
-  const source = videoSource(video.url);
   const name = video.title || t('Rice farming video');
-  // Nothing loads from YouTube except the picture until someone presses play.
   return <li className={`flex min-w-0 flex-col overflow-hidden rounded-xl bg-white ${SPAN[video.size || 'medium']}`}>
-    {source?.kind === 'youtube' ? playing ?
-      <iframe title={name} src={`https://www.youtube-nocookie.com/embed/${source.id}?autoplay=1&rel=0`} allow="autoplay; encrypted-media; fullscreen; picture-in-picture" allowFullScreen referrerPolicy="strict-origin-when-cross-origin" className="aspect-video w-full" /> :
-      <button type="button" onClick={() => setPlaying(true)} aria-label={`${t('Play video')}: ${name}`} className="group relative block cursor-pointer bg-gov-forest">
-        <img src={`https://i.ytimg.com/vi/${source.id}/hqdefault.jpg`} alt="" loading="lazy" onError={(event) => { event.currentTarget.style.visibility = 'hidden'; }} className="aspect-video w-full object-cover" />
-        <span className="absolute inset-0 grid place-items-center"><span className="grid h-16 w-16 place-items-center rounded-full bg-white text-gov-forest group-hover:bg-gov-gold-soft"><Play className="ml-1 h-7 w-7 fill-current" /></span></span></button> :
-      <a href={source?.url} target="_blank" rel="noopener noreferrer" className="grid aspect-video place-items-center bg-gov-forest font-semibold text-white hover:bg-gov-forest-dark"><span className="flex items-center gap-2">{t('Watch on Facebook')} <ExternalLink className="h-4 w-4" /></span></a>}
-    <div className="p-5"><h3 className="font-bold leading-snug">{name}</h3>{video.text && <p className="mt-1 text-sm leading-relaxed">{video.text}</p>}</div>
+    <VideoPlayer url={video.url} name={name} language={language} />
+    <div className="p-5"><h3 className="font-bold leading-snug">{name}</h3>{video.text && <p className="mt-1 text-sm leading-relaxed">{video.text}</p>}
+      {videoSource(video.url)?.kind === 'frame' && <a href={video.url} target="_blank" rel="noopener noreferrer" className="mt-2 inline-block text-sm font-semibold text-gov-green underline">{t('Open the original video')}</a>}</div>
   </li>;
 }
 

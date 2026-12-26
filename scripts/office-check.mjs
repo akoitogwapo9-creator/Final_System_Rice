@@ -44,7 +44,10 @@ const calls = {
   public_popular_varieties: { farmers: 180, varieties: [{ name: 'NSIC Rc 222', farmers: 96, received: 40, yield: 5.1 }, { name: 'NSIC Rc 216', farmers: 51, received: 0, yield: 4.4 }, { name: 'PSB Rc 18', farmers: 1, received: 0, yield: null }] },
   rice_public_totals: { farmers: 230, parcels: 230, hectares: 427.8, updated: day(-1) }
 };
+// Seed and fertilizer work is one page with four parts.
+const PARTS = { 'Give Seed & Fertilizer': /^Give/, 'Assistance Programs': /^Programs/, 'Seed & Fertilizer Stock': /^Stock/, 'Assistance History': /^History/ };
 const writes = [], photos = [], files = [];
+const clip = readFileSync('tests/fixtures/field-clip.webm');
 const picture = readFileSync('public/assets/silago_seal.png');
 let aiReady = false, checksInstalled = false, keepReleases = false;
 let analysesInstalled = false, integrityInstalled = false;
@@ -67,6 +70,7 @@ function answer(request) {
   if (url.hostname === 'i.ytimg.com') return { body: picture, contentType: 'image/png' };
   if (!url.hostname.endsWith('.supabase.co')) return null;
   if (oldDatabase && url.pathname.startsWith('/storage/v1/object/landing-media')) return { status: 400, json: { statusCode: '404', error: 'Bucket not found', message: 'Bucket not found' } };
+  if (/public\/landing-media\/.*\.webm$/.test(url.pathname)) return { body: clip, contentType: 'video/webm' };
   if (url.pathname.startsWith('/storage/v1/object/public/landing-media/')) return { body: picture, contentType: 'image/png' };
   if (url.pathname.startsWith('/storage/v1/object/landing-media')) {
     files.push([request.method(), url.pathname.split('/').pop(), request.headers()['content-type']]);
@@ -235,7 +239,8 @@ try {
 
     await page.getByRole('heading', { name: 'What do you want to do?' }).waitFor();
     const releasesBefore = writes.filter(row => row.name === 'registry_distribution').length;
-    const open = async name => { if (width < 1024) await page.getByTitle('Open Navigation Menu').click(); await page.locator('aside').getByRole('button', { name }).click(); };
+    const open = async name => { if (width < 1024) await page.getByTitle('Open Navigation Menu').click(); await page.locator('aside').getByRole('button', { name: PARTS[name] ? /^Seed & Fertilizer/ : name }).click();
+      if (PARTS[name]) await page.getByRole('navigation', { name: 'Seed and fertilizer' }).getByRole('button', { name: PARTS[name] }).click(); };
     // Harvest forecast: only completed harvests count, and every farm left out has a reason.
     const forecast = page.getByRole('region', { name: /^AI Agricultural Analysis/ });
     await forecast.getByText('Insufficient historical data for a reliable harvest prediction.').first().waitFor();
@@ -387,7 +392,7 @@ try {
     // Seed and fertilizer are recorded on one page only.
     assert.equal(await page.getByRole('button', { name: 'Give now' }).count(), 0, 'Releases can still start from two pages');
     await page.getByText('How to use this page').click();
-    await page.getByRole('button', { name: 'Who to Prioritize' }).last().waitFor();
+    if (width >= 1024) assert.equal(await page.locator('aside').getByRole('button', { name: /Programs|Prioritize|Stock|History/i }).count(), 1, 'The menu still lists the parts one by one');
     await fits('Guide');
     await shot('guide');
     await page.getByText('How to use this page').click();
@@ -415,7 +420,8 @@ try {
     await programRow.getByRole('button', { name: 'Certified seed assistance', exact: true }).click();
     await page.getByText('Farmers already received from it, so it cannot be deleted.', { exact: false }).waitFor();
     // The list opens only after Prioritize, here or on its own page.
-    await open('Who to Prioritize');
+    await open('Dashboard');
+    await page.getByRole('button', { name: 'Decide who goes first' }).click();
     await page.getByRole('button', { name: 'Prioritize', exact: true }).waitFor();
     assert.equal(await page.getByRole('heading', { name: 'Farmers in order of need' }).count(), 0, 'The list shows before Prioritize');
     await shot('prioritize-start');
@@ -897,13 +903,28 @@ try {
     await fits('Photo editor');
     await shot('manager-gallery');
     await pick('Videos');
-    await page.getByRole('button', { name: 'Add a video' }).click();
+    await page.getByRole('button', { name: 'Add a video by link' }).click();
     // A mistake in one section opens that section.
     await pick('Contact and footer');
     await page.getByRole('button', { name: 'Publish changes' }).click();
-    await page.getByText('Video 1 needs a YouTube or Facebook link, or delete it.').waitFor();
+    await page.getByText('Video 1 has no video. Paste an https:// link, upload one, or delete it.').waitFor();
     await page.getByLabel('Video link').fill('https://youtu.be/abcdefghi_1');
     await page.getByLabel('Video title').fill('Transplanting guide');
+    // A Facebook reel plays on the page, and a video can be uploaded.
+    await page.getByRole('button', { name: 'Add a video by link' }).click();
+    await page.getByLabel('Video link').nth(1).fill('https://www.facebook.com/share/v/abc/');
+    await page.getByText('This link cannot play on the page', { exact: false }).waitFor();
+    await page.getByLabel('Video link').nth(1).fill('https://www.facebook.com/reel/1234567890123456/');
+    await page.getByLabel('Video title').nth(1).fill('Sample reel');
+    await page.getByLabel('Upload a video').setInputFiles({ name: 'broken.mp4', mimeType: 'video/mp4', buffer: Buffer.from('not a video') });
+    await page.getByText('This video cannot play in a browser.', { exact: false }).waitFor();
+    await page.getByLabel('Upload a video').setInputFiles({ name: 'field.webm', mimeType: 'video/webm', buffer: clip });
+    await page.getByText('3 of 9 videos').waitFor({ timeout: 8000 }).catch(async error => { throw new Error(error.message + ' clip ' + clip.length + ' said ' + await page.locator('#edit-videos').innerText()); });
+    await page.getByText('Uploaded video', { exact: true }).waitFor();
+    await page.getByLabel('Video title').nth(2).fill('Field clip');
+    await fits('Video editor');
+    await page.getByRole('listitem', { name: 'Video 2' }).scrollIntoViewIfNeeded();
+    await shot('manager-videos');
     await publish();
     await page.getByText('An update has no title.').waitFor({ state: 'detached' });
 
@@ -939,6 +960,14 @@ try {
     await page.getByRole('dialog').waitFor({ state: 'hidden' });
     await page.getByRole('button', { name: 'Play video: Transplanting guide' }).click();
     assert.match(await page.locator('iframe[title="Transplanting guide"]').getAttribute('src'), /^https:\/\/www\.youtube-nocookie\.com\/embed\/abcdefghi_1\?/);
+    assert.match(await page.locator('iframe[title="Sample reel"]').getAttribute('src'), /^https:\/\/www\.facebook\.com\/plugins\/video\.php\?.*reel%2F1234567890123456/);
+    const reelBox = await page.locator('iframe[title="Sample reel"]').evaluate(node => { const inner = node.getBoundingClientRect(), outer = node.parentElement.getBoundingClientRect(); return [inner.width / inner.height, outer.width / outer.height, inner.right <= outer.right + 1]; });
+    assert.ok(Math.abs(reelBox[0] - 9 / 16) < 0.02 && Math.abs(reelBox[1] - 0.8) < 0.02 && reelBox[2], 'The reel does not fit its box: ' + reelBox);
+    const film = page.locator('#videos video');
+    await film.scrollIntoViewIfNeeded();
+    await film.evaluate(async video => { video.muted = true; await video.play(); });
+    assert.deepEqual(await film.evaluate(video => [video.videoWidth, video.videoHeight, video.error]), [180, 320, null], 'The uploaded video does not play');
+    await shot('landing-videos');
     await page.getByRole('heading', { name: 'When is the harvest?' }).waitFor();
     assert.equal(await page.getByRole('heading', { name: 'Farm weather' }).count(), 0, 'A hidden section is still public');
     const places = await page.locator('[id^="block-"]').evaluateAll(nodes => nodes.map(node => node.id));
@@ -957,7 +986,7 @@ try {
     const stored = files.filter(([method]) => method === 'DELETE').length;
     await page.getByRole('listitem', { name: 'Photo 2' }).getByRole('button', { name: 'Delete photo' }).click();
     await pick('Videos');
-    await page.getByRole('button', { name: 'Delete video' }).click();
+    for (let i = 0; i < 3; i++) await page.getByRole('button', { name: 'Delete video' }).first().click();
     await pick('Updates for farmers');
     await page.getByRole('listitem', { name: 'Farmer meeting' }).getByRole('button', { name: 'Delete' }).click();
     await publish();

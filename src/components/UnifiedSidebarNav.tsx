@@ -22,12 +22,9 @@ import {
   ExternalLink,
   Sprout,
   CalendarCheck,
-  History,
-  ClipboardList,
-  HandHeart,
-  Package,
-  ListOrdered
+  HandHeart
 } from 'lucide-react';
+import { AID_TABS } from './AidTabs';
 
 interface UnifiedSidebarNavProps {
   activeTab: PortalTab;
@@ -88,11 +85,7 @@ export const UnifiedSidebarNav: React.FC<UnifiedSidebarNavProps> = ({
     },
     ...(isAuthenticated
       ? [
-          ...(isCentralAdmin ? [{ id: 'aid_programs', tab: 'aid_programs' as PortalTab, label: 'Assistance Programs', icon: ClipboardList }] : []),
-          { id: 'aid_stock', tab: 'aid_stock' as PortalTab, label: 'Seed & Fertilizer Stock', icon: Package },
-          ...(isCentralAdmin ? [{ id: 'aid_priority', tab: 'aid_priority' as PortalTab, label: 'Who to Prioritize', icon: ListOrdered }] : []),
-          { id: 'subsidies', tab: 'subsidies' as PortalTab, label: 'Give Seed & Fertilizer', icon: HandHeart },
-          ...(isCentralAdmin ? [{ id: 'aid_history', tab: 'aid_history' as PortalTab, label: 'Assistance History', icon: History }] : []),
+          { id: 'subsidies', tab: 'subsidies' as PortalTab, label: 'Seed & Fertilizer', icon: HandHeart },
           { id: 'harvest', tab: 'harvest' as PortalTab, label: 'Ready for Harvest', icon: CalendarCheck, badge: readyCount || undefined },
           { id: 'crop_health', tab: 'crop_health' as PortalTab, label: 'Barangay Crop Health', icon: Shield },
           { id: 'crop_advisor', tab: 'crop_advisor' as PortalTab, label: 'Crop Advisor', icon: Sprout },
@@ -171,7 +164,7 @@ export const UnifiedSidebarNav: React.FC<UnifiedSidebarNavProps> = ({
   // Filter items by nav search query
   const q = navSearchQuery.toLowerCase().trim();
   const filteredPrimary = primaryMenuItems.filter(item =>
-    !q || item.label.toLowerCase().includes(q)
+    !q || item.label.toLowerCase().includes(q) || item.tab === 'subsidies' && 'give programs who to prioritize stock assistance history distribution'.includes(q)
   );
   const filteredAdmin = adminMenuItems.filter(item =>
     !q || item.label.toLowerCase().includes(q)
@@ -181,7 +174,7 @@ export const UnifiedSidebarNav: React.FC<UnifiedSidebarNavProps> = ({
     { title: 'Overview', tabs: ['dashboard', 'lft_dashboard'] },
     { title: 'Farmers and farms', tabs: ['eartags', 'map'] },
     { title: 'Crops', tabs: ['crop_advisor', 'harvest', 'crop_health'] },
-    { title: 'Seed and fertilizer', tabs: ['aid_programs', 'aid_stock', 'aid_priority', 'subsidies', 'aid_history'] },
+    { title: 'Assistance', tabs: ['subsidies'] },
     { title: 'Reports', tabs: ['reports', 'legal_decrees', 'activity'] },
     { title: 'Office', tabs: ['messages', 'barangays', 'evaluation', 'account'] },
     { title: 'System setup', tabs: [] as string[] }
@@ -190,7 +183,7 @@ export const UnifiedSidebarNav: React.FC<UnifiedSidebarNavProps> = ({
   // One short line for pages whose names alone are easy to mix up.
   const uses: Partial<Record<PortalTab, string>> = {
     crop_advisor: 'What to plant, apply and treat', harvest: 'Set the harvest day', crop_health: 'Where crops have problems',
-    aid_programs: 'What, when and where to give', aid_stock: 'What is left in the office', aid_priority: 'Who should receive first', subsidies: 'Save who receives today', aid_history: 'Everyone who received before'
+    subsidies: isCentralAdmin ? 'Give, programs, stock, history' : 'Give and check the stock'
   };
 
   // Collapsed icon-rail mode
@@ -199,7 +192,7 @@ export const UnifiedSidebarNav: React.FC<UnifiedSidebarNavProps> = ({
       <div className="flex-1 overflow-y-auto sidebar-scroll py-3 px-2 space-y-1.5 flex flex-col items-center">
         {primaryMenuItems.map((item) => {
           const Icon = item.icon;
-          const isActive = activeTab === item.tab;
+          const isActive = activeTab === item.tab || item.tab === 'subsidies' && AID_TABS.includes(activeTab);
           return (
             <button
               key={item.id}
@@ -227,7 +220,7 @@ export const UnifiedSidebarNav: React.FC<UnifiedSidebarNavProps> = ({
             <div className="w-6 border-b border-white/15 my-1" />
             {adminMenuItems.map((item) => {
               const Icon = item.icon;
-              const isActive = activeTab === item.tab;
+              const isActive = activeTab === item.tab || item.tab === 'subsidies' && AID_TABS.includes(activeTab);
               return (
                 <button
                   key={item.id}
@@ -266,7 +259,7 @@ export const UnifiedSidebarNav: React.FC<UnifiedSidebarNavProps> = ({
           <h2 className="px-3.5 pb-0.5 pt-2 text-xs font-semibold text-emerald-200/80">{group.title}</h2>
           {items.map((item) => {
           const Icon = item.icon;
-          const isActive = activeTab === item.tab;
+          const isActive = activeTab === item.tab || item.tab === 'subsidies' && AID_TABS.includes(activeTab);
           return (
             <button
               key={item.id}

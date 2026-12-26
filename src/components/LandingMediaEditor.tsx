@@ -4,6 +4,8 @@ import { PHOTO_SHAPES, PHOTO_SIZES, photoView } from '../data/photoView';
 import type { PhotoSize, PhotoView } from '../data/photoView';
 import { PhotoCropper } from './PhotoCropper';
 import { PhotoFrame } from './PhotoFrame';
+import { VideoPlayer } from './VideoPlayer';
+import { MAX_VIDEO_MB, uploadLandingVideo } from '../utils/landingMedia';
 import { DEFAULT_BOARD_TITLE, landingBoard, MAX_BOARD_PHOTOS, inlinePhoto, MAX_INLINE_PHOTOS, DEFAULT_ABOUT_TEXT, DEFAULT_ABOUT_TITLE, DEFAULT_GALLERY_TEXT, DEFAULT_GALLERY_TITLE, DEFAULT_VIDEOS_TEXT, DEFAULT_VIDEOS_TITLE, MAX_PHOTOS, MAX_VIDEOS, moveItem, photoUrl, videoSource } from '../data/landingContent';
 import type { LandingPhoto, LandingVideo } from '../data/landingContent';
 import { uploadLandingPhoto } from '../utils/landingMedia';
@@ -51,7 +53,7 @@ export function LandingMediaEditor({ part, form, onChange, onBusy }: { part: 'ab
   const [message, setMessage] = useState<{ place: string; text: string } | null>(null);
   const setPhoto = (id: string, change: Partial<LandingPhoto>) => onChange((draft) => ({ gallery: (draft.gallery || []).map((photo) => photo.id === id ? { ...photo, ...change } : photo) }));
   const setBoardPhoto = (id: string, change: Partial<LandingPhoto>) => onChange((draft) => ({ board: { ...draft.board, photos: (draft.board?.photos || []).map((photo) => photo.id === id ? { ...photo, ...change } : photo) } }));
-  const setVideo = (id: string, change: Partial<LandingVideo>) => onChange({ videos: videos.map((video) => video.id === id ? { ...video, ...change } : video) });
+  const setVideo = (id: string, change: Partial<LandingVideo>) => onChange((draft) => ({ videos: (draft.videos || []).map((video) => video.id === id ? { ...video, ...change } : video) }));
 
   const upload = async (place: string, files: File[], done: (url: string) => void) => {
     if (!files.length) return;
@@ -70,6 +72,12 @@ export function LandingMediaEditor({ part, form, onChange, onBusy }: { part: 'ab
   const picker = (place: string, text: string, done: (url: string) => void, limit = 1) => <label className={`${action} inline-block cursor-pointer focus-within:ring-2 focus-within:ring-gov-green ${busy ? 'pointer-events-none opacity-50' : ''}`}>
     {busy === place ? 'Uploading…' : text}<input type="file" accept="image/*" multiple={limit > 1} disabled={!!busy} className="sr-only"
       onChange={(event) => { const files = [...event.currentTarget.files || []].slice(0, limit); event.currentTarget.value = ''; void upload(place, files, done); }} /></label>;
+  const videoPicker = (place: string, text: string, done: (url: string) => void) => <label className={`${action} inline-block cursor-pointer focus-within:ring-2 focus-within:ring-gov-green ${busy ? 'pointer-events-none opacity-50' : ''}`}>
+    {busy === place ? 'Uploading video…' : text}<input type="file" accept="video/mp4,video/webm,video/quicktime" disabled={!!busy} className="sr-only"
+      onChange={async (event) => { const file = event.currentTarget.files?.[0]; event.currentTarget.value = ''; if (!file) return;
+        setBusy(place); onBusy(true); setMessage(null);
+        try { done(await uploadLandingVideo(file)); } catch (reason) { setMessage({ place, text: reason instanceof Error ? reason.message : 'The video was not uploaded. Try again.' }); }
+        finally { setBusy(''); onBusy(false); } }} /></label>;
   const problem = (place: string) => message?.place === place && <p role="alert" className="rounded-md bg-red-50 p-3 text-sm text-red-900">{message.text}</p>;
 
   const cropper = (id: string, photo: { url?: string } & PhotoView, onSave: (view: PhotoView) => void, more: { fixedShape?: typeof boardLook.shape } = {}) => photoUrl(photo.url) && <><button type="button" className={action} onClick={() => setCropping(id)}>Crop photo</button>
@@ -144,16 +152,23 @@ export function LandingMediaEditor({ part, form, onChange, onBusy }: { part: 'ab
         <label className={label}>Video section heading<input maxLength={120} className={input} value={form.videosTitle ?? ''} placeholder={DEFAULT_VIDEOS_TITLE} onChange={(event) => onChange({ videosTitle: event.target.value })} /></label>
         <label className={label}>Line under the video heading<input maxLength={240} className={input} value={form.videosText ?? ''} placeholder={DEFAULT_VIDEOS_TEXT} onChange={(event) => onChange({ videosText: event.target.value })} /></label></div>
       {videos.length > 0 && <ul className="space-y-3">{videos.map((video, index) => { const source = videoSource(video.url); return <Row key={video.id} name="Video" index={index} total={videos.length}
-        picture={source?.kind === 'youtube' ? <img src={`https://i.ytimg.com/vi/${source.id}/hqdefault.jpg`} alt="" className="aspect-video w-full object-cover" /> : <Note>{source ? 'Opens on Facebook' : 'Paste the video link'}</Note>}
+        picture={source ? <VideoPlayer key={video.url} url={video.url} name={video.title || 'Video preview'} language="EN" /> : <Note>Paste a link or upload a video</Note>}
+        tools={videoPicker(video.id, 'Upload video', (url) => setVideo(video.id, { url }))}
         onMove={(step) => onChange({ videos: moveItem(videos, index, step) })} onRemove={() => onChange({ videos: videos.filter((item) => item.id !== video.id) })}>
-        <label className={label}>Video link<input type="url" className={input} value={video.url} placeholder="https://www.youtube.com/watch?v=…" onChange={(event) => setVideo(video.id, { url: event.target.value })} /></label>
-        {video.url.trim() && !source && <p className="text-sm text-red-800">Use the full link of one YouTube or Facebook video.</p>}
+        {/\/storage\/v1\/object\/public\/landing-media\//.test(video.url) ? <p className="text-sm font-semibold">Uploaded video</p> :
+          <label className={label}>Video link<input type="url" className={input} value={video.url} placeholder="https://…" onChange={(event) => setVideo(video.id, { url: event.target.value.trim() })} /></label>}
+        {video.url && !source && <p className="text-sm text-red-800">Use the full link. It starts with https://</p>}
+        {source?.kind === 'link' && <p className="text-sm text-amber-900">This link cannot play on the page, so it opens in a new tab. For a Facebook or TikTok share link, open the video first and copy the address at the top of the browser.</p>}
+        {problem(video.id)}
         <label className={label}>Video title<input maxLength={120} className={input} value={video.title} onChange={(event) => setVideo(video.id, { title: event.target.value })} /></label>
         <SizeChoice name="Video size" value={video.size} onChange={(size) => setVideo(video.id, { size })} />
         <label className={label}>Video description<textarea rows={2} maxLength={300} className={input} value={video.text} onChange={(event) => setVideo(video.id, { text: event.target.value })} /></label>
       </Row>; })}</ul>}
-      <div className="flex flex-wrap items-center gap-2">{videos.length < MAX_VIDEOS && <button type="button" className={action} onClick={() => onChange({ videos: [...videos, { id: crypto.randomUUID(), url: '', title: '', text: '' }] })}>Add a video</button>}
+      <div className="flex flex-wrap items-center gap-2">{videos.length < MAX_VIDEOS && <button type="button" className={action} onClick={() => onChange({ videos: [...videos, { id: crypto.randomUUID(), url: '', title: '', text: '' }] })}>Add a video by link</button>}
+        {videos.length < MAX_VIDEOS && videoPicker('videos', 'Upload a video', (url) => onChange((draft) => ({ videos: [...(draft.videos || []), { id: crypto.randomUUID(), url, title: '', text: '' }].slice(0, MAX_VIDEOS) })))}
         <span className="text-sm text-slate-700">{videos.length} of {MAX_VIDEOS} videos</span></div>
+      {problem('videos')}
+      <p className="text-sm text-slate-700">Videos from YouTube, Facebook, TikTok, Instagram, Vimeo, Dailymotion and Google Drive play on the page. They must be public. Uploads can be up to {MAX_VIDEO_MB} MB. A phone video may carry the place where it was filmed.</p>
     </fieldset>}
   </>;
 }
@@ -166,5 +181,5 @@ export function mediaProblem(form: LandingContent) {
   const photo = (form.gallery || []).findIndex((item) => !photoUrl(item.url));
   if (photo >= 0) return `Photo ${photo + 1} has no photo. Upload one, paste an https:// link, or delete it.`;
   const video = (form.videos || []).findIndex((item) => !videoSource(item.url));
-  return video >= 0 ? `Video ${video + 1} needs a YouTube or Facebook link, or delete it.` : '';
+  return video >= 0 ? `Video ${video + 1} has no video. Paste an https:// link, upload one, or delete it.` : '';
 }

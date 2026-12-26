@@ -323,13 +323,12 @@ export function OfficeDistributionView({ onOpen, target, section = 'release' }: 
   const unitField = <label className={label}>Unit<select value={delivery.unit} onChange={(event) => setDelivery({ ...delivery, unit: event.target.value as StockItem['unit'] })} className={field}>{units.map((unit) => <option key={unit}>{unit}</option>)}</select></label>;
 
   return <div className="mx-auto max-w-7xl space-y-6">
-    {section === 'stock' ? <PageHead title="Seed & Fertilizer Stock" text={isAdmin ? 'See what is left in the office and add each delivery. Saved releases are subtracted for you.' : 'See what is left in the office before you visit farmers.'}>
+    {section === 'stock' ? <PageHead part title="What is left" text={isAdmin ? 'See what is left in the office and add each delivery. Saved releases are subtracted for you.' : 'See what is left in the office before you visit farmers.'}>
       <button className="gov-btn gov-btn-secondary" type="button" disabled={!loaded || !stock.length} onClick={() => saveCsv('silago-inventory', inventory())}>Export CSV</button>
       <button className="gov-btn gov-btn-secondary" type="button" disabled={!loaded || !stock.length} onClick={printInventory}>Print inventory</button></PageHead> :
-      <PageHead title={release ? 'Give Seed & Fertilizer' : 'Record a Request'} text={release ? 'Find the farmer, click Give, then save after the farmer signs. The system stops anyone who already received.' : 'Note what a farmer is asking for. This does not take anything from the stock.'}>
-        <button className="gov-btn gov-btn-secondary" type="button" onClick={() => { setEntryType(release ? 'Request' : 'Release'); setAmount(null); setItem(''); setError(''); setStatus(''); setSavedId(''); }}>{release ? 'Record a request instead' : 'Back to giving'}</button>
-        {isAdmin && <button className="gov-btn gov-btn-secondary" type="button" onClick={() => onOpen('aid_history')}>Assistance History</button>}</PageHead>}
-    {(section === 'stock' || release) && !chosen && <AidGuide page={section === 'stock' ? 'aid_stock' : 'subsidies'} isAdmin={isAdmin} onOpen={onOpen} />}
+      <PageHead part title={release ? 'Give to a farmer' : 'Record a request'} text={release ? 'Find the farmer, click Give, then save after the farmer signs. The system stops anyone who already received.' : 'Note what a farmer is asking for. This does not take anything from the stock.'}>
+        <button className="gov-btn gov-btn-secondary" type="button" onClick={() => { setEntryType(release ? 'Request' : 'Release'); setAmount(null); setItem(''); setError(''); setStatus(''); setSavedId(''); }}>{release ? 'Record a request instead' : 'Back to giving'}</button></PageHead>}
+    {(section === 'stock' || release) && !chosen && <AidGuide page={section === 'stock' ? 'aid_stock' : 'subsidies'} isAdmin={isAdmin} />}
 
     {(status || error) && <div ref={notice} className="space-y-3">{status && <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-emerald-300 bg-emerald-50 p-4 text-emerald-950">
       <strong>{status}</strong>{savedEntry && <span className="flex flex-wrap gap-2"><button type="button" className="gov-btn gov-btn-secondary" onClick={() => receipt(savedEntry)}>Print receipt</button>
@@ -347,6 +346,10 @@ export function OfficeDistributionView({ onOpen, target, section = 'release' }: 
         {open && <button type="button" className={`gov-btn ${got ? 'gov-btn-secondary' : 'gov-btn-primary'}`} onClick={() => { choose(farmerKey(farm)); setProgram(open.id); setParcelId(farm.tagNumber); setBasis(got ? '' : reasons[3]); }}>{got ? 'Check' : 'Give now'}</button>}
         {isAdmin && <DeleteRecord about={`the request of ${farm.raiserName}`} signed onDelete={(why) => removeEntry(entry.id, why)} />}</li>; })}</ul>
     </section>}
+    {section === 'release' && release && !chosen && loaded && isAdmin && (!openPrograms.length ? <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-300 bg-amber-50 p-4 text-amber-950">
+      <p><strong className="block">No program is open, so nothing can be given yet.</strong>Add a program, or open one that is coming soon.</p><button type="button" className="gov-btn gov-btn-primary" onClick={() => onOpen('aid_programs')}>Go to Programs</button></div> :
+      boardProgram && !stock.some((entry) => entry.quantity > 0 && (boardProgram.category === 'Farm Input Pack' || (entry.category === 'Seed' ? 'Seedlings / Seeds' : 'Fertilizer') === boardProgram.category)) && <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-300 bg-amber-50 p-4 text-amber-950">
+      <p><strong className="block">Nothing is in stock for {boardProgram.title}.</strong>Add the delivery first, then give it to farmers.</p><button type="button" className="gov-btn gov-btn-primary" onClick={() => onOpen('aid_stock')}>Add a delivery</button></div>)}
     {showBoard && (loading ? <p role="status" className={card}>Loading the distribution list…</p> : !loaded ? <p className={card}>Past releases could not be loaded, so the list would be wrong. <button type="button" className="font-semibold text-gov-green underline" onClick={() => void sync()}>Try again</button></p> :
       <DistributionBoard programs={openPrograms} program={boardProgram} onProgram={setProgram} parcels={available} stock={stock} isAdmin={isAdmin}
         sources={{ releases: log, history: isAdmin ? subsidyHistory : noHistory, claims: isAdmin ? subsidyClaims : noClaims }}
@@ -384,7 +387,7 @@ export function OfficeDistributionView({ onOpen, target, section = 'release' }: 
     {section === 'release' && parcel && <form key={entryType + farmer} onSubmit={save} className="space-y-6">
       {release ? <>
         <Step number={2} title="Choose what to give">
-          {loading ? <p role="status">Loading programs and stock…</p> : !programs.length ? <p className="text-sm">No program is open for {parcel.barangay}. {isAdmin ? 'Set one to Active in Assistance Programs.' : 'Ask the Central Admin to open one.'}</p> : <div className="space-y-4">
+          {loading ? <p role="status">Loading programs and stock…</p> : !programs.length ? <p className="text-sm">No program is open for {parcel.barangay}. {isAdmin ? 'Open one in Programs.' : 'Ask the Central Admin to open one.'}</p> : <div className="space-y-4">
             <fieldset><legend className={label}>Program</legend>
               <div className="mt-2 grid gap-2 md:grid-cols-2">{programs.map((entry) => <label key={entry.id} className={`flex cursor-pointer items-start gap-3 rounded-lg border p-3 text-sm ${program?.id === entry.id ? 'border-gov-green bg-gov-green-soft' : 'border-gov-line hover:bg-slate-50'}`}>
                 <input type="radio" name="program" className="mt-1" checked={program?.id === entry.id} onChange={() => { setProgram(entry.id); setItem(''); setAmount(null); }} />
@@ -393,7 +396,7 @@ export function OfficeDistributionView({ onOpen, target, section = 'release' }: 
             {blocked ? <div role="alert" className="rounded-lg border border-red-300 bg-red-50 p-4 text-red-950">
               <strong className="block text-lg">Stop. Do not give this again.</strong>
               {duplicate ? 'This farmer already received this input under this program.' : twinRelease ? `${twinRelease.farmer_name}, ${twinRelease.barangay} looks like the same person and already received ${twinRelease.item} on ${releaseDate(twinRelease.recorded_at)}.` : `This farmer already received ${sameSeason[0].item} this season from another program. Only the Central Admin can approve another release.`}
-            </div> : program && (!inStock.length ? <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-950">No {program.category === 'Fertilizer' ? 'fertilizer' : program.category === 'Seedlings / Seeds' ? 'seed' : 'item'} is left in stock. {isAdmin ? 'Add the delivery in Seed & Fertilizer Stock first.' : 'Ask the MAO to add the delivery first.'}</p> :
+            </div> : program && (!inStock.length ? <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-950">No {program.category === 'Fertilizer' ? 'fertilizer' : program.category === 'Seedlings / Seeds' ? 'seed' : 'item'} is left in stock. {isAdmin ? 'Add the delivery in Stock first.' : 'Ask the MAO to add the delivery first.'}</p> :
               <div className="grid gap-4 sm:grid-cols-2">
                 <label className={label}>Item<select required value={item ? stockKey(item) : ''} onChange={(event) => { setItem(event.target.value); setAmount(null); }} className={field}>
                   <option value="">Choose an item</option>{fitting.map((entry) => <option key={stockKey(entry)} value={stockKey(entry)} disabled={entry.quantity <= 0}>{entry.item}, {entry.quantity > 0 ? amountText(entry.quantity, entry.unit) + ' left' : 'none left'}</option>)}</select></label>

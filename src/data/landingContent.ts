@@ -102,15 +102,35 @@ export function landingBoard(value: unknown): LandingBoard {
   return { title: text(item.title, 80), photos: landingPhotos(item.photos).slice(0, MAX_BOARD_PHOTOS), size: view.size || 'medium', shape: view.shape && view.shape !== 'whole' ? view.shape : 'wide' };
 }
 
-/** YouTube videos play on the page. Facebook videos open on Facebook. Other links are refused. */
-export function videoSource(value: unknown): { kind: 'youtube'; id: string } | { kind: 'facebook'; url: string } | null {
+export type VideoSource = { kind: 'youtube'; id: string; tall: boolean } | { kind: 'frame'; src: string; tall: boolean } | { kind: 'file'; url: string } | { kind: 'link'; url: string };
+
+/** How a video link is shown. Known sites and video files play on the page. Any other secure link opens in a new tab. */
+export function videoSource(value: unknown): VideoSource | null {
   const href = photoUrl(value);
-  if (!href) return null;
-  const url = new URL(href), host = url.hostname.replace(/^(www|m|web)\./, '');
-  if (host === 'facebook.com' || host === 'fb.watch') return url.pathname.length > 1 ? { kind: 'facebook', url: href } : null;
-  const id = host === 'youtu.be' ? url.pathname.slice(1).split('/')[0] : host === 'youtube.com' || host === 'youtube-nocookie.com'
-    ? url.searchParams.get('v') || url.pathname.match(/^\/(?:embed|shorts|live)\/([^/]+)/)?.[1] || '' : '';
-  return /^[\w-]{11}$/.test(id) ? { kind: 'youtube', id } : null;
+  if (!href.startsWith('https:')) return null;
+  const url = new URL(href), host = url.hostname.replace(/^(www|m|web|mobile)\./, ''), path = url.pathname;
+  const frame = (src: string, tall = false): VideoSource => ({ kind: 'frame', src, tall });
+  if (/\.(mp4|m4v|webm|mov)$/i.test(path)) return { kind: 'file', url: href };
+  if (host === 'youtu.be' || host === 'youtube.com' || host === 'youtube-nocookie.com') {
+    const id = host === 'youtu.be' ? path.slice(1).split('/')[0] : url.searchParams.get('v') || path.match(/^\/(?:embed|shorts|live)\/([^/]+)/)?.[1] || '';
+    if (/^[\w-]{11}$/.test(id)) return { kind: 'youtube', id, tall: path.startsWith('/shorts/') };
+  }
+  if (host === 'facebook.com') {
+    const id = path.match(/^\/watch\/?$/) ? url.searchParams.get('v') : '';
+    const address = id && /^\d+$/.test(id) ? '/watch/?v=' + id : /^\/(reel\/\d+|[^/]+\/videos\/.+)/.test(path) ? path : '';
+    if (address) return frame('https://www.facebook.com/plugins/video.php?show_text=false&href=' + encodeURIComponent('https://www.facebook.com' + address), path.startsWith('/reel/'));
+  }
+  const tiktok = host === 'tiktok.com' && path.match(/^\/@[^/]+\/video\/(\d+)/);
+  if (tiktok) return frame('https://www.tiktok.com/player/v1/' + tiktok[1], true);
+  const instagram = host === 'instagram.com' && path.match(/^\/(?:[^/]+\/)?(reel|p|tv)\/([\w-]+)/);
+  if (instagram) return frame(`https://www.instagram.com/${instagram[1]}/${instagram[2]}/embed/`, true);
+  const vimeo = (host === 'vimeo.com' || host === 'player.vimeo.com') && path.match(/^\/(?:video\/)?(\d+)(?:\/(\w+))?/);
+  if (vimeo) return frame('https://player.vimeo.com/video/' + vimeo[1] + (vimeo[2] ? '?h=' + vimeo[2] : ''));
+  const daily = host === 'dailymotion.com' ? path.match(/^\/video\/(\w+)/) : host === 'dai.ly' && path.match(/^\/(\w+)/);
+  if (daily) return frame('https://geo.dailymotion.com/player.html?video=' + daily[1]);
+  const drive = host === 'drive.google.com' && (path.match(/^\/file\/d\/([\w-]+)/)?.[1] || url.searchParams.get('id'));
+  if (drive && /^[\w-]+$/.test(drive)) return frame(`https://drive.google.com/file/d/${drive}/preview`);
+  return { kind: 'link', url: href };
 }
 
 export const landingVideos = (value: unknown): LandingVideo[] => rows(value).flatMap((item, index) => videoSource(item.url) ?

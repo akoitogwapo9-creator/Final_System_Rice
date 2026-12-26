@@ -1622,7 +1622,7 @@ export const AgriGisChatbot: React.FC<AgriGisChatbotProps> = ({
         brgy_dashboard: 'Barangay Overview',
         map: 'GIS Rice Map & Polygons',
         eartags: 'Rice Farm Records',
-        subsidies: 'Give Seed & Fertilizer', aid_programs: 'Assistance Programs', aid_priority: 'Who to Prioritize', aid_stock: 'Seed & Fertilizer Stock', aid_history: 'Assistance History',
+        subsidies: 'Give', aid_programs: 'Programs', aid_priority: 'Who should receive first', aid_stock: 'Stock', aid_history: 'History',
         reports: 'Print Official Reports & Masterlist',
         accounts: 'LFT Field Accounts',
         photos: 'Photo & Media Gallery',
@@ -2273,9 +2273,9 @@ export const AgriGisChatbot: React.FC<AgriGisChatbotProps> = ({
     }
     if(!isOutOfScopeQuery(raw) && /\b(abono|fertilizer|binhi|seed)\b/i.test(raw) && /claim|distribution|limited|makadawat|mabibigyan|deserv|priorit|unahin|unahon|karapat/i.test(raw))
       return simulateSmoothStreaming(local(
-        'Open Who to Prioritize in the menu. It ranks every farmer by past assistance, farm size, crop loss and timing, and shows why. The MAO approves the final list.',
-        'Buksan ang Who to Prioritize sa menu. Niraranggo nito ang lahat ng magsasaka ayon sa dating ayuda, laki ng sakahan, pinsala sa tanim at tamang panahon, at ipinapakita ang dahilan. MAO ang mag-aapruba ng listahan.',
-        'Ablihi ang Who to Prioritize sa menu. Gihan-ay niini ang tanang mag-uuma base sa miaging ayuda, gidak-on sa uma, kadaot sa tanom ug saktong panahon, ug gipakita ang hinungdan. MAO ang mo-apruba sa lista.'));
+        'Open Seed & Fertilizer, choose Programs, then click Prioritize. It ranks every farmer by past assistance, farm size, crop loss and timing, and shows why. The MAO approves the final list.',
+        'Buksan ang Seed & Fertilizer, piliin ang Programs, saka i-click ang Prioritize. Niraranggo nito ang lahat ng magsasaka ayon sa dating ayuda, laki ng sakahan, pinsala sa tanim at tamang panahon, at ipinapakita ang dahilan. MAO ang mag-aapruba ng listahan.',
+        'Ablihi ang Seed & Fertilizer, pilia ang Programs, dayon i-click ang Prioritize. Gihan-ay niini ang tanang mag-uuma base sa miaging ayuda, gidak-on sa uma, kadaot sa tanom ug saktong panahon, ug gipakita ang hinungdan. MAO ang mo-apruba sa lista.'));
     if(!isOutOfScopeQuery(raw) && /\b(seed|binhi|variety|barayti|buto)\b/i.test(raw) && /predict|best|maganda|maayo|recommend/i.test(raw))
 {
       const place=forecastPlaces.find(b=>raw.toLowerCase().includes(b.name.toLowerCase()));

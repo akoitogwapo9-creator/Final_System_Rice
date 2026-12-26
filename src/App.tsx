@@ -1,4 +1,5 @@
 import {StaffSecurity} from './components/StaffSecurity';
+import { AID_TABS, AidTabs } from './components/AidTabs';
 import { OfficeAuditView } from './views/OfficeAuditView';
 import { CropAdvisorView } from './views/CropAdvisorView';
 import { ActivityLogView, CropHealthView, HarvestReadyView } from './views/OfficeViews';
@@ -69,7 +70,7 @@ import {
   MessageSquare
 } from 'lucide-react';
 
-const fieldSections = [['map','GIS Rice Map'],['eartags','Rice Farm Records'],['subsidies','Give Seed & Fertilizer'],['reports','Print Official Reports']] as const;
+const fieldSections = [['map','GIS Rice Map'],['eartags','Rice Farm Records'],['subsidies','Seed & Fertilizer'],['reports','Print Official Reports']] as const;
 const PUBLIC_PORTAL_TABS: PortalTab[] = [];
 
 const AppContent: React.FC = () => {
@@ -438,11 +439,10 @@ const AppContent: React.FC = () => {
       case 'eartags':
         return t('nav.database', 'Rice Farm Records Database');
       case 'subsidies':
-        return 'Give Seed & Fertilizer';
-      case 'aid_programs': return 'Assistance Programs';
-      case 'aid_priority': return 'Who to Prioritize';
-      case 'aid_stock': return 'Seed & Fertilizer Stock';
-      case 'aid_history': return 'Assistance History';
+      case 'aid_programs':
+      case 'aid_priority':
+      case 'aid_stock':
+      case 'aid_history': return 'Seed & Fertilizer';
       case 'reports':
         return t('nav.reports', 'Official Rice Farm Registry Reports');
       case 'accounts':
@@ -925,6 +925,7 @@ const AppContent: React.FC = () => {
               {activeTab === 'activity' && currentUser && <div className="space-y-6"><ActivityLogView />{isCentralAdmin && <OfficeAuditView />}</div>}
               {activeTab === 'messages' && currentUser && <MessagesView box={messageBox} />}
 
+              {AID_TABS.includes(activeTab) && currentUser && <AidTabs active={activeTab} isAdmin={isCentralAdmin} onOpen={handleNavigateToPortalTab} />}
               {(activeTab === 'subsidies' || activeTab === 'aid_stock') && currentUser && <OfficeDistributionView section={activeTab === 'aid_stock' ? 'stock' : 'release'} target={activeTab === 'subsidies' ? releaseTarget : undefined}
                 onOpen={(tab) => { setReleaseTarget(undefined); setActiveTab(tab); }}
                 key={[currentUser.id || currentUser.username, activeTab, releaseTarget?.program, releaseTarget?.parcel].join('/')} />}

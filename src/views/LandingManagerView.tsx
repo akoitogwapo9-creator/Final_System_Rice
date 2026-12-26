@@ -68,7 +68,7 @@ const NONE: Changes = { landing: {}, contact: {}, preferences: {} };
 
 const input = 'mt-1 block w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm font-normal text-slate-900';
 const label = 'block text-sm font-semibold text-slate-800';
-const photosIn = (config: Partial<LandingPageConfig>) => [config.aboutImage, ...[...(config.gallery || []), ...(config.board?.photos || [])].map((photo) => photo.url)];
+const photosIn = (config: Partial<LandingPageConfig>) => [config.aboutImage, ...[...(config.gallery || []), ...(config.board?.photos || []), ...(config.videos || [])].map((item) => item.url)];
 
 function Switch({ name, on, onChange }: { name: string; on: boolean; onChange: (on: boolean) => void }) {
   return <button type="button" role="switch" aria-checked={on} aria-label={`Show ${name}`} title={on ? 'Shown to the public. Click to hide.' : 'Hidden. Click to show.'} onClick={() => onChange(!on)}
@@ -272,7 +272,7 @@ export function LandingManagerView({ part, onPart, onOpen, onOpenSettings }: { p
     varieties: <><PopularList /><p className="text-sm">The list comes from the rice variety in each farm record and updates on its own. To correct it, edit the variety in Rice Farm Records.</p>{go('eartags', 'Open Rice Farm Records')}</>,
     board: <><LandingMediaEditor part="board" form={form} onChange={setLanding} onBusy={setUploading} /><fieldset className="space-y-3"><legend className={label}>Choose what to show</legend>{BOARD_PARTS.map(([key, name]) => <label key={key} className="flex items-center gap-3 text-sm"><input type="checkbox" className="h-4 w-4 accent-gov-green" checked={showsSection(form.sections, key)}
       onChange={(event) => setLanding({ sections: { ...form.sections, [key]: event.target.checked } })} />{name}</label>)}</fieldset><p className="text-sm">The numbers come from Rice Farm Records and the weather service. They update on their own while the page is open.</p></>,
-    progress: <><p className="text-sm">The counts come from Give Seed &amp; Fertilizer and update after each release.</p>{go('subsidies', 'Open Give Seed & Fertilizer')}</>,
+    progress: <><p className="text-sm">The counts come from Seed &amp; Fertilizer, Give and update after each release.</p>{go('subsidies', 'Open Give Seed & Fertilizer')}</>,
     assistance: <LandingContentEditor part="steps" form={form} onChange={setLanding} />,
     about: <><LandingMediaEditor part="about" form={form} onChange={setLanding} onBusy={setUploading} /><LandingContentEditor part="cards" form={form} onChange={setLanding} /></>,
     gallery: <LandingMediaEditor part="gallery" form={form} onChange={setLanding} onBusy={setUploading} />,

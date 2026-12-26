@@ -908,15 +908,16 @@ export const SubsidiesView: React.FC<{section:SubsidiesViewMode;onOpen:(tab:Port
         </div>
       )}
 
-      {viewMode === 'checklist' ? <PageHead title="Assistance Programs" text="Plan each giveaway here: what, how much, when and where. Click a program to see who has received.">
+      {viewMode === 'checklist' ? <PageHead part title="Programs" text="Plan each giveaway here: what, how much, when and where. Click a program to see who has received.">
         <button type="button" onClick={openCreateProgram} className="gov-btn gov-btn-primary"><Plus className="h-4 w-4" /> Add program</button></PageHead> :
-      viewMode === 'priority' ? <PageHead title="Who to Prioritize" text="Decide who receives first. The same rules score every farmer, and the MAO approves the list." /> :
-      <PageHead title="Assistance History" text="See every farmer, what each one received, and who recorded it. Click a farmer to open the history.">
+      viewMode === 'priority' ? <PageHead part title="Who should receive first" text="The same rules score every farmer, and the MAO approves the list.">
+        <button type="button" onClick={() => onOpen('aid_programs')} className="gov-btn gov-btn-secondary">Back to programs</button></PageHead> :
+      <PageHead part title="Who already received" text="See every farmer, what each one received, and who recorded it. Click a farmer to open the history.">
         <button type="button" onClick={handleExportCsv} className="gov-btn gov-btn-secondary"><Download className="h-4 w-4" /> Export CSV</button>
         <button type="button" onClick={printHistory} disabled={!filteredHistoryEntries.length} className="gov-btn gov-btn-secondary"><Printer className="h-4 w-4" /> Print report</button>
         <button type="button" onClick={() => setImportOpen(true)} className="gov-btn gov-btn-secondary">Import past assistance</button>
         <button type="button" onClick={() => openLogPreviousGiveaway()} className="gov-btn gov-btn-primary"><Plus className="h-4 w-4" /> Add past release</button></PageHead>}
-      <AidGuide page={viewMode === 'checklist' ? 'aid_programs' : viewMode === 'priority' ? 'aid_priority' : 'aid_history'} isAdmin={permissions.isCentralAdmin} onOpen={onOpen} />
+      <AidGuide page={viewMode === 'checklist' ? 'aid_programs' : viewMode === 'priority' ? 'aid_priority' : 'aid_history'} isAdmin={permissions.isCentralAdmin} />
 
       {viewMode !== 'history' ? (
         <>
@@ -970,7 +971,7 @@ export const SubsidiesView: React.FC<{section:SubsidiesViewMode;onOpen:(tab:Port
           {/* STEP 2. OFFICIAL RICELAND OWNER DISTRIBUTION TALAAN */}
           <OfficePanel
             title={selectedProgram ? 'Who has received: ' + selectedProgram.title : 'Farmers'}
-            subtitle={(!selectedProgram ? '' : selectedProgram.category === 'Cash / Voucher' ? 'Record cash here after the farmer signs. ' : 'This list is for checking. Releases are recorded in Give Seed & Fertilizer. ') + `${filteredParcels.length} ${filteredParcels.length === 1 ? 'farmer' : 'farmers'} listed`}
+            subtitle={(!selectedProgram ? '' : selectedProgram.category === 'Cash / Voucher' ? 'Record cash here after the farmer signs. ' : 'This list is for checking. To record a release, open Give. ') + `${filteredParcels.length} ${filteredParcels.length === 1 ? 'farmer' : 'farmers'} listed`}
             noPadding
             rightContent={
               <div className="flex items-center gap-1 flex-wrap">
