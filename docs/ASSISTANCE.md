@@ -2,6 +2,20 @@
 
 Seed, Fertilizer & Pesticide Distribution. The four pages (Give, Programs, Stock, History) stay. What changed is how a claim is counted: **one approved amount for each farmer, item, program and cycle**.
 
+## Plan first, then give
+
+| Status | Meaning |
+|---|---|
+| Draft | The office types items and rates, then chooses farmers and amounts. |
+| Pending Review | Items and farmers are fixed. The Central Admin approves with the MAO number, or returns it to draft. |
+| Approved | Ready, but nothing can be given yet. |
+| Ongoing (saved as `Active`) | Releases are allowed. |
+| Temporarily Out of Stock, Completed, Closed, Cancelled | No release. |
+
+`aid_plan_step` is the only way from one step to the next. A plan never changes the stock. Only `aid_release` does, by the amount really given.
+
+The recommended amount is the verified area times the MAO rate. The office may lower it, or leave out a farmer who qualifies, with a written reason. It can never go above the rate. When the stock is short the office chooses: full amounts with a waiting list, or an equal share (need × available ÷ total need, rounded down to the smallest amount given, the steps left go to the largest remainders). The recommended amount, the approved amount and the reason are all kept. A shared plan is not raised by a later delivery: make a second program, or withdraw the list before the first release.
+
 ## Rules
 
 | Rule | Where it is enforced |
@@ -79,7 +93,7 @@ Nothing below has been run on the live database. Each step needs the approval of
 2. Run the earlier `SUPABASE_UPDATE.sql`. The new file stops by itself, changing nothing, if this was skipped.
 3. Try `supabase/migrations/20261228000100_agricultural_assistance.sql` on a staging project first. Save two releases for the same farmer at the same moment from two browsers: one must be refused.
 4. Run the same file on the live project, then `20261229000100_registration_details.sql` (sex, email, rejection, documents, water depth), then publish the website. The order is safe either way: until the file is run, the website keeps the older screens.
-5. In Programs, open each older program marked “Add the approved items first”, type its approved items and rates, then approve the list. Until then nothing can be given from it.
+5. In Programs, open each older program marked “Add the approved items first”, type its approved items and rates, then choose the farmers. Until then nothing can be given from it.
 6. In Stock, compare each OPENING batch with the actual count and check the FPA details of every pesticide.
 
 To go back, run `docs/ASSISTANCE_ROLLBACK.sql`. It turns the module off and deletes no record.

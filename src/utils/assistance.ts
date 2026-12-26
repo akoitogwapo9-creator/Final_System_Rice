@@ -7,10 +7,17 @@ const notInstalled = (code?: string) => code === 'PGRST202' || code === '42883' 
 /** Calls one of the assistance functions. The database checks the role, the stock and the rules each time. */
 export async function aidCall<T = null>(name: string, input: Record<string, unknown> = {}): Promise<T> {
   const { data, error } = await supabaseClient.rpc(name, input);
+  if (error && /failed to fetch|networkerror|load failed/i.test(error.message || '')) throw new Error('The connection was lost. Try again. Pressing it again does not save it twice.');
   if (error) throw new Error(notInstalled(error.code) ? 'This is not turned on yet. Run the newest SUPABASE_UPDATE.sql once in the Supabase SQL Editor.' : error.message || 'This could not be saved. Check the connection and try again.');
   return data as T;
 }
 export const loadBoard = (program: string) => aidCall<AidLine[]>('aid_board', { program });
+/** Earlier releases of one approved amount, newest first. */
+export async function loadReleases(allocation: string): Promise<{ id: string; quantity: number; unit: string; item: string; recorded_at: string; acknowledgment: string; recorded_by: string }[]> {
+  const { data, error } = await supabaseClient.from('registry_distribution').select('*').eq('allocation_id', allocation).eq('entry_type', 'Release').order('recorded_at', { ascending: false });
+  if (error) throw new Error(error.message);
+  return data || [];
+}
 export const loadCandidates = (item: string) => aidCall<AidCandidate[]>('aid_preview', { item });
 
 /** Programs, items and stock. `ready` stays false until the assistance SQL is installed, and the older screens are used. */

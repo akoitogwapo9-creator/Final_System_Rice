@@ -1,8 +1,10 @@
-import { emptyItem, itemDraft, itemPayload, itemProblem, programKind } from '../data/assistance';
+import { emptyItem, itemDraft, itemPayload, itemProblem, programKind, programLabel } from '../data/assistance';
 import { saveExcel, useAssistance } from '../utils/assistance';
 import { ProgramPanel, ProgramSetupFields } from '../components/assistance/ProgramItems';
 import type { ProgramSetup } from '../components/assistance/ProgramItems';
 import { WaitingList } from '../components/assistance/WaitingList';
+import { DistributionReport } from '../components/assistance/DistributionReport';
+import { Fold } from '../components/Fold';
 import { AssistanceLog } from '../components/assistance/AssistanceLog';
 import { ApprovedAdvice } from '../components/CropAnalysis';
 import { farmerKey, rsbsaReference } from '../data/officeRegistry';
@@ -994,7 +996,7 @@ export const SubsidiesView: React.FC<{section:SubsidiesViewMode;onOpen:(tab:Port
               <td className="p-3">{program.season}<span className="block text-gov-muted">{program.targetBarangay}</span></td>
               <td className="p-3">{program.distributionDate ? releaseDay(program.distributionDate) : 'Not set'}{program.venue && <span className="block text-gov-muted">{program.venue}</span>}</td>
               <td className="p-3"><strong className="tabular-nums">{given} of {all}</strong>{!known?.items.length && verify > 0 && <span className="block text-amber-900">{verify} to check first</span>}<span aria-hidden="true" className="mt-2 block h-2 w-28 rounded bg-slate-200"><span className="block h-2 rounded bg-gov-green" style={{ width: `${all ? Math.min(100, given / all * 100) : 0}%` }} /></span></td>
-              <td className="p-3"><span className={`rounded px-2 py-1 font-semibold ${program.status === 'Active' ? 'bg-emerald-100 text-emerald-950' : 'bg-slate-100 text-slate-800'}`}>{known && ['Draft', 'Temporarily Out of Stock', 'Closed'].includes(known.status) ? known.status : program.status === 'Active' ? 'Open' : program.status === 'Completed' ? 'Finished' : 'Coming soon'}</span></td>
+              <td className="p-3"><span className={`inline-block whitespace-nowrap rounded px-2 py-1 font-semibold ${program.status === 'Active' ? 'bg-emerald-100 text-emerald-950' : 'bg-slate-100 text-slate-800'}`}>{known && !known.cash && known.items.length ? programLabel(known.status) : program.status === 'Active' ? 'Open' : program.status === 'Completed' ? 'Finished' : 'Coming soon'}</span></td>
               <td className="p-3 text-right"><button type="button" className="gov-btn gov-btn-primary" aria-label={`Prioritize farmers for ${program.title}`} onClick={(event) => { event.stopPropagation(); prioritize(program.id); }}>Prioritize</button></td></tr>;
           })}</tbody></table></div>}
           {selectedProgram && <div className="flex flex-wrap items-center gap-2.5">
@@ -1005,7 +1007,7 @@ export const SubsidiesView: React.FC<{section:SubsidiesViewMode;onOpen:(tab:Port
             <button type="button" onClick={handleExportCsv} className="gov-btn gov-btn-secondary"><Download className="h-4 w-4" /> Export CSV</button>
             {permissions.isCentralAdmin && <button type="button" onClick={() => openEditProgram(selectedProgram)} className="gov-btn gov-btn-secondary"><Pencil className="h-4 w-4" /> Edit program</button>}
             {permissions.isCentralAdmin && <button type="button" onClick={() => copyProgram(selectedProgram)} className="gov-btn gov-btn-secondary"><Copy className="h-4 w-4" /> Copy for a new season</button>}
-            {permissions.isCentralAdmin && <button type="button" onClick={() => { const next = selectedProgram.status === 'Active' ? 'Completed' : 'Active'; void updateSubsidyProgram(selectedProgram.id, { status: next }).then((problem) => { showNotice(problem || (next === 'Active' ? `${selectedProgram.title} is open. Farmers can receive now.` : `${selectedProgram.title} is finished. No one can receive from it until you open it again.`)); return aid.reload(); }); }} className="gov-btn gov-btn-secondary"><CheckCircle2 className="h-4 w-4" /> {selectedProgram.status === 'Active' ? 'Mark as finished' : 'Open this program'}</button>}
+            {permissions.isCentralAdmin && (!managed || ['Active', 'Completed'].includes(managed.status)) && <button type="button" onClick={() => { const next = selectedProgram.status === 'Active' ? 'Completed' : 'Active'; void updateSubsidyProgram(selectedProgram.id, { status: next }).then((problem) => { showNotice(problem || (next === 'Active' ? `${selectedProgram.title} is open. Farmers can receive now.` : `${selectedProgram.title} is finished. No one can receive from it until you open it again.`)); return aid.reload(); }); }} className="gov-btn gov-btn-secondary"><CheckCircle2 className="h-4 w-4" /> {selectedProgram.status === 'Active' ? 'Mark as finished' : 'Open this program'}</button>}
             {permissions.isCentralAdmin && subsidyPrograms.length > 1 && claimedFarmers(selectedProgram.id) === 0 && (confirmDeleteProgramId === selectedProgram.id ?
               <span className="inline-flex flex-wrap items-center gap-2 text-sm">Delete {selectedProgram.title}?
                 <button type="button" className="gov-btn gov-btn-danger" onClick={() => { setConfirmDeleteProgramId(null); void deleteSubsidyProgram(selectedProgram.id).then((problem) => { showNotice(problem || `Removed "${selectedProgram.title}".`); return aid.reload(); }); }}>Yes, delete</button>
@@ -1017,6 +1019,7 @@ export const SubsidiesView: React.FC<{section:SubsidiesViewMode;onOpen:(tab:Port
           {selectedProgram && !managed && aid.loaded && <DistributionSummary board={boards.get(selectedProgram.id)!} />}
           {managed && <ProgramPanel key={managed.id} program={managed} onEdit={() => openEditProgram(selectedProgram!)} onQueue={() => prioritize(managed.id)} onGive={() => onRelease(managed.id, '')} onStock={() => onOpen('aid_stock')}
             onFinish={() => void updateSubsidyProgram(managed.id, { status: 'Completed' }).then((problem) => { showNotice(problem || `${managed.title} is finished.`); return aid.reload(); })} onChanged={aid.reload} />}
+          {aid.data && <Fold title="Totals and report" hint="Approved, released and remaining, with filters, Excel and PDF"><DistributionReport data={aid.data} /></Fold>}
           {aid.error && <p role="alert" className="text-sm font-semibold text-red-800">{aid.error} <button type="button" className="underline" onClick={() => void aid.reload()}>Try again</button></p>}
 
           {/* STEP 2. OFFICIAL RICELAND OWNER DISTRIBUTION TALAAN */}

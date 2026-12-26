@@ -23,6 +23,11 @@ ok('old program is flagged', +await raw("select count(*) from aid_log where acti
 ok('farm verification still allowed', await raw("select has_function_privilege('authenticated','registry_private.set_verification(text,text,text)','execute')") === true);
 
 const program = (id, items, more = {}) => one('select aid_save_program($1::jsonb)', [JSON.stringify({ id, title: 'Giving ' + id, season: 'Wet Season 2027', targetBarangay: 'All Barangays', aidStatus: 'Active', approvalRef: 'Sample memo 1', items, ...more })]);
+const step = (id, name, reason = '') => one('select aid_plan_step($1,$2,$3)', [id, name, reason]);
+/** Draft, farmers and amounts, review, approval, start. Returns the last list answer or the first refusal. */
+const start = async (id, items, more = {}) => { let made = await program(id, items, { ...more, aidStatus: 'Draft' }); if (typeof made === 'string') return made;
+  for (const item of items.filter((entry) => entry.category !== 'Pesticide')) { made = await one('select aid_approve_list($1)', [await itemId(id, item.generic.toUpperCase())]); if (typeof made === 'string') return made; }
+  for (const name of ['send', 'approve', 'start']) { const answer = await step(id, name); if (!/^(Pending Review|Approved|Active)$/.test(answer)) return answer; } return made; };
 const itemId = (p, g) => raw('select id from aid_items where program_id=$1 and generic=$2', [p, g]);
 const board = async (p) => { const rows = await one('select aid_board($1)', [p]); if (typeof rows === 'string') throw new Error(rows); return rows; };
 const row = async (p, g, parcel) => (await board(p)).find((line) => line.generic === g && line.parcel === parcel);
@@ -31,15 +36,29 @@ const give = async (line, quantity, more = {}) => one('select aid_release($1::js
 const seed = { generic: 'Rc 222', category: 'Seed', unit: 'bag', basis: 'Per hectare', rate: 2 }, urea = { generic: 'UREA', category: 'Fertilizer', unit: 'bag', basis: 'Per hectare', rate: 4 }, complete = { ...urea, generic: 'COMPLETE', rate: 1 };
 
 // Programs
-r = await program('P1', [seed, urea, complete], { approvalRef: '' }); ok('cannot open without MAO approval', /MAO approval/.test(r), r);
+r = await program('P1', [seed]); ok('a new program cannot open without a review', /review and approve/.test(r), r);
+r = await program('P1', [seed], { aidStatus: 'Draft', approvalRef: '' }); ok('draft saved', r?.status === 'Draft', r);
+r = await step('P1', 'send'); ok('no review without farmers and amounts', /Choose the farmers/.test(r), r);
+r = await one('select aid_approve_list($1)', [await itemId('P1', 'RC 222')]); ok('34 farmers approved', r?.added === 34 && r.held === 0, r);
+{ const line = (await board('P1'))[0]; r = await give(line, 1); ok('nothing is given from a draft', line.can_give === 0 && r?.code === 'closed', [line, r]); }
+r = await step('P1', 'start'); ok('a draft cannot start', /not possible/.test(r), r);
+r = await step('P1', 'send'); ok('sent for review', r === 'Pending Review', r);
+r = await program('P1', [{ ...seed, rate: 9 }], { aidStatus: 'Pending Review' }); ok('rate is fixed during the review', typeof r === 'string', r);
+r = await step('P1', 'approve'); ok('cannot approve without MAO approval', /MAO approval/.test(r), r);
+r = await step('P1', 'return', 'The amounts must be checked again'); ok('plan returned to draft', r === 'Draft', r);
+await step('P1', 'send'); await as('LFT'); r = await step('P1', 'approve', 'Sample memo 1'); ok('officer cannot approve a plan', !/^Approved$/.test(r), r); await as('Central Admin');
+r = await step('P1', 'approve', 'Sample memo 1'); ok('plan approved', r === 'Approved', r);
+{ const line = (await board('P1'))[0]; r = await give(line, 1); ok('nothing is given before the start', r?.code === 'closed', r); }
+r = await step('P1', 'start'); ok('giving started', r === 'Active', r);
+ok('planning never touched the stock or the releases', +await raw("select count(*) from registry_distribution where program_id='P1'") === 0 && +await raw('select sum(physical) from aid_batches') === 10);
 r = await program('P1', [seed, urea, complete]); ok('open a program with three items', r?.status === 'Active', r);
-r = await program('P2', [urea]); ok('same item in a second program refused', /already gives the same item/.test(r), r);
+r = await start('P2', [urea]); ok('same item in a second program refused', /already gives the same item/.test(r), r);
+r = await step('P2', 'cancel', 'Sample reason to cancel'); ok('program cancelled', r === 'Cancelled', r); r = await program('P2', undefined); ok('a cancelled program stays cancelled', /stays that way/.test(r), r);
 r = await one("select aid_open_cycle('Wet Season 2027 (extra)','Another round please')"); ok('new round while open is refused', /Finish the open programs/.test(r), r);
-r = await raw("select value from system_settings where key='silago_subsidy_programs'"); ok('landing page list kept in step', r.length === 2 && r[0].id === 'P1' && r[0].category === 'Farm Input Pack' && r[1].id === 'OLD', r);
+r = await raw("select value from system_settings where key='silago_subsidy_programs'"); ok('landing page list kept in step', r.length === 3 && r.find((e) => e.id === 'P1').category === 'Farm Input Pack' && r.find((e) => e.id === 'P2').status === 'Completed' && r.find((e) => e.id === 'OLD'), r);
 const ids = Object.fromEntries(await Promise.all(['RC 222', 'UREA', 'COMPLETE'].map(async (g) => [g, await itemId('P1', g)])));
 
 // Test 4: 34 eligible, stock for 4, 30 wait
-r = await one('select aid_approve_list($1)', [ids['RC 222']]); ok('34 farmers approved', r?.added === 34 && r.held === 0, r);
 r = await one('select aid_approve_list($1)', [ids['RC 222']]); ok('approving again adds nobody', r?.added === 0, r);
 r = await deliver('RC 222', 'Seed', 'bag', 8); ok('delivery of seed', Array.isArray(r), r);
 let rows = (await board('P1')).filter((line) => line.generic === 'RC 222');
@@ -55,7 +74,7 @@ ok('served 4, waiting 30', rows.filter((l) => l.status === 'Fully Claimed').leng
 r = await give(first[0], 2); ok('duplicate seed blocked', r?.code === 'complete' && r.title === 'CLAIM BLOCKED', r);
 await deliver('RC 222 GOLD', 'Seed', 'bag', 20); r = await one("select aid_save_product(jsonb_build_object('id',id,'generic','rc 222')) from aid_products where item='RC 222 GOLD'"); ok('new brand of the same seed', r === null || r === '', r);
 r = await give(first[0], 2); ok('new stock and brand do not reset the claim', r?.code === 'complete', r);
-r = await run("select action,reason from aid_log where action='Claim blocked'"); ok('blocked tries are kept', r.length === 3, r);
+r = await run("select action,reason from aid_log where action='Claim blocked'"); ok('blocked tries are kept', r.length === 5, r);
 
 // Test 5: restock goes to the unserved, by reservation
 rows = (await board('P1')).filter((l) => l.generic === 'RC 222' && l.can_give > 0); ok('restock recommends 10 unserved', rows.length === 10 && rows.every((l) => +l.received === 0), rows.length);
@@ -113,7 +132,7 @@ r = await run("select cancel_distribution(id,'Typed twice by mistake') from regi
 
 // Test 3, 9, 10, 11, 16: pesticide
 const spray = { generic: 'SAMPLE SPRAY', category: 'Pesticide', unit: 'bottle', basis: 'Assessment', max: 2, days: 14 };
-r = await program('P3', [spray]); ok('pesticide program', r?.status === 'Active', r); const sprayId = await itemId('P3', 'SAMPLE SPRAY'), today = await raw('select registry_private.aid_today()::text');
+r = await start('P3', [spray]); ok('pesticide program', r?.status === 'Draft', r); const sprayId = await itemId('P3', 'SAMPLE SPRAY'), today = await raw('select registry_private.aid_today()::text');
 r = await one('select aid_approve_list($1)', [sprayId]); ok('no pesticide by area', /assessment/.test(r), r);
 const assess = (parcel, quantity, day = today) => one('select aid_assess($1::jsonb)', [JSON.stringify({ item: sprayId, parcel, quantity, problem: 'Sample pest', findings: 'Sample findings in the field', seen_on: day })]);
 await deliver('SAMPLE SPRAY', 'Pesticide', 'bottle', 10, { until: '2030-01-01' });
@@ -142,18 +161,39 @@ r = await one("select aid_settle($1,0,'Checked the IDs, two people')", [s.id]); 
 r = await program('P1', undefined, { aidStatus: 'Completed' }); await program('P3', undefined, { aidStatus: 'Closed' }); ok('finish the program', r?.status === 'Completed', r);
 r = await one("select aid_remove_program('P1')"); ok('a program with records stays', /has records/.test(r), r);
 r = await one("select aid_open_cycle('Wet Season 2027','MAO approved round two')"); ok('second round with a reason', /^[0-9a-f-]{36}$/.test(r), r);
-r = await program('N1', [seed]); ok('program in the new cycle', r?.status === 'Active', r); r = await one('select aid_approve_list($1)', [await itemId('N1', 'RC 222')]); ok('new cycle, new allocation', r?.added >= 34, r);
-r = await program('N2', [{ ...seed, rate: 1 }], { season: 'Dry Season 2028' }); r = await one('select aid_approve_list($1)', [await itemId('N2', 'RC 222')]); ok('next season', r?.added >= 34, r);
+r = await start('N1', [seed]); ok('new cycle, new allocation', r?.added >= 34, r);
+r = await start('N2', [{ ...seed, rate: 1 }], { season: 'Dry Season 2028' }); ok('next season', r?.added >= 34, r);
 
 // Same item from another program in one cycle
 await program('N2', undefined, { season: 'Dry Season 2028' }); await deliver('RC 222', 'Seed', 'bag', 300); s = (await board('N2')).find((l) => l.can_give > 0); r = await give(s, 1); await program('N2', undefined, { season: 'Dry Season 2028', aidStatus: 'Completed' });
-await program('N3', [seed], { season: 'DS 2028' }); await one('select aid_approve_list($1)', [await itemId('N3', 'RC 222')]); s = await row('N3', 'RC 222', s.parcel); r = await give(s, 1); ok('another program in the same cycle is blocked', s.status === 'Ineligible' && r?.code === 'ineligible', [s, r]);
+await start('N3', [seed], { season: 'DS 2028' }); s = await row('N3', 'RC 222', s.parcel); r = await give(s, 1); ok('another program in the same cycle is blocked', s.status === 'Ineligible' && r?.code === 'ineligible', [s, r]);
 r = await one('select aid_overview()'); ok('overview', r.programs.length >= 6 && r.pools.length > 0, r); r = await one('select registry_system_check()'); ok('stock still adds up', r.stock.length === 0, r.stock);
+
+// Plan: choose farmers, lower an amount, share a short stock. Give: 80 kg in three parts.
+const kilo = { generic: 'SHARE SEED', category: 'Seed', unit: 'kg', basis: 'Per hectare', rate: 40 }, wet = { season: 'Wet Season 2029' };
+await deliver('SHARE SEED', 'Seed', 'kg', 1000); await program('S1', [kilo], { ...wet, aidStatus: 'Draft' }); const share = await itemId('S1', 'SHARE SEED'), list = (people, changes, on, note = '') => one('select aid_approve_list($1,$2,$3::jsonb,$4,$5)', [share, people, changes && JSON.stringify(changes), on, note]);
+const plan = await one('select aid_preview($1)', [share]), able = plan.filter((x) => !x.problem), need = able.reduce((sum, x) => sum + +x.amount, 0);
+r = await list(['F5'], null, false); ok('leaving out farmers needs a reason', /left out/.test(r), r);
+r = await list(null, { F5: { quantity: 60, reason: 'Sample reason for more' } }, false); ok('nobody gets more than the rate', /at most/.test(r), r);
+r = await list(null, { F5: { quantity: 20, reason: '' } }, false); ok('a lower amount needs a reason', /was lowered/.test(r), r);
+const shown = await one('select aid_plan_preview($1,null,null,true)', [share]); r = await list(null, null, true); rows = await board('S1');
+ok('short stock shared: ' + need + ' kg needed, 1000 kg there', need > 1000 && r?.added === able.length && rows.reduce((sum, x) => sum + +x.approved, 0) === 1000, [r, need, rows.reduce((sum, x) => sum + +x.approved, 0)]);
+ok('equal farms differ by one step at most', (() => { const same = rows.filter((x) => +x.area === 1).map((x) => +x.approved); return Math.max(...same) - Math.min(...same) <= 1; })(), rows.map((x) => x.approved));
+ok('recommended amount and reason are kept', rows.every((x) => +x.recommended === +x.area * 40 && /Shared equally/.test(x.adjusted)), rows[0]);
+ok('the plan shown is the plan saved', shown.every((x) => +x.approved === +rows.find((y) => y.parcel === x.parcel_id).approved), shown[0]);
+r = await one("select aid_withdraw_list($1,'Sample second plan now')", [share]);
+r = await list(['F5', 'F6'], { F6: { quantity: 20, reason: 'Sample lower amount here' } }, false, 'Sample reason for two farmers'); ok('two chosen, one lowered', r?.added === 2 && r.lowered === 1, r);
+ok('the reasons are in the log', +await raw("select jsonb_array_length(detail->'left_out') from aid_log where action='List approved' order by id desc limit 1") === able.length - 2);
+await db.exec("update farmers set area_ha=2 where id='F7'"); r = await list(['F7'], null, false, 'Sample reason for this farmer'); for (const name of ['send', 'approve', 'start']) await step('S1', name);
+s = await row('S1', 'SHARE SEED', 'F7'); const kg = async () => +await raw("select sum(physical) from aid_batches b join aid_products p on p.id=b.product_id where p.item='SHARE SEED'"); ok('80 kg approved, stock untouched', +s.approved === 80 && await kg() === 1000, [s, await kg()]);
+for (const [part, left] of [[30, 50], [20, 30], [30, 0]]) { r = await give(s, part); ok(`gave ${part} kg, ${left} kg left`, r?.ok && +r.remaining === left, r); }
+r = await give(s, 1); ok('nothing more after 80 kg', r?.code === 'complete' && await kg() === 920, [r, await kg()]);
+await db.exec("update farmers set area_ha=1 where id='F7'"); await program('S1', undefined, { ...wet, aidStatus: 'Completed' });
 
 // A municipality-sized list
 await db.exec("insert into farmers(id,farmer_group_id,farm_label,farmer_name,barangay,area_ha,rsbsa_number,farmer_verification_status,parcel_verification_status) select 'Z'||n, 'zz'||n, 'Farm 1', 'LARGE'||translate(n::text,'0123456789','abcdefghij')||', SAMPLE', 'Catmon', 1, 'NO RSBSA', 'Verified by MAO','Verified by MAO' from generate_series(1,2500) n");
-await program('N3', undefined, { season: 'DS 2028', aidStatus: 'Closed' }); await program('BIG', [seed], { season: 'Wet Season 2028' }); await deliver('RC 222', 'Seed', 'bag', 900); let t0 = Date.now(); const took = () => { const ms = Date.now() - t0; t0 = Date.now(); return ms; };
-r = await one('select aid_approve_list($1)', [await itemId('BIG', 'RC 222')]); const a1 = took(); rows = await board('BIG'); const a2 = took(); r = await give(rows.find((l) => l.can_give > 0), 1); const a3 = took();
+await program('N3', undefined, { season: 'DS 2028', aidStatus: 'Closed' }); await program('BIG', [seed], { season: 'Wet Season 2028', aidStatus: 'Draft' }); await deliver('RC 222', 'Seed', 'bag', 900); let t0 = Date.now(); const took = () => { const ms = Date.now() - t0; t0 = Date.now(); return ms; };
+r = await one('select aid_approve_list($1)', [await itemId('BIG', 'RC 222')]); const a1 = took(); for (const name of ['send', 'approve', 'start']) await step('BIG', name); took(); rows = await board('BIG'); const a2 = took(); r = await give(rows.find((l) => l.can_give > 0), 1); const a3 = took();
 // A laptop on battery slows itself down. The limits follow a plain counting loop that takes about 250 ms at full speed.
 let x = 0; took(); for (let i = 0; i < 3e8; i++) x += i; const slow = Math.max(1, took() / 250);
 ok(`2,500 farmers (computer ${slow.toFixed(1)}x slower than full speed): approve ${a1} ms, open the list ${a2} ms, give ${a3} ms`, r?.ok && rows.length > 2500 && a1 < 8000 * slow && a2 < 4000 * slow && a3 < 4000 * slow, r);

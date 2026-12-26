@@ -5,7 +5,7 @@ import { AID_CATEGORIES, AID_ANSWERS, amountText, answerOf, forToday } from '../
 import { matchesWords } from '../../data/aidPriority';
 import { farmerKey } from '../../data/officeRegistry';
 import type { FarmParcel, PortalTab } from '../../types';
-import { aidCall, useBoard } from '../../utils/assistance';
+import { aidCall, loadReleases, useBoard } from '../../utils/assistance';
 import { saveCsv } from '../../utils/download';
 import { printOfficeDocument } from '../../utils/officeDistribution';
 import { ScanCard } from '../FarmerCard';
@@ -19,27 +19,38 @@ type Saved = { line: AidLine; quantity: number; receipt: string; recipient: stri
 
 function printReceipt(saved: Saved, program: string, season: string, by: string) {
   printOfficeDocument({ title: 'Agricultural Assistance Release Acknowledgment', sections: [{ title: 'Release details', rows: [['Field', 'Details'], ['Transaction ID', saved.id], ['Date', saved.when], ['Farmer', saved.line.name], ['Barangay', saved.line.barangay], ['Farm parcel', saved.line.parcel], ['Program', program], ['Season', season],
-    ['Released', `${saved.line.generic}, ${amountText(saved.quantity, saved.line.unit)}`], ['Approved amount', amountText(saved.line.approved, saved.line.unit)], ['Still to receive', amountText(saved.line.remaining - saved.quantity, saved.line.unit)], ['Receipt', saved.receipt], ['Received by', saved.recipient], ['Recorded by', by]] }], signatories: ['Released by', 'Received by (signature over printed name)'] });
+    ['Released', `${saved.line.generic}, ${amountText(saved.quantity, saved.line.unit)}`], ['Recommended amount', amountText(saved.line.recommended, saved.line.unit)], ['Approved amount', amountText(saved.line.approved, saved.line.unit)], ['Still to receive', amountText(saved.line.remaining - saved.quantity, saved.line.unit)], ['Receipt', saved.receipt], ['Received by', saved.recipient], ['Recorded by', by]] }], signatories: ['Released by', 'Received by (signature over printed name)'] });
 }
 
 function GiveDialog({ line, program, onClose, onSaved }: { line: AidLine; program: string; onClose: () => void; onSaved: (saved: Saved) => void }) {
-  const [busy, setBusy] = useState(false), [refused, setRefused] = useState<{ title: string; message: string } | null>(null);
+  const [busy, setBusy] = useState(false), [refused, setRefused] = useState<{ title: string; message: string } | null>(null), [ready, setReady] = useState<{ quantity: number; receipt: string; recipient: string; basis: string; verified: string; safety: string } | null>(null);
+  const [earlier, setEarlier] = useState<Awaited<ReturnType<typeof loadReleases>> | null>(null), [lost, setLost] = useState('');
+  useEffect(() => { let active = true; loadReleases(line.id).then((rows) => active && setEarlier(rows), () => active && setLost('The earlier releases could not be loaded.')); return () => { active = false; }; }, [line.id]);
   // The same number is sent again after a lost connection, so a release is never saved twice.
   const id = useRef(crypto.randomUUID()), sending = useRef(false);
-  const submit = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault(); if (sending.current) return;
-    const form = new FormData(event.currentTarget), text = (name: string) => String(form.get(name) || '').trim(), quantity = Number(text('quantity'));
+  const review = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault(); const form = new FormData(event.currentTarget), text = (name: string) => String(form.get(name) || '').trim();
+    setRefused(null); setReady({ quantity: Number(text('quantity')), receipt: text('receipt'), recipient: text('recipient'), basis: [text('basis'), text('note')].filter(Boolean).join('. '), verified: String(form.has('verified')), safety: String(form.has('safety')) });
+  };
+  const save = async () => {
+    if (!ready || sending.current) return; const { quantity, receipt, recipient } = ready;
     sending.current = true; setBusy(true); setRefused(null);
     try {
-      const answer = await aidCall<{ ok: boolean; title?: string; message?: string }>('aid_release', { request: { id: id.current, allocation: line.id, quantity, receipt: text('receipt'), recipient: text('recipient'), basis: [text('basis'), text('note')].filter(Boolean).join('. '), verified: String(form.has('verified')), safety: String(form.has('safety')) } });
-      if (answer?.ok) onSaved({ line, quantity, receipt: text('receipt'), recipient: text('recipient'), id: id.current, when: new Date().toLocaleString('en-PH', { timeZone: 'Asia/Manila' }) });
+      const answer = await aidCall<{ ok: boolean; title?: string; message?: string }>('aid_release', { request: { id: id.current, allocation: line.id, ...ready } });
+      if (answer?.ok) onSaved({ line, quantity, receipt, recipient, id: id.current, when: new Date().toLocaleString('en-PH', { timeZone: 'Asia/Manila' }) });
       else { id.current = crypto.randomUUID(); setRefused({ title: answer?.title || 'CLAIM BLOCKED', message: answer?.message || 'The release was refused.' }); }
     } catch (reason) { setRefused({ title: 'Not saved', message: (reason as Error).message }); }
     finally { sending.current = false; setBusy(false); }
   };
-  return <OfficeDialog title={`Give ${line.generic}`} subtitle={`${line.name}, ${line.barangay}`} onClose={onClose}><form onSubmit={submit} className="space-y-4 text-sm">
-    <dl className="grid grid-cols-3 gap-3 rounded-lg bg-gov-green-soft p-3">{([['Approved', line.approved], ['Received', line.received], ['Can give now', line.can_give]] as const).map(([name, value]) => <div key={name}><dt>{name}</dt><dd className="text-lg font-bold tabular-nums">{amountText(value, line.unit)}</dd></div>)}</dl>
-    <p>How the amount was computed: {line.calculation}. Program: {program}.</p>
+  return <OfficeDialog title={`Give ${line.generic}`} subtitle={`${line.name}, ${line.barangay}`} onClose={onClose}>{ready && <section aria-label="Confirm the release" className="space-y-4 text-sm"><h3 className="text-lg font-bold">Is this correct?</h3><p className="text-base">Give <strong>{amountText(ready.quantity, line.unit)} of {line.generic}</strong> to <strong>{line.name}</strong>.</p>
+      <dl className="space-y-1">{([['Received by', ready.recipient], ['Receipt', ready.receipt], ['Program', program], ['Left for this farmer after', amountText(Math.max(0, line.remaining - ready.quantity), line.unit)]] as const).map(([name, value]) => <div key={name} className="flex justify-between gap-4 border-b border-gov-line py-1"><dt className="text-gov-muted">{name}</dt><dd className="text-right font-semibold">{value}</dd></div>)}</dl>
+      <p>Only this amount is taken from the stock.</p>{refused && <div role="alert" ref={(node) => node?.scrollIntoView({ block: 'nearest' })} className="rounded-lg border border-red-300 bg-red-50 p-4 text-red-950"><strong className="block text-lg">{refused.title}</strong>{refused.message}</div>}
+      <div className="flex flex-wrap gap-2"><button type="button" autoFocus className="gov-btn gov-btn-primary min-h-11" disabled={busy} onClick={() => void save()}>{busy ? 'Saving…' : 'Yes, save the release'}</button><button type="button" className="gov-btn gov-btn-secondary" disabled={busy} onClick={() => { setReady(null); setRefused(null); }}>Go back</button></div></section>}
+    <form onSubmit={review} hidden={!!ready} className="space-y-4 text-sm">
+    <dl className="grid grid-cols-2 gap-3 rounded-lg bg-gov-green-soft p-3 sm:grid-cols-4">{([['Recommended', line.recommended], ['Approved', line.approved], ['Released', line.received], ['Remaining', line.remaining]] as const).map(([name, value]) => <div key={name}><dt>{name}</dt><dd className="text-lg font-bold tabular-nums">{amountText(value, line.unit)}</dd></div>)}</dl>
+    <p>How the amount was computed: {line.calculation}. Program: {program}.{line.adjusted && ` Lowered: ${line.adjusted}.`}</p>
+    <div><strong>Earlier releases</strong>{lost ? <p role="alert" className="text-red-800">{lost}</p> : !earlier ? <p>Loading…</p> : !earlier.length ? <p className="text-gov-muted">None yet from this approved amount.</p> : <ul>{earlier.map((entry) => <li key={entry.id}>{new Date(entry.recorded_at).toLocaleDateString('en-PH', { timeZone: 'Asia/Manila' })}: {amountText(entry.quantity, entry.unit)}, receipt {entry.acknowledgment}, by {entry.recorded_by}</li>)}</ul>}</div>
+    {line.can_give < line.remaining && <p className="rounded bg-amber-50 p-3 text-amber-950">Only {amountText(line.can_give, line.unit)} can be given now. The rest stays approved.</p>}
     <div className="grid gap-4 sm:grid-cols-2">
       <label className={aidLabel}>Quantity ({amountText(2, line.unit).slice(2)})<input name="quantity" required type="number" min="0.001" step="any" max={line.can_give} defaultValue={line.can_give} inputMode="decimal" className={aidField} /></label>
       <label className={aidLabel}>Number on the signed receipt<input name="receipt" required minLength={3} maxLength={100} className={aidField} /></label>
@@ -48,8 +59,7 @@ function GiveDialog({ line, program, onClose, onSaved }: { line: AidLine; progra
       <label className={`${aidLabel} sm:col-span-2`}>Note (optional)<input name="note" maxLength={300} className={aidField} /></label></div>
     {line.category === 'Pesticide' && <label className="flex gap-2 rounded-lg bg-amber-50 p-3 font-semibold text-amber-950"><input name="safety" required type="checkbox" /> I explained the product label, the safe amount, the protective clothes and the days to wait before harvest.</label>}
     <label className="flex gap-2 font-semibold"><input name="verified" required type="checkbox" /> The farmer received it and signed the receipt.</label>
-    {refused && <div role="alert" ref={(node) => node?.scrollIntoView({ block: 'nearest' })} className="rounded-lg border border-red-300 bg-red-50 p-4 text-red-950"><strong className="block text-lg">{refused.title}</strong>{refused.message}</div>}
-    <button className="gov-btn gov-btn-primary min-h-11" disabled={busy}>{busy ? 'Saving…' : 'Save release'}</button></form></OfficeDialog>;
+    <button className="gov-btn gov-btn-primary min-h-11">Check before saving</button></form></OfficeDialog>;
 }
 
 /** Everyone on the approved lists of one program, and what each may still receive. */
@@ -67,7 +77,7 @@ export function GiveAssistance({ data, parcels, focus, programId, onProgram, isA
   const shown = forToday(byKind).filter((line) => (!place || line.barangay === place) && (!status || answerOf(line) === status) && matchesWords(`${line.name} ${line.barangay} ${line.parcel}`, query));
   const items = (program?.items || []).filter((entry) => !category || entry.category === category);
   const pesticides = (program?.items || []).filter((entry) => entry.category === 'Pesticide');
-  const rows = () => [['Farmer', 'Barangay', 'Area (ha)', 'Item', 'Approved', 'Received', 'Remaining', 'Unit', 'Status', 'Note', 'Last release'], ...shown.map((line) => [line.name, line.barangay, line.area ?? '', line.generic, line.approved, line.received, line.remaining, line.unit, line.status, line.reason, line.last_release?.slice(0, 10) || ''])];
+  const rows = () => [['Farmer', 'Barangay', 'Area (ha)', 'Item', 'Recommended', 'Approved', 'Released', 'Remaining', 'Unit', 'Status', 'Note', 'Last release'], ...shown.map((line) => [line.name, line.barangay, line.area ?? '', line.generic, line.recommended, line.approved, line.received, line.remaining, line.unit, line.status, line.reason, line.last_release?.slice(0, 10) || ''])];
   const parcelOf = (line: AidLine) => parcels.find((parcel) => parcel.tagNumber === line.parcel);
   if (!programs.length) return <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-300 bg-amber-50 p-4 text-amber-950"><p><strong className="block">No program is open, so nothing can be given yet.</strong>{isAdmin ? 'Open one in Programs first.' : 'Ask the Central Admin to open one.'}</p>{isAdmin && <button type="button" className="gov-btn gov-btn-primary" onClick={() => onOpen('aid_programs')}>Go to Programs</button>}</div>;
   return <div className="space-y-5">
@@ -91,11 +101,11 @@ export function GiveAssistance({ data, parcels, focus, programId, onProgram, isA
           <button type="button" className="gov-btn gov-btn-secondary" disabled={!shown.length} onClick={() => printOfficeDocument({ title: 'Assistance Signing Sheet', landscape: true, sections: [{ title: `${program.title}, ${program.cycle || program.season}`, rows: [['No.', 'Farmer', 'Barangay', 'Item', 'Can receive', 'Receipt no.', 'Signature'], ...shown.filter((line) => line.can_give > 0).map((line, index) => [index + 1, line.name, line.barangay, line.generic, amountText(line.can_give, line.unit), '', ''])] }], signatories: ['Released by', 'Witnessed by', 'Noted by the Municipal Agriculturist'] })}>Print signing sheet</button></div>
         {board.error && <p role="alert" className="p-4 text-sm font-semibold text-red-800">{board.error} <button type="button" className="underline" onClick={() => void board.reload()}>Try again</button></p>}
         {!board.loaded ? <p role="status" className="p-4 text-sm">Loading the approved list…</p> : !shown.length ? <p className="p-4 text-sm">{query.trim() ? 'No approved farmer matches. A farmer who is not listed here is not on the approved list of this program.' : board.lines.length ? 'No farmer has this status.' : 'No list is approved yet.'}{isAdmin && !board.lines.length && ' Open Programs and approve the list.'}</p> :
-          <div className="overflow-x-auto"><table aria-label="Approved farmers" className="w-full min-w-[900px] text-left text-sm"><thead className="bg-slate-100"><tr>{['Farmer', 'Item', 'Approved', 'Received', 'Remaining', 'Status', ''].map((name) => <th key={name} scope="col" className="p-3">{name || <span className="sr-only">Action</span>}</th>)}</tr></thead>
+          <div className="overflow-x-auto"><table aria-label="Approved farmers" className="w-full min-w-[900px] text-left text-sm"><thead className="bg-slate-100"><tr>{['Farmer', 'Item', 'Approved', 'Released', 'Remaining', 'Status', ''].map((name) => <th key={name} scope="col" className="p-3">{name || <span className="sr-only">Action</span>}</th>)}</tr></thead>
             <tbody>{shown.slice(0, size).map((line) => { const farm = parcelOf(line); return <tr key={line.id} className="border-t border-gov-line align-top">
               <td className="p-3">{farm ? <button type="button" title="See what this farmer received" className="cursor-pointer text-left font-bold text-gov-green underline" onClick={() => onHistory(farm)}>{line.name}</button> : <strong>{line.name}</strong>}<span className="block text-gov-muted">{line.barangay}{line.area !== null && `, ${line.area} ha`}</span></td>
               <td className="p-3">{line.generic}<span className="block text-gov-muted">{line.category}</span></td>
-              <td className="p-3 tabular-nums" title={line.calculation}>{amountText(line.approved, line.unit)}</td><td className="p-3 tabular-nums">{amountText(line.received, line.unit)}{line.last_release && <span className="block text-gov-muted">{new Date(line.last_release).toLocaleDateString('en-PH', { timeZone: 'Asia/Manila' })}</span>}</td><td className="p-3 font-semibold tabular-nums">{amountText(line.remaining, line.unit)}</td>
+              <td className="p-3 tabular-nums" title={line.calculation}>{amountText(line.approved, line.unit)}{line.approved < line.recommended && <span className="block text-gov-muted">of {amountText(line.recommended, line.unit)} recommended</span>}</td><td className="p-3 tabular-nums">{amountText(line.received, line.unit)}{line.last_release && <span className="block text-gov-muted">{new Date(line.last_release).toLocaleDateString('en-PH', { timeZone: 'Asia/Manila' })}</span>}</td><td className="p-3 font-semibold tabular-nums">{amountText(line.remaining, line.unit)}</td>
               <td className="max-w-72 p-3"><StatusChip line={line} />{line.reason && <span className="mt-1 block">{line.reason}</span>}</td>
               <td className="p-3 text-right"><button type="button" className="gov-btn gov-btn-primary" disabled={line.can_give <= 0} title={line.can_give <= 0 ? line.reason : undefined} aria-label={`Give ${line.generic} to ${line.name}`} onClick={() => { setSaved(null); setGiving(line); }}>Give</button></td></tr>; })}</tbody></table></div>}
         {shown.length > size && <div className="border-t border-gov-line p-4 text-sm"><button type="button" className="gov-btn gov-btn-secondary" onClick={() => setSize(size + PAGE)}>Show more ({shown.length - size} left)</button></div>}

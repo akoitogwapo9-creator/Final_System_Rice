@@ -2,28 +2,30 @@
 export type AidCategory = 'Seed' | 'Fertilizer' | 'Pesticide';
 export type AidUnit = 'kg' | 'bag' | 'pack' | 'L' | 'bottle';
 export type AidStatus = 'Unclaimed' | 'Waiting for Stock' | 'Pending Verification' | 'Reserved' | 'Ready to Claim' | 'Partially Claimed' | 'Fully Claimed' | 'Ineligible';
-export type ProgramStatus = 'Draft' | 'Active' | 'Temporarily Out of Stock' | 'Completed' | 'Closed';
+export type ProgramStatus = 'Draft' | 'Pending Review' | 'Approved' | 'Active' | 'Temporarily Out of Stock' | 'Completed' | 'Closed' | 'Cancelled';
 export const AID_CATEGORIES: AidCategory[] = ['Seed', 'Fertilizer', 'Pesticide'];
 export const AID_UNITS: AidUnit[] = ['kg', 'bag', 'pack', 'L', 'bottle'];
 export const AID_STATUSES: AidStatus[] = ['Ready to Claim', 'Reserved', 'Unclaimed', 'Partially Claimed', 'Waiting for Stock', 'Pending Verification', 'Fully Claimed', 'Ineligible'];
-export const PROGRAM_STATUSES: ProgramStatus[] = ['Draft', 'Active', 'Temporarily Out of Stock', 'Completed', 'Closed'];
+/** The statuses the office may choose by hand after a program started. The steps before that have their own buttons. */
+export const STARTED_STATUSES: ProgramStatus[] = ['Active', 'Temporarily Out of Stock', 'Completed', 'Closed'];
+export const programLabel = (status: ProgramStatus) => status === 'Active' ? 'Ongoing' : status;
 
 export interface AidLine {
   id: string; item: string; generic: string; category: AidCategory; unit: AidUnit; farmer_key: string; parcel: string; name: string; barangay: string;
-  area: number | null; approved: number; received: number; remaining: number; calculation: string; requested_at: string; last_release: string | null;
+  area: number | null; recommended: number; adjusted: string; approved: number; received: number; remaining: number; calculation: string; requested_at: string; last_release: string | null;
   place: number | null; reserved: number | null; claim_until: string | null; hold: string | null; can_give: number; status: AidStatus; reason: string;
 }
 export interface AidItem {
   id: string; program_id: string; generic: string; category: AidCategory; unit: AidUnit; basis: 'Per hectare' | 'Per farmer' | 'Assessment';
   rate: number | null; min_qty: number | null; max_qty: number | null; step: number; rounding: 'Down' | 'Nearest' | 'Up'; assessment_days: number | null;
-  listed: number; usable: number; reserved: number;
+  listed: number; approved: number; released: number; usable: number; reserved: number;
 }
 export interface AidProgram { id: string; title: string; season: string; day: string | null; cycle_id: string | null; cycle: string | null; status: ProgramStatus; barangay: string; starts_on: string | null; ends_on: string | null; approval_ref: string; approved_by: string | null; repeat_note: string; cash: boolean; people: number; served: number; items: AidItem[] }
-export interface AidProduct { id: string; item: string; category: AidCategory; generic: string; kind: string | null; active_ingredient: string | null; target: string | null; label_note: string | null; fpa_no: string | null; fpa_valid_until: string | null; source_note: string | null; status: 'Not needed' | 'Pending Verification' | 'Verified' | 'Rejected' | 'Recalled'; verified_by: string | null; verified_at: string | null }
+export interface AidProduct { id: string; item: string; category: AidCategory; generic: string; kind: string | null; formulation: string | null; active_ingredient: string | null; target: string | null; label_note: string | null; fpa_no: string | null; fpa_valid_until: string | null; source_note: string | null; status: 'Not needed' | 'Pending Verification' | 'Verified' | 'Rejected' | 'Recalled'; verified_by: string | null; verified_at: string | null }
 export interface AidBatch { id: string; product_id: string; item: string; category: AidCategory; generic: string; unit: AidUnit; batch_no: string; brand: string | null; supplier: string | null; received_on: string | null; expires_on: string | null; received: number; physical: number; unusable: number; recalled: boolean; note: string; ok: boolean; given: number }
 export interface AidPool { generic: string; category: AidCategory; unit: AidUnit; physical: number; usable: number; reserved: number }
 export interface AidOverview { cycles: { id: string; name: string; season_key: string; round: number }[]; programs: AidProgram[]; products: AidProduct[]; batches: AidBatch[]; pools: AidPool[] }
-export interface AidCandidate { farmer_key: string; parcel_id: string; farmer_name: string; barangay: string; area: number | null; amount: number | null; calculation: string; problem: string | null; hold: string | null; received: number; listed: boolean }
+export interface AidCandidate { farmer_key: string; parcel_id: string; farmer_name: string; barangay: string; area: number | null; amount: number | null; calculation: string; problem: string | null; hold: string | null; received: number; listed: boolean; before: string | null }
 
 /** The name older records use for each kind of input. */
 export const programKind = (category: string) => category === 'Seed' ? 'Seedlings / Seeds' as const : category === 'Pesticide' ? 'Pesticide' as const : 'Fertilizer' as const;
@@ -46,11 +48,14 @@ export function peopleTotals(lines: AidLine[]) {
 }
 
 /** The one thing to do next in a program. */
-export type NextStep = { do: 'approve'; item: AidItem } | { do: 'check' | 'edit' | 'give' | 'stock' | 'finish' | 'none' };
+export type NextStep = { do: 'approve'; item: AidItem } | { do: 'send' | 'review' | 'start' | 'check' | 'edit' | 'give' | 'stock' | 'finish' | 'none' };
 export function nextStep(program: AidProgram, lines: AidLine[]): NextStep {
-  if (program.status === 'Completed' || program.status === 'Closed') return { do: 'none' };
+  if (['Completed', 'Closed', 'Cancelled'].includes(program.status)) return { do: 'none' };
+  if (program.status === 'Pending Review') return { do: 'review' };
+  if (program.status === 'Approved') return { do: 'start' };
   const item = program.items.find((entry) => entry.category !== 'Pesticide' && !entry.listed);
   if (item) return { do: 'approve', item };
+  if (program.status === 'Draft') return { do: 'send' };
   if (program.status !== 'Active') return { do: 'edit' };
   if (lines.some((line) => line.can_give > 0)) return { do: 'give' };
   if (lines.some((line) => line.hold && line.status === 'Pending Verification')) return { do: 'check' };
@@ -93,4 +98,17 @@ export function batchState(batch: AidBatch, product?: AidProduct, today = manila
   if (batch.category === 'Pesticide' && (product?.fpa_valid_until || '') < today) return 'FPA registration ended';
   if (batch.category === 'Pesticide' && !batch.expires_on) return 'No expiry date';
   return batch.unusable >= batch.physical ? 'In quarantine' : batch.unusable > 0 ? 'Partly in quarantine' : 'Can be given';
+}
+
+/** Approved, released and remaining for each item over the chosen programs. Plans that are not approved are not counted. */
+export function itemTotals(programs: AidProgram[]) {
+  const totals = new Map<string, { generic: string; category: AidCategory; unit: AidUnit; approved: number; released: number; left: number; available: number }>();
+  for (const program of programs) for (const item of program.items) {
+    if (['Draft', 'Pending Review', 'Cancelled'].includes(program.status)) { if (program.status !== 'Cancelled' || !Number(item.released)) continue; }
+    const key = [item.category, item.generic, item.unit].join('/'), row = totals.get(key) || { generic: item.generic, category: item.category, unit: item.unit, approved: 0, released: 0, left: 0, available: Number(item.usable) };
+    const open = ['Approved', 'Active', 'Temporarily Out of Stock'].includes(program.status);
+    row.approved += Number(item.approved); row.released += Number(item.released); if (open) row.left += Number(item.approved) - Number(item.released);
+    totals.set(key, row);
+  }
+  return [...totals.values()].sort((a, b) => a.category.localeCompare(b.category) || a.generic.localeCompare(b.generic));
 }

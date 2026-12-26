@@ -36,7 +36,7 @@ create table if not exists public.aid_cycles (
 create table if not exists public.aid_programs (
   id text primary key,
   cycle_id uuid references public.aid_cycles(id),
-  status text not null check (status in ('Draft','Active','Temporarily Out of Stock','Completed','Closed')),
+  status text not null check (status in ('Draft','Pending Review','Approved','Active','Temporarily Out of Stock','Completed','Closed','Cancelled')),
   barangay text not null default 'All Barangays',
   starts_on date, ends_on date, check (ends_on is null or starts_on is null or ends_on >= starts_on),
   approval_ref text not null default '', approved_by text, approved_at timestamptz,
@@ -65,7 +65,7 @@ create table if not exists public.aid_products (
   id uuid primary key default gen_random_uuid(),
   item text not null, category text not null check (category in ('Seed','Fertilizer','Pesticide')),
   generic text not null check (btrim(generic) <> ''),
-  kind text, active_ingredient text, target text, label_note text,
+  kind text, formulation text, active_ingredient text, target text, label_note text,
   fpa_no text, fpa_valid_until date, source_note text,
   status text not null check (status in ('Not needed','Pending Verification','Verified','Rejected','Recalled')),
   verified_by text, verified_at timestamptz,
@@ -113,7 +113,7 @@ create table if not exists public.aid_allocations (
   item_id uuid not null references public.aid_items(id) on delete restrict,
   farmer_key text not null, parcel_id text not null references public.farmers(id) on delete restrict,
   farmer_name text not null, barangay text not null,
-  area numeric, approved numeric not null check (approved > 0),
+  area numeric, recommended numeric, approved numeric not null check (approved > 0), adjust_reason text not null default '',
   received numeric not null default 0, calculation text not null,
   requested_at timestamptz not null, hold text, cleared_note text,
   approved_by text not null, approved_at timestamptz not null default now(),
@@ -138,6 +138,10 @@ create table if not exists public.aid_log (
 );
 create index if not exists aid_log_when_idx on public.aid_log(done_at desc);
 
+alter table public.aid_programs drop constraint if exists aid_programs_status_check;
+alter table public.aid_programs add constraint aid_programs_status_check check (status in ('Draft','Pending Review','Approved','Active','Temporarily Out of Stock','Completed','Closed','Cancelled'));
+alter table public.aid_products add column if not exists formulation text;
+alter table public.aid_allocations add column if not exists recommended numeric, add column if not exists adjust_reason text not null default '';
 alter table public.registry_distribution add column if not exists allocation_id uuid references public.aid_allocations(id) on delete restrict,
   add column if not exists reversed_by text, add column if not exists reversed_at timestamptz, add column if not exists reversed_reason text;
 create index if not exists registry_distribution_person_idx on public.registry_distribution(beneficiary_key) where entry_type = 'Release';
@@ -292,7 +296,7 @@ begin
   reason := registry_private.aid_why(reason);
   select * into last from public.aid_cycles where id = registry_private.aid_cycle(season) for update;
   if not exists (select 1 from public.aid_programs p where p.cycle_id = last.id) then raise exception 'The current cycle of this season has no program yet. Use it first.'; end if;
-  if exists (select 1 from public.aid_programs p where p.cycle_id = last.id and p.status in ('Active','Temporarily Out of Stock')) then raise exception 'Finish the open programs of this season first.'; end if;
+  if exists (select 1 from public.aid_programs p where p.cycle_id = last.id and p.status in ('Pending Review','Approved','Active','Temporarily Out of Stock')) then raise exception 'Finish the open programs of this season first.'; end if;
   insert into public.aid_cycles(season_key, round, name, reason, opened_by) values (last.season_key, last.round + 1, split_part(last.name, ', round ', 1) || ', round ' || last.round + 1, reason, who) returning id into made;
   insert into public.aid_log(action, reason, detail, done_by, done_by_id) values ('New cycle', reason, jsonb_build_object('cycle', made, 'season', last.season_key, 'round', last.round + 1), who, auth.uid());
   return made;
@@ -306,21 +310,30 @@ begin
   select case when jsonb_typeof(s.value::jsonb) = 'array' then s.value::jsonb else '[]'::jsonb end into old from public.system_settings s where s.key = 'silago_subsidy_programs' for update;
   select array_agg(distinct i.category) into kinds from public.aid_items i where i.program_id = p.id;
   line := p.details || jsonb_build_object('id', p.id, 'targetBarangay', p.barangay,
-    'status', case p.status when 'Draft' then 'Upcoming' when 'Active' then 'Active' when 'Temporarily Out of Stock' then 'Active' else 'Completed' end);
+    'status', case p.status when 'Draft' then 'Upcoming' when 'Pending Review' then 'Upcoming' when 'Approved' then 'Upcoming' when 'Active' then 'Active' when 'Temporarily Out of Stock' then 'Active' else 'Completed' end);
   if kinds is not null then line := line || jsonb_build_object('category', case when cardinality(kinds) > 1 then 'Farm Input Pack' when kinds[1] = 'Seed' then 'Seedlings / Seeds' else kinds[1] end); end if;
   update public.system_settings s set value = (case when gone then coalesce((select jsonb_agg(e order by n) from jsonb_array_elements(old) with ordinality t(e, n) where e ->> 'id' <> p.id), '[]'::jsonb)
     when exists (select 1 from jsonb_array_elements(old) e where e ->> 'id' = p.id) then (select jsonb_agg(case when e ->> 'id' = p.id then line else e end order by n) from jsonb_array_elements(old) with ordinality t(e, n))
     else jsonb_build_array(line) || old end), updated_at = now() where s.key = 'silago_subsidy_programs';
 end $$;
 
+-- One open program for each item in a cycle, unless the MAO approved giving it twice.
+create or replace function registry_private.aid_open_check(p public.aid_programs) returns void language plpgsql stable security definer set search_path='' as $$
+declare other text;
+begin
+    select q.details ->> 'title' || ' (' || i.generic || ')' into other from public.aid_programs q join public.aid_items i on i.program_id = q.id join public.aid_items mine on mine.program_id = p.id and mine.generic = i.generic and mine.category = i.category
+    where q.id <> p.id and q.cycle_id = p.cycle_id and q.status in ('Active','Temporarily Out of Stock') and (q.barangay = p.barangay or 'All Barangays' in (q.barangay, p.barangay)) limit 1;
+    if other is not null and p.repeat_note = '' then raise exception 'An open program in this cycle already gives the same item: %. Use that program, or write the MAO approval for giving it twice.', other; end if;
+end $$;
+
 create or replace function public.aid_save_program(program jsonb) returns jsonb language plpgsql security definer set search_path='' as $$
-declare who text := registry_private.aid_admin(); old public.aid_programs%rowtype; p public.aid_programs%rowtype; line jsonb; other text; want text; kept uuid[] := '{}'; kept_id uuid; was public.aid_items%rowtype;
+declare who text := registry_private.aid_admin(); old public.aid_programs%rowtype; p public.aid_programs%rowtype; line jsonb; want text; kept uuid[] := '{}'; kept_id uuid; was public.aid_items%rowtype;
 begin
   if jsonb_typeof(program) <> 'object' or length(btrim(coalesce(program ->> 'title',''))) < 3 or coalesce(btrim(program ->> 'id'),'') = '' then raise exception 'Write the program name.'; end if;
   perform pg_advisory_xact_lock(hashtextextended('aid programs', 21));
   select * into old from public.aid_programs where id = program ->> 'id' for update;
   p.id := program ->> 'id';
-  p.status := coalesce(nullif(program ->> 'aidStatus',''), case program ->> 'status' when 'Active' then case when old.status = 'Temporarily Out of Stock' then old.status else 'Active' end when 'Completed' then case when old.status = 'Closed' then 'Closed' else 'Completed' end else 'Draft' end);
+  p.status := coalesce(nullif(program ->> 'aidStatus',''), case program ->> 'status' when 'Active' then case when old.status = 'Temporarily Out of Stock' then old.status else 'Active' end when 'Completed' then case when old.status in ('Closed','Cancelled') then old.status else 'Completed' end else case when old.status in ('Pending Review','Approved') then old.status else 'Draft' end end);
   p.barangay := coalesce(nullif(program ->> 'targetBarangay',''), 'All Barangays');
   p.starts_on := case when program ? 'startsOn' then nullif(program ->> 'startsOn','')::date else old.starts_on end; p.ends_on := case when program ? 'endsOn' then nullif(program ->> 'endsOn','')::date else old.ends_on end;
   p.approval_ref := left(btrim(coalesce(program ->> 'approvalRef', old.approval_ref, '')), 200);
@@ -333,7 +346,12 @@ begin
     if p.repeat_note <> old.repeat_note then raise exception 'The approval for other programs cannot change after the list is approved.'; end if;
     p.cycle_id := old.cycle_id;
   else p.cycle_id := registry_private.aid_cycle(program ->> 'season'); end if;
-  if old.status = 'Closed' and p.status <> 'Closed' then raise exception 'A closed program stays closed. Make a new program for a new cycle.'; end if;
+  if old.status in ('Closed','Cancelled') and p.status <> old.status then raise exception 'A % program stays that way. Make a new program.', lower(old.status); end if;
+  -- Planning and giving are separate. A plan opens only through aid_plan_step, after its review.
+  if p.status in ('Active','Temporarily Out of Stock') and coalesce(old.status,'Draft') in ('Draft','Pending Review','Approved') then raise exception 'Send the plan for review and approve it first. Nothing can be given from a plan that is not approved.'; end if;
+  if p.status in ('Pending Review','Approved','Cancelled') and p.status is distinct from old.status then raise exception 'Use the review buttons of the program for this.'; end if;
+  if p.status = 'Completed' and coalesce(old.status,'Draft') in ('Draft','Pending Review','Approved') then raise exception 'This program has not started. Cancel it instead.'; end if;
+  if old.status = 'Approved' and p.approval_ref <> old.approval_ref then raise exception 'Return the plan to draft to change its MAO approval.'; end if;
   p.approved_by := old.approved_by; p.approved_at := old.approved_at;
   insert into public.aid_programs(id, cycle_id, status, barangay, starts_on, ends_on, approval_ref, repeat_note, details, updated_by)
   values (p.id, p.cycle_id, 'Draft', p.barangay, p.starts_on, p.ends_on, p.approval_ref, p.repeat_note, p.details, who) on conflict (id) do nothing;
@@ -348,6 +366,11 @@ begin
           raise exception 'The rate of % cannot change after its list is approved. Withdraw the list first.', want; end if;
         kept := kept || was.id; continue;
       end if;
+      if old.status in ('Pending Review','Approved') then
+        if was.id is null or (was.unit, was.basis, was.rate, was.min_qty, was.max_qty, was.step, was.rounding, was.assessment_days) is distinct from (line ->> 'unit', line ->> 'basis', (line ->> 'rate')::numeric, (line ->> 'min')::numeric, (line ->> 'max')::numeric, coalesce((line ->> 'step')::numeric, 1), coalesce(line ->> 'rounding', 'Down'), (line ->> 'days')::integer) then
+          raise exception 'Return the plan to draft to change its items.'; end if;
+        kept := kept || was.id; continue;
+      end if;
       insert into public.aid_items(program_id, generic, category, unit, basis, rate, min_qty, max_qty, step, rounding, assessment_days)
       values (p.id, want, line ->> 'category', line ->> 'unit', line ->> 'basis', (line ->> 'rate')::numeric, (line ->> 'min')::numeric, (line ->> 'max')::numeric, coalesce((line ->> 'step')::numeric, 1), coalesce(line ->> 'rounding', 'Down'), (line ->> 'days')::integer)
       on conflict (program_id, category, generic) do update set unit = excluded.unit, basis = excluded.basis, rate = excluded.rate, min_qty = excluded.min_qty, max_qty = excluded.max_qty, step = excluded.step, rounding = excluded.rounding, assessment_days = excluded.assessment_days
@@ -356,14 +379,13 @@ begin
     end loop;
     if exists (select 1 from public.aid_items i where i.program_id = p.id and i.id <> all(kept) and (exists (select 1 from public.aid_allocations a where a.item_id = i.id) or exists (select 1 from public.aid_assessments a where a.item_id = i.id))) then
       raise exception 'An item with an approved list or assessment cannot be removed.'; end if;
+    if old.status in ('Pending Review','Approved') and exists (select 1 from public.aid_items i where i.program_id = p.id and i.id <> all(kept)) then raise exception 'Return the plan to draft to change its items.'; end if;
     delete from public.aid_items i where i.program_id = p.id and i.id <> all(kept);
   end if;
 
   if p.status in ('Active','Temporarily Out of Stock') and exists (select 1 from public.aid_items i where i.program_id = p.id) then
     if length(p.approval_ref) < 3 then raise exception 'Write the MAO approval (memo or resolution number) before opening the program.'; end if;
-    select q.details ->> 'title' || ' (' || i.generic || ')' into other from public.aid_programs q join public.aid_items i on i.program_id = q.id join public.aid_items mine on mine.program_id = p.id and mine.generic = i.generic and mine.category = i.category
-    where q.id <> p.id and q.cycle_id = p.cycle_id and q.status in ('Active','Temporarily Out of Stock') and (q.barangay = p.barangay or 'All Barangays' in (q.barangay, p.barangay)) limit 1;
-    if other is not null and p.repeat_note = '' then raise exception 'An open program in this cycle already gives the same item: %. Use that program, or write the MAO approval for giving it twice.', other; end if;
+    perform registry_private.aid_open_check(p);
     if p.approved_at is null or p.approval_ref <> old.approval_ref then p.approved_by := who; p.approved_at := now(); end if;
   end if;
   update public.aid_programs set cycle_id = p.cycle_id, status = p.status, barangay = p.barangay, starts_on = p.starts_on, ends_on = p.ends_on, approval_ref = p.approval_ref, approved_by = p.approved_by, approved_at = p.approved_at,
@@ -374,6 +396,42 @@ begin
   end if;
   return jsonb_build_object('id', p.id, 'status', p.status, 'program', (select e from public.system_settings s cross join lateral jsonb_array_elements(s.value::jsonb) e where s.key = 'silago_subsidy_programs' and e ->> 'id' = p.id limit 1));
 end $$;
+-- The path of a plan: Draft, Pending Review, Approved, then Active (shown as Ongoing). Each step is kept in the log.
+create or replace function public.aid_plan_step(program text, step text, reason text default '') returns text language plpgsql security definer set search_path='' as $$
+declare who text := registry_private.aid_admin(); p public.aid_programs%rowtype; before text; missing text; a record;
+begin
+  perform pg_advisory_xact_lock(hashtextextended('aid programs', 21));
+  select * into p from public.aid_programs where id = program for update;
+  if not found then raise exception 'This program is no longer listed.'; end if;
+  before := p.status; reason := btrim(coalesce(reason,''));
+  if step in ('send','approve','start') then
+    if not exists (select 1 from public.aid_items i where i.program_id = p.id) then raise exception 'Add the items and approved rates first.'; end if;
+    select string_agg(i.generic, ', ') into missing from public.aid_items i where i.program_id = p.id and i.category <> 'Pesticide' and not exists (select 1 from public.aid_allocations x where x.item_id = i.id);
+    if missing is not null then raise exception 'Choose the farmers and amounts first for: %.', missing; end if;
+  end if;
+  if step = 'send' and before = 'Draft' then p.status := 'Pending Review';
+  elsif step = 'approve' and before = 'Pending Review' then
+    if reason <> '' then p.approval_ref := left(reason, 200); end if;
+    if length(p.approval_ref) < 3 then raise exception 'Write the MAO approval (memo or resolution number).'; end if;
+    p.status := 'Approved'; p.approved_by := who; p.approved_at := now();
+  elsif step = 'return' and before in ('Pending Review','Approved') then reason := registry_private.aid_why(reason); p.status := 'Draft'; p.approved_by := null; p.approved_at := null;
+  elsif step = 'start' and before = 'Approved' then perform registry_private.aid_open_check(p); p.status := 'Active';
+  elsif step = 'cancel' and before in ('Draft','Pending Review','Approved','Active','Temporarily Out of Stock') then
+    reason := registry_private.aid_why(reason);
+    if exists (select 1 from public.aid_reservations r join public.aid_allocations x on x.id = r.allocation_id where x.program_id = p.id and r.status = 'Active' and r.claim_until >= registry_private.aid_today()) then raise exception 'Cancel the reservations of this program first.'; end if;
+    p.status := 'Cancelled';
+  else raise exception 'This program is %, so this step is not possible. Open the page again.', lower(before); end if;
+  update public.aid_programs set status = p.status, approval_ref = p.approval_ref, approved_by = p.approved_by, approved_at = p.approved_at, updated_by = who, updated_at = now() where id = p.id returning * into p;
+  perform registry_private.aid_copy_program(p, false);
+  insert into public.aid_log(action, reason, program_id, detail, done_by, done_by_id) values ('Program ' || lower(p.status), case when reason <> '' then reason else p.approval_ref end, p.id, jsonb_build_object('title', p.details ->> 'title', 'before', before), who, auth.uid());
+  if step = 'start' then
+    for a in select x.*, i.generic, i.unit from public.aid_allocations x join public.aid_items i on i.id = x.item_id where x.program_id = p.id and x.hold is null and x.received < x.approved loop
+      perform registry_private.tell_farmer('Assistance', 'Approved: ' || a.generic, 'Your approved amount is ' || trim_scale(a.approved) || ' ' || a.unit || ' of ' || a.generic || '. Wait for the office to tell you when to claim.', a.farmer_key, a.barangay, a.parcel_id);
+    end loop;
+  end if;
+  return p.status;
+end $$;
+
 create or replace function public.aid_remove_program(program text) returns boolean language plpgsql security definer set search_path='' as $$
 declare who text := registry_private.aid_admin(); p public.aid_programs%rowtype;
 begin
@@ -450,7 +508,7 @@ end $$;
 create or replace function public.aid_preview(item uuid) returns jsonb language plpgsql stable security definer set search_path='' set enable_nestloop='off' as $$
 begin
   perform registry_private.aid_admin();
-  return (select coalesce(jsonb_agg(to_jsonb(x) || jsonb_build_object('listed', exists (select 1 from public.aid_allocations a where a.item_id = item and (a.farmer_key = x.farmer_key or a.parcel_id = x.parcel_id))) order by x.farmer_name), '[]'::jsonb) from registry_private.aid_candidates(item) x);
+  return (select coalesce(jsonb_agg(to_jsonb(x) || jsonb_build_object('before', (select trim_scale(d.quantity) || ' ' || d.unit || ' of ' || d.item || ', ' || (d.recorded_at at time zone 'Asia/Manila')::date from public.registry_distribution d where d.entry_type = 'Release' and d.beneficiary_key = x.farmer_key order by d.recorded_at desc limit 1), 'listed', exists (select 1 from public.aid_allocations a where a.item_id = item and (a.farmer_key = x.farmer_key or a.parcel_id = x.parcel_id))) order by x.farmer_name), '[]'::jsonb) from registry_private.aid_candidates(item) x);
 end $$;
 
 -- Why an approved farmer cannot receive right now. Null when nothing stops it. P = needs checking, I = not allowed.
@@ -504,32 +562,74 @@ begin
   end loop;
 end $$;
 
--- 8. The approved list. Everyone who fits is added; a farmer already listed keeps the first allocation.
-create or replace function public.aid_approve_list(item uuid) returns jsonb language plpgsql security definer set search_path='' as $$
-declare who text := registry_private.aid_admin(); i public.aid_items%rowtype; p public.aid_programs%rowtype; x record; twin text; made integer := 0; held integer := 0; a public.aid_allocations%rowtype;
+-- 8. The approved list. The recommended amount always comes from the rate. The office may lower it with a reason, never raise it.
+-- When the stock is short the plan may share it: each farmer gets the same part of the need, rounded down, and the steps left go to the largest remainders.
+create or replace function registry_private.aid_plan(want uuid, people text[], changes jsonb, share boolean) returns table(farmer_key text, parcel_id text, farmer_name text, barangay text, area numeric, recommended numeric, approved numeric, why text, calculation text, requested_at timestamptz, received numeric, hold text)
+language plpgsql stable security definer set search_path='' as $$
+#variable_conflict use_column
+declare i public.aid_items%rowtype; room numeric;
+begin
+  select * into strict i from public.aid_items where id = want; changes := coalesce(changes, '{}'::jsonb);
+  -- Stock already promised to other approved farmers is not shared again.
+  room := greatest(registry_private.aid_usable(i.generic, i.category, i.unit) - greatest(registry_private.aid_reserved(i.generic, i.category, i.unit),
+    (select coalesce(sum(a.approved - a.received),0) from public.aid_allocations a join public.aid_items j on j.id = a.item_id join public.aid_programs p on p.id = a.program_id
+      where j.generic = i.generic and j.category = i.category and j.unit = i.unit and p.status not in ('Completed','Closed','Cancelled'))), 0);
+  return query
+  with c as (select x.* from registry_private.aid_candidates(want) x where x.problem is null and (people is null or x.parcel_id = any(people)) and not exists (select 1 from public.aid_allocations b where b.item_id = want and (b.farmer_key = x.farmer_key or b.parcel_id = x.parcel_id))),
+  w as (select c.*, greatest(coalesce((changes -> c.parcel_id ->> 'quantity')::numeric, c.amount), c.received) as wanted, btrim(coalesce(changes -> c.parcel_id ->> 'reason','')) as said from c),
+  t as (select w.*, w.wanted - w.received as need, sum(w.wanted - w.received) over () as total from w),
+  b as (select t.*, share and t.total > room as short, case when share and t.total > room then t.need * room / t.total else t.need end as exact from t),
+  d as (select b.*, case when b.short then floor(b.exact / i.step) * i.step else b.need end as part from b),
+  r as (select d.*, row_number() over (order by d.exact - d.part desc, d.requested_at, d.parcel_id) as nth, floor((room - sum(d.part) over ()) / i.step) as extra from d)
+  select r.farmer_key, r.parcel_id, r.farmer_name, r.barangay, r.area, trim_scale(r.amount), trim_scale(r.received + r.part + case when r.short and r.nth <= r.extra and r.part + i.step <= r.need then i.step else 0 end),
+    concat_ws('. ', nullif(r.said,''), case when r.short then 'Shared equally: ' || trim_scale(room) || ' ' || i.unit || ' available for ' || trim_scale(r.total) || ' ' || i.unit || ' needed' end), r.calculation, r.requested_at, r.received, r.hold from r;
+end $$;
+create or replace function public.aid_plan_preview(item uuid, people text[] default null, changes jsonb default null, share boolean default false) returns jsonb language plpgsql stable security definer set search_path='' as $$
+begin
+  perform registry_private.aid_admin();
+  return (select coalesce(jsonb_agg(jsonb_build_object('parcel_id', x.parcel_id, 'recommended', x.recommended, 'approved', x.approved, 'why', x.why)), '[]'::jsonb) from registry_private.aid_plan(item, people, changes, share) x);
+end $$;
+drop function if exists public.aid_approve_list(uuid);
+create or replace function public.aid_approve_list(item uuid, people text[] default null, changes jsonb default null, share boolean default false, note text default '') returns jsonb language plpgsql security definer set search_path='' as $$
+declare who text := registry_private.aid_admin(); i public.aid_items%rowtype; p public.aid_programs%rowtype; x record; twin text; made integer := 0; held integer := 0; lowered integer := 0; left_out jsonb; edit jsonb; wanted numeric; a public.aid_allocations%rowtype;
 begin
   select * into strict i from public.aid_items where id = item; select * into strict p from public.aid_programs where id = i.program_id for update;
   if i.basis = 'Assessment' then raise exception 'Pesticide is approved one farmer at a time, from a technician assessment.'; end if;
-  if p.status in ('Completed','Closed') then raise exception 'This program is finished.'; end if;
-  if length(p.approval_ref) < 3 then raise exception 'Write the MAO approval (memo or resolution number) in the program first.'; end if;
+  if p.status in ('Completed','Closed','Cancelled') then raise exception 'This program is finished.'; end if;
+  if p.status in ('Pending Review','Approved') then raise exception 'Return the plan to draft to change its farmers.'; end if;
+  if p.status <> 'Draft' and length(p.approval_ref) < 3 then raise exception 'Write the MAO approval (memo or resolution number) in the program first.'; end if;
+  note := left(btrim(coalesce(note,'')), 500); changes := coalesce(changes, '{}'::jsonb);
   perform registry_private.aid_lock(i.generic, i.category, i.unit);
+  if people is not null then
+    select jsonb_agg(c.farmer_name || ', ' || c.barangay) into left_out from registry_private.aid_candidates(item) c where c.problem is null and c.parcel_id <> all(people) and not exists (select 1 from public.aid_allocations b where b.item_id = item and (b.farmer_key = c.farmer_key or b.parcel_id = c.parcel_id));
+    if left_out is not null and length(note) < 10 then raise exception 'Write why farmers who qualify are left out.'; end if;
+  end if;
   for x in with names as materialized (select f.id, registry_private.farmer_key(f) as k, f.farmer_name, to_jsonb(f) ->> 'birthday' as born, f.rsbsa_number, registry_private.person_words(f.farmer_name) as words, registry_private.person_short(f.farmer_name) as short from public.farmers f where not coalesce(f.is_archived, false)),
     pairs as (select m.id as mine, o.id as theirs from names m join names o on o.words = m.words and o.k <> m.k union select m.id, o.id from names m join names o on o.short = m.short and o.k <> m.k),
     twins as (select m.id, array_agg(o.k) as keys from pairs z join names m on m.id = z.mine join names o on o.id = z.theirs where registry_private.same_person(o.farmer_name, o.born, o.rsbsa_number, m.farmer_name, m.born, m.rsbsa_number) group by 1)
-    select c.*, t.keys from registry_private.aid_candidates(item) c left join twins t on t.id = c.parcel_id where c.problem is null and not exists (select 1 from public.aid_allocations b where b.item_id = item and (b.farmer_key = c.farmer_key or b.parcel_id = c.parcel_id)) order by c.requested_at, c.parcel_id loop
+    select c.*, t.keys from registry_private.aid_plan(item, people, changes, share) c left join twins t on t.id = c.parcel_id order by c.requested_at, c.parcel_id loop
+    edit := changes -> x.parcel_id;
+    if edit is not null then
+      wanted := (edit ->> 'quantity')::numeric;
+      if wanted is null or not (wanted > 0 and wanted <= x.recommended) then raise exception '% can get at most % %, from the approved rate.', x.farmer_name, x.recommended, i.unit; end if;
+      if wanted <> x.recommended and mod(wanted, i.step) <> 0 then raise exception 'The amount for % must be in steps of % %.', x.farmer_name, trim_scale(i.step), i.unit; end if;
+      if wanted < x.recommended and length(btrim(coalesce(edit ->> 'reason',''))) < 10 then raise exception 'Write why the amount for % was lowered.', x.farmer_name; end if;
+    end if;
+    if x.approved <= 0 then raise exception 'The stock is too small to share. Some farmers would get nothing. Let the farmers wait in line instead.'; end if;
     select b.farmer_name || ', ' || b.barangay into twin from public.aid_allocations b where b.item_id = item and b.farmer_key = any(x.keys) limit 1;
-    insert into public.aid_allocations(program_id, cycle_id, item_id, farmer_key, parcel_id, farmer_name, barangay, area, approved, received, calculation, requested_at, hold, approved_by)
-    values (p.id, p.cycle_id, item, x.farmer_key, x.parcel_id, x.farmer_name, x.barangay, x.area, greatest(x.amount, x.received), x.received, x.calculation, x.requested_at, coalesce(x.hold, 'Looks like the same person as ' || twin || '. Check it first.'), who) returning * into a;
-    made := made + 1; held := held + (a.hold is not null)::integer;
-    if a.hold is null and a.received < a.approved then perform registry_private.tell_farmer('Assistance', 'Approved: ' || i.generic, 'Your approved amount is ' || trim_scale(a.approved) || ' ' || i.unit || ' of ' || i.generic || '. Wait for the office to tell you when to claim.', a.farmer_key, a.barangay, a.parcel_id); end if;
+    insert into public.aid_allocations(program_id, cycle_id, item_id, farmer_key, parcel_id, farmer_name, barangay, area, recommended, approved, adjust_reason, received, calculation, requested_at, hold, approved_by)
+    values (p.id, p.cycle_id, item, x.farmer_key, x.parcel_id, x.farmer_name, x.barangay, x.area, x.recommended, x.approved, case when x.approved < x.recommended then x.why else '' end, x.received, x.calculation, x.requested_at, coalesce(x.hold, 'Looks like the same person as ' || twin || '. Check it first.'), who) returning * into a;
+    made := made + 1; held := held + (a.hold is not null)::integer; lowered := lowered + (a.approved < a.recommended)::integer;
+    if p.status <> 'Draft' and a.hold is null and a.received < a.approved then perform registry_private.tell_farmer('Assistance', 'Approved: ' || i.generic, 'Your approved amount is ' || trim_scale(a.approved) || ' ' || i.unit || ' of ' || i.generic || '. Wait for the office to tell you when to claim.', a.farmer_key, a.barangay, a.parcel_id); end if;
   end loop;
-  insert into public.aid_log(action, reason, program_id, item_id, quantity, detail, done_by, done_by_id) values ('List approved', p.approval_ref, p.id, item, made, jsonb_build_object('added', made, 'held', held), who, auth.uid());
-  return jsonb_build_object('added', made, 'held', held);
+  insert into public.aid_log(action, reason, program_id, item_id, quantity, detail, done_by, done_by_id) values ('List approved', coalesce(nullif(note,''), p.approval_ref), p.id, item, made, jsonb_build_object('added', made, 'held', held, 'lowered', lowered, 'shared', share, 'left_out', coalesce(left_out,'[]'::jsonb)), who, auth.uid());
+  return jsonb_build_object('added', made, 'held', held, 'lowered', lowered);
 end $$;
 create or replace function public.aid_withdraw_list(item uuid, reason text) returns void language plpgsql security definer set search_path='' as $$
 declare who text := registry_private.aid_admin(); i public.aid_items%rowtype;
 begin
   reason := registry_private.aid_why(reason); select * into strict i from public.aid_items where id = item;
+  if exists (select 1 from public.aid_programs q where q.id = i.program_id and q.status in ('Pending Review','Approved')) then raise exception 'Return the plan to draft to change its farmers.'; end if;
   perform registry_private.aid_lock(i.generic, i.category, i.unit);
   if exists (select 1 from public.aid_allocations a where a.item_id = item and (a.received > 0 or exists (select 1 from public.aid_reservations r where r.allocation_id = a.id) or exists (select 1 from public.registry_distribution d where d.allocation_id = a.id))) then raise exception 'Farmers on this list already received or had a reservation, so it stays.'; end if;
   insert into public.aid_log(action, reason, program_id, item_id, detail, done_by, done_by_id) values ('List withdrawn', reason, i.program_id, item, (select jsonb_build_object('list', coalesce(jsonb_agg(to_jsonb(a)),'[]'::jsonb)) from public.aid_allocations a where a.item_id = item), who, auth.uid());
@@ -549,8 +649,8 @@ begin
   signed := signed + coalesce(x.received, 0);
   if already is null or already < signed or already >= 'Infinity'::numeric then raise exception 'The signed releases already show % %. Write that amount or more.', trim_scale(signed), i.unit; end if;
   if a.hold is null and already <> a.received then raise exception 'Only a farmer that needs checking can have an older amount added.'; end if;
-  fresh := case when i.basis = 'Assessment' then a.approved else coalesce(x.amount, a.approved) end;
-  update public.aid_allocations b set approved = greatest(fresh, already), received = already, area = coalesce(x.area, b.area), calculation = coalesce(x.calculation, b.calculation), hold = null, cleared_note = reason where b.id = a.id returning * into a;
+  fresh := case when i.basis = 'Assessment' or a.adjust_reason <> '' then a.approved else coalesce(x.amount, a.approved) end;
+  update public.aid_allocations b set approved = greatest(fresh, already), recommended = case when i.basis = 'Assessment' then b.recommended else coalesce(x.amount, b.recommended) end, received = already, area = coalesce(x.area, b.area), calculation = coalesce(x.calculation, b.calculation), hold = null, cleared_note = reason where b.id = a.id returning * into a;
   perform registry_private.aid_note('Allocation checked', reason, a, already, jsonb_build_object('before', before, 'after', to_jsonb(a)));
 end $$;
 
@@ -773,7 +873,7 @@ begin
     if state is null or state not in ('Pending Verification','Verified','Rejected','Recalled') then raise exception 'Choose the result of the check.'; end if;
     if state = 'Verified' and (length(btrim(coalesce(product ->> 'fpa_no',''))) < 3 or day is null or day < registry_private.aid_today() or length(btrim(coalesce(product ->> 'source_note',''))) < 5 or length(btrim(coalesce(product ->> 'target',''))) < 3) then
       raise exception 'Write the FPA registration number, its last valid day, the crop and pest on the label, and how it was checked.'; end if;
-    update public.aid_products set generic = want, status = state, kind = left(product ->> 'kind',60), active_ingredient = left(product ->> 'active_ingredient',200), target = left(product ->> 'target',300), label_note = left(product ->> 'label_note',500),
+    update public.aid_products set generic = want, status = state, kind = left(product ->> 'kind',60), formulation = left(product ->> 'formulation',60), active_ingredient = left(product ->> 'active_ingredient',200), target = left(product ->> 'target',300), label_note = left(product ->> 'label_note',500),
       fpa_no = left(btrim(product ->> 'fpa_no'),60), fpa_valid_until = day, source_note = left(btrim(product ->> 'source_note'),300), verified_by = who, verified_at = now() where id = p.id;
     insert into public.aid_log(action, reason, detail, done_by, done_by_id) values ('Product ' || lower(state), coalesce(product ->> 'source_note',''), jsonb_build_object('before', to_jsonb(p), 'after', product), who, auth.uid());
   end if;
@@ -787,7 +887,7 @@ begin
   if public.registry_can_access_barangay(f.barangay) is not true then raise exception 'This farm is outside your barangays.' using errcode = '42501'; end if;
   select * into strict i from public.aid_items where id = (visit ->> 'item')::uuid; select * into strict p from public.aid_programs where id = i.program_id;
   if i.category <> 'Pesticide' then raise exception 'Only pesticide needs an assessment.'; end if;
-  if p.status in ('Completed','Closed') then raise exception 'This program is finished.'; end if;
+  if p.status in ('Completed','Closed','Cancelled') then raise exception 'This program is finished.'; end if;
   if p.barangay not in ('All Barangays', f.barangay) then raise exception 'This program is not for %.', f.barangay; end if;
   if seen is null or seen > registry_private.aid_today() or seen < registry_private.aid_today() - i.assessment_days then raise exception 'The visit must be within the last % days.', i.assessment_days; end if;
   if qty is null or qty <= 0 or qty > i.max_qty then raise exception 'The most for one farmer is % %.', trim_scale(i.max_qty), i.unit; end if;
@@ -806,7 +906,7 @@ begin
     update public.aid_assessments set status = 'Rejected', decided_by = who, decided_at = now(), note = said where id = s.id;
     insert into public.aid_log(action, reason, program_id, item_id, farmer_key, farmer_name, barangay, done_by, done_by_id) values ('Assessment rejected', said, p.id, i.id, s.farmer_key, s.farmer_name, s.barangay, who, auth.uid()); return;
   end if;
-  if length(p.approval_ref) < 3 or p.status in ('Completed','Closed') then raise exception 'Open the program with its MAO approval first.'; end if;
+  if length(p.approval_ref) < 3 or p.status in ('Completed','Closed','Cancelled') then raise exception 'Open the program with its MAO approval first.'; end if;
   if qty is null or qty <= 0 or qty > least(i.max_qty, s.quantity) then raise exception 'Approve at most the % % the technician wrote.', trim_scale(least(i.max_qty, s.quantity)), i.unit; end if;
   if s.seen_on + i.assessment_days < registry_private.aid_today() then raise exception 'The visit is too old. A technician must check the farm again.'; end if;
   select c.problem, c.hold, c.received into f from registry_private.aid_candidates(i.id) c where c.farmer_key = s.farmer_key or c.parcel_id = s.parcel_id limit 1;
@@ -814,8 +914,8 @@ begin
   perform registry_private.aid_lock(i.generic, i.category, i.unit);
   update public.aid_assessments set status = 'Approved', approved_qty = qty, valid_until = s.seen_on + i.assessment_days, decided_by = who, decided_at = now(), note = coalesce(said,'') where id = s.id;
   -- A later visit renews the need. It never adds to the approved amount of this cycle.
-  insert into public.aid_allocations(program_id, cycle_id, item_id, farmer_key, parcel_id, farmer_name, barangay, approved, received, calculation, requested_at, hold, approved_by)
-  values (p.id, p.cycle_id, i.id, s.farmer_key, s.parcel_id, s.farmer_name, s.barangay, greatest(qty, coalesce(f.received,0)), coalesce(f.received,0), trim_scale(qty) || ' ' || i.unit || ' from the assessment of ' || s.seen_on || ' for ' || s.problem || ', at most ' || trim_scale(i.max_qty), s.assessed_at, f.hold, who)
+  insert into public.aid_allocations(program_id, cycle_id, item_id, farmer_key, parcel_id, farmer_name, barangay, recommended, adjust_reason, approved, received, calculation, requested_at, hold, approved_by)
+  values (p.id, p.cycle_id, i.id, s.farmer_key, s.parcel_id, s.farmer_name, s.barangay, s.quantity, case when qty < s.quantity then coalesce(said,'') else '' end, greatest(qty, coalesce(f.received,0)), coalesce(f.received,0), trim_scale(qty) || ' ' || i.unit || ' from the assessment of ' || s.seen_on || ' for ' || s.problem || ', at most ' || trim_scale(i.max_qty), s.assessed_at, f.hold, who)
   on conflict (farmer_key, program_id, cycle_id, item_id) do nothing;
   select * into a from public.aid_allocations x where x.item_id = i.id and x.farmer_key = s.farmer_key;
   perform registry_private.aid_note('Assessment approved', coalesce(said,''), a, qty, jsonb_build_object('assessment', s.id));
@@ -837,7 +937,7 @@ begin
     select rows.*, (program_status = 'Active' and coalesce(starts_on, registry_private.aid_today()) <= registry_private.aid_today() and coalesce(ends_on, registry_private.aid_today()) >= registry_private.aid_today()) as is_open from rows
   )
   select coalesce(jsonb_agg(jsonb_build_object('id', s.id, 'item', s.item_id, 'generic', s.generic, 'category', s.category, 'unit', s.unit, 'farmer_key', s.farmer_key, 'parcel', s.parcel_id, 'name', s.farmer_name, 'barangay', s.barangay,
-    'area', s.area, 'approved', trim_scale(s.approved), 'received', trim_scale(s.received), 'remaining', trim_scale(s.approved - s.received), 'calculation', s.calculation, 'requested_at', s.requested_at, 'last_release', s.last_release, 'place', s.place,
+    'area', s.area, 'recommended', trim_scale(coalesce(s.recommended, s.approved)), 'adjusted', s.adjust_reason, 'approved', trim_scale(s.approved), 'received', trim_scale(s.received), 'remaining', trim_scale(s.approved - s.received), 'calculation', s.calculation, 'requested_at', s.requested_at, 'last_release', s.last_release, 'place', s.place,
     'reserved', trim_scale(s.held), 'claim_until', s.claim_until, 'hold', s.hold,
     'can_give', case when s.received < s.approved and s.stop is null and s.is_open then trim_scale(coalesce(s.held, s.offer, 0)) else 0 end,
     'status', case when s.received >= s.approved then 'Fully Claimed' when left(s.stop,1) = 'I' then 'Ineligible' when s.stop is not null then 'Pending Verification' when s.held is not null then case when s.is_open then 'Ready to Claim' else 'Reserved' end
@@ -854,7 +954,7 @@ begin
     'programs', (select coalesce(jsonb_agg(jsonb_build_object('id', p.id, 'title', p.details ->> 'title', 'season', p.details ->> 'season', 'day', p.details ->> 'distributionDate', 'cycle_id', p.cycle_id, 'cycle', (select c.name from public.aid_cycles c where c.id = p.cycle_id), 'status', p.status, 'barangay', p.barangay, 'starts_on', p.starts_on, 'ends_on', p.ends_on,
       'approval_ref', p.approval_ref, 'approved_by', p.approved_by, 'repeat_note', p.repeat_note, 'cash', coalesce(p.details ->> 'category' = 'Cash / Voucher', false),
       'people', (select count(distinct a.farmer_key) from public.aid_allocations a where a.program_id = p.id), 'served', (select count(distinct a.farmer_key) from public.aid_allocations a where a.program_id = p.id and a.received > 0),
-      'items', (select coalesce(jsonb_agg(to_jsonb(i) || jsonb_build_object('listed', (select count(*) from public.aid_allocations a where a.item_id = i.id),
+      'items', (select coalesce(jsonb_agg(to_jsonb(i) || jsonb_build_object('listed', (select count(*) from public.aid_allocations a where a.item_id = i.id), 'approved', (select coalesce(sum(a.approved),0) from public.aid_allocations a where a.item_id = i.id), 'released', (select coalesce(sum(a.received),0) from public.aid_allocations a where a.item_id = i.id),
         'usable', registry_private.aid_usable(i.generic, i.category, i.unit), 'reserved', registry_private.aid_reserved(i.generic, i.category, i.unit)) order by i.category desc, i.generic), '[]'::jsonb) from public.aid_items i where i.program_id = p.id)) order by p.updated_at desc), '[]'::jsonb)
       from public.aid_programs p where public.registry_is_admin() or p.barangay = 'All Barangays' or public.registry_can_access_barangay(p.barangay)),
     'products', (select coalesce(jsonb_agg(to_jsonb(p) order by p.item), '[]'::jsonb) from public.aid_products p),

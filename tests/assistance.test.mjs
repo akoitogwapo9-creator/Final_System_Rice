@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { aidTotals, amountText, answerOf, answerTone, forToday, nextStep, peopleTotals, batchState, emptyItem, itemPayload, itemProblem, programKind, rateText, AID_STATUSES } from '../src/data/assistance.ts';
+import { aidTotals, amountText, answerOf, answerTone, forToday, itemTotals, nextStep, peopleTotals, programLabel, batchState, emptyItem, itemPayload, itemProblem, programKind, rateText, AID_STATUSES } from '../src/data/assistance.ts';
 
 const line = (extra) => ({ item: 'I', received: 0, remaining: 4, reserved: null, can_give: 0, status: 'Unclaimed', ...extra });
 
@@ -24,7 +24,8 @@ test('a farmer with two items is one person', () => {
 test('one next step for each moment of a program', () => {
   const item = { id: 'I', category: 'Seed', listed: 2 }, at = (status, items, lines) => nextStep({ status, items }, lines).do, waits = line({ status: 'Waiting for Stock' }), done = line({ status: 'Fully Claimed', received: 4, remaining: 0 });
   assert.equal(at('Active', [{ ...item, listed: 0 }], []), 'approve');
-  assert.equal(at('Draft', [item], [waits]), 'edit');
+  assert.equal(at('Draft', [{ ...item, listed: 0 }], []), 'approve'); assert.equal(at('Draft', [item], [waits]), 'send'); assert.equal(at('Pending Review', [item], [waits]), 'review'); assert.equal(at('Approved', [item], [waits]), 'start'); assert.equal(at('Cancelled', [item], [waits]), 'none');
+  assert.equal(at('Temporarily Out of Stock', [item], [waits]), 'edit');
   assert.equal(at('Active', [item], [waits, line({ can_give: 4 })]), 'give');
   assert.equal(at('Active', [item], [waits, done]), 'stock');
   assert.equal(at('Active', [item], [line({ status: 'Pending Verification', hold: 'Check' })]), 'check');
@@ -62,4 +63,10 @@ test('words for amounts, rates and every status', () => {
   assert.deepEqual([amountText(1, 'bag'), amountText(2, 'bottle'), amountText(5, 'kg')], ['1 bag', '2 bottles', '5 kg']);
   assert.equal(rateText({ basis: 'Per hectare', rate: 2, unit: 'bag', max_qty: 6, assessment_days: null }), '2 bags per hectare, at most 6 bags');
   for (const status of AID_STATUSES) assert.ok(answerTone(line({ status })), status);
+});
+
+test('report counts approved plans only, and nothing remains in a finished program', () => {
+  const item = { generic: 'UREA', category: 'Fertilizer', unit: 'bag', approved: 10, released: 4, usable: 3 }, program = (status) => ({ status, items: [item] });
+  assert.deepEqual(itemTotals([program('Draft'), program('Pending Review'), program('Active'), program('Completed')]), [{ generic: 'UREA', category: 'Fertilizer', unit: 'bag', approved: 20, released: 8, left: 6, available: 3 }]);
+  assert.deepEqual(itemTotals([program('Draft')]), []); assert.equal(programLabel('Active'), 'Ongoing'); assert.equal(programLabel('Approved'), 'Approved');
 });
