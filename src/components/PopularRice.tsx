@@ -12,7 +12,7 @@ export function usePopularRice() {
     let active = true;
     const load = () => { if (!document.hidden) void supabase.rpc('public_popular_varieties').then(({ data: result, error }) => { if (active) setData((old) => error ? old ?? null : popularRice(result)); }); };
     load();
-    const timer = window.setInterval(load, 300000);
+    const timer = window.setInterval(load, 30000);
     return () => { active = false; clearInterval(timer); };
   }, []);
   return data;

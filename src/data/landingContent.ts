@@ -1,3 +1,6 @@
+import { photoView } from './photoView.ts';
+import type { PhotoShape, PhotoSize, PhotoView } from './photoView.ts';
+
 /** Parts of the public landing page that the Central Admin controls in Settings. */
 export const LANDING_SECTIONS = [
   ['programs', 'Open assistance programs'],
@@ -61,8 +64,10 @@ export function popularRice(value: unknown): PopularVarieties {
   return { farmers: Math.max(count(data?.farmers), ...varieties.map((row) => row.farmers)), varieties };
 }
 
-export interface LandingPhoto { id: string; url: string; title: string; text: string; tag: string }
-export interface LandingVideo { id: string; url: string; title: string; text: string }
+export interface LandingPhoto extends PhotoView { id: string; url: string; title: string; text: string; tag: string }
+export interface LandingVideo { id: string; url: string; title: string; text: string; size?: PhotoSize }
+export const MAX_BOARD_PHOTOS = 6;
+export const DEFAULT_BOARD_TITLE = 'Our rice fields';
 export const MAX_PHOTOS = 12;
 export const MAX_VIDEOS = 9;
 
@@ -87,8 +92,15 @@ const rows = (value: unknown): Record<string, unknown>[] => Array.isArray(value)
 
 export const landingPhotos = (value: unknown): LandingPhoto[] => rows(value).flatMap((item, index) => {
   const url = photoUrl(item.url);
-  return url ? [{ id: text(item.id, 60) || 'photo-' + index, url, title: text(item.title, 120), text: text(item.text, 300), tag: text(item.tag, 40) }] : [];
+  return url ? [{ id: text(item.id, 60) || 'photo-' + index, url, title: text(item.title, 120), text: text(item.text, 300), tag: text(item.tag, 40), ...photoView(item) }] : [];
 }).slice(0, MAX_PHOTOS);
+
+/** The panel with the registry totals and its pictures. */
+export interface LandingBoard { title: string; photos: LandingPhoto[]; size: PhotoSize; shape: Exclude<PhotoShape, 'whole'> }
+export function landingBoard(value: unknown): LandingBoard {
+  const item = (value && typeof value === 'object' ? value : {}) as Record<string, unknown>, view = photoView(item);
+  return { title: text(item.title, 80), photos: landingPhotos(item.photos).slice(0, MAX_BOARD_PHOTOS), size: view.size || 'medium', shape: view.shape && view.shape !== 'whole' ? view.shape : 'wide' };
+}
 
 /** YouTube videos play on the page. Facebook videos open on Facebook. Other links are refused. */
 export function videoSource(value: unknown): { kind: 'youtube'; id: string } | { kind: 'facebook'; url: string } | null {
@@ -102,7 +114,7 @@ export function videoSource(value: unknown): { kind: 'youtube'; id: string } | {
 }
 
 export const landingVideos = (value: unknown): LandingVideo[] => rows(value).flatMap((item, index) => videoSource(item.url) ?
-  [{ id: text(item.id, 60) || 'video-' + index, url: photoUrl(item.url), title: text(item.title, 120), text: text(item.text, 300) }] : []).slice(0, MAX_VIDEOS);
+  [{ id: text(item.id, 60) || 'video-' + index, url: photoUrl(item.url), title: text(item.title, 120), text: text(item.text, 300), ...(photoView(item).size && { size: photoView(item).size }) }] : []).slice(0, MAX_VIDEOS);
 
 /** Moves one list item up or down. Out of range moves leave the list as it is. */
 export function moveItem<T>(list: T[], index: number, step: number): T[] {

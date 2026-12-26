@@ -87,7 +87,7 @@ function answer(request) {
     const decrees = settings.silago_legal_decrees?.filter(law => law.category !== 'Archive') ?? null, contact = settings.silago_office_contact_info, preferences = settings.silago_registry_preferences_v1 || {}, branding = settings.silago_municipal_branding || {};
     const revision = JSON.stringify([landing, programs, decrees, contact, preferences, branding]);
     if (oldDatabase) return { json: request.postDataJSON()?.previous === revision ? null : { revision, contact, preferences, branding, landing: Object.fromEntries(['footerHoursTitle', 'heroHeadline', 'heroDescription', 'heroBgImageUrl', 'heroBgColor', 'heroBgOpacity', 'heroBgBlur', 'heroBgOverlayOpacity', 'publicLogos'].filter(key => key in landing).map(key => [key, landing[key]])) } };
-    return { json: request.postDataJSON()?.previous === revision ? null : { revision, version: 4, landing, programs, decrees, contact, preferences, branding } };
+    return { json: request.postDataJSON()?.previous === revision ? null : { revision, version: 4, landing: Object.fromEntries(Object.entries(landing).filter(([key]) => !['board', 'aboutView', 'heroView'].includes(key))), programs, decrees, contact, preferences, branding } };
   }
   if (name === 'cancel_distribution') {
     if (!cancelReady) return { status: 404, json: { code: 'PGRST202', message: 'Could not find the function' } };
@@ -848,6 +848,25 @@ try {
     await hide('Totals, weather and harvest');
     await pick('Totals, weather and harvest');
     await page.getByRole('checkbox', { name: 'Harvest date estimate' }).check();
+    // Pictures beside the totals: add, size, crop, change and delete.
+    await page.getByRole('checkbox', { name: 'Farmer, lot and hectare totals' }).check();
+    await page.getByLabel('Upload pictures').setInputFiles(['public/assets/silago_seal.png', 'public/assets/silago_seal.png', 'public/assets/silago_seal.png']);
+    await page.getByText('3 of 6 pictures').waitFor();
+    await page.getByRole('listitem', { name: 'Picture 3' }).getByRole('button', { name: 'Delete picture' }).click();
+    await page.getByLabel('Heading', { exact: true }).fill('Our fields ' + width);
+    await page.getByLabel('Caption (optional)').first().fill('Harvest in Catmon');
+    await page.getByLabel('Picture size').selectOption('large');
+    await page.getByRole('listitem', { name: 'Picture 1' }).getByRole('button', { name: 'Crop photo' }).click();
+    const crop = page.getByRole('dialog', { name: 'Crop photo' });
+    for (let i = 0; i < 4; i++) await crop.getByRole('button', { name: 'Zoom in' }).click();
+    const spot = await crop.getByRole('application').boundingBox();
+    await page.mouse.move(spot.x + spot.width / 2, spot.y + spot.height / 2); await page.mouse.down(); await page.mouse.move(spot.x + spot.width / 2 + 30, spot.y + spot.height / 2 + 20, { steps: 4 }); await page.mouse.up();
+    await fits('Crop photo');
+    await shot('manager-crop');
+    await crop.getByRole('button', { name: 'Use this crop' }).click();
+    await crop.waitFor({ state: 'detached' });
+    await fits('Totals editor');
+    await shot('manager-board');
     await pick('Laws and ordinances');
     await page.getByRole('button', { name: 'Move section up' }).click();
     await pick('How to get seed and fertilizer');
@@ -868,6 +887,13 @@ try {
     await page.getByLabel('Photo title').nth(1).fill('Seed release ' + width);
     await page.getByRole('listitem', { name: 'Photo 2' }).getByRole('button', { name: 'Move up' }).click();
     assert.equal(await page.getByLabel('Photo title').nth(0).inputValue(), 'Seed release ' + width);
+    await page.getByLabel('Photo size').nth(0).selectOption('full');
+    await page.getByRole('listitem', { name: 'Photo 2' }).getByRole('button', { name: 'Crop photo' }).click();
+    await crop.getByRole('button', { name: 'Square' }).click();
+    await crop.getByRole('application').press('ArrowLeft');
+    await crop.getByRole('button', { name: 'Use this crop' }).click();
+    await page.getByRole('listitem', { name: 'Photo 2' }).getByLabel('Change photo').setInputFiles('public/assets/silago_seal.png');
+    await page.getByRole('listitem', { name: 'Photo 2' }).getByText('Change photo').waitFor();
     await fits('Photo editor');
     await shot('manager-gallery');
     await pick('Videos');
@@ -885,7 +911,25 @@ try {
     await page.getByRole('button', { name: 'View landing page' }).click();
     for (const name of ['Rice help for Silago ', 'Visit your LFT ', 'Field school ', 'About our rice ']) await page.getByRole('heading', { name: name + width }).waitFor();
     for (const text of ['Farmer meeting', 'Edited warning ' + width, 'Sample Office ' + width, 'Monday to Friday ' + width, 'Barangay hall ' + width]) await page.getByText(text).first().waitFor();
+    // The totals show the new heading and cropped picture, and follow the records without a reload.
+    const fields = page.locator('#farmers');
+    await fields.getByRole('heading', { name: 'Our fields ' + width }).waitFor();
+    await fields.getByRole('button', { name: 'Pause photos' }).click();
+    await fields.getByText('Live', { exact: true }).waitFor();
+    assert.match(await fields.getByRole('group', { name: 'Rice field photos' }).locator('img').first().getAttribute('style'), /scale\(2\)/);
+    assert.equal(await fields.getByRole('group', { name: 'Rice field photos' }).locator('img').count(), 2);
+    calls.rice_public_totals.farmers = 231;
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+    await fields.getByText('231', { exact: true }).waitFor();
+    calls.rice_public_totals.farmers = 230;
+    await fields.scrollIntoViewIfNeeded();
+    await shot('landing-board');
     const gallery = page.getByRole('region', { name: 'Photos from the field' });
+    const frames = await gallery.getByRole('listitem').evaluateAll(list => list.map(item => { const box = item.querySelector('img').parentElement.getBoundingClientRect(); return [item.getBoundingClientRect().width, box.width / box.height]; }));
+    assert.ok(Math.abs(frames[0][1] - 2.5) < 0.05 && Math.abs(frames[1][1] - 1) < 0.05, 'The chosen shapes are not public: ' + frames);
+    if (width >= 1024) assert.ok(frames[0][0] > frames[1][0] * 2.5, 'The chosen sizes are not public');
+    await gallery.scrollIntoViewIfNeeded();
+    await shot('landing-gallery');
     assert.deepEqual(await gallery.getByRole('heading', { level: 3 }).allTextContents(), ['Seed release ' + width, 'First visit']);
     await gallery.getByRole('button', { name: 'View larger photo: First visit' }).click();
     await page.getByRole('dialog', { name: 'First visit' }).waitFor();

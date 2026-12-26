@@ -1,10 +1,13 @@
 import type { LandingPageConfig } from '../types';
 import { publicAnnouncements } from './announcements.ts';
-import { blockOrder, LANDING_SECTIONS, landingPhotos, landingSteps, landingVideos, photoUrl, showsSection } from './landingContent.ts';
+import { photoView } from './photoView.ts';
+import { blockOrder, landingBoard, LANDING_SECTIONS, landingPhotos, landingSteps, landingVideos, photoUrl, showsSection } from './landingContent.ts';
 
+/** Public content that no version of the database function names. It always travels in the unused field described below. */
+const NEWEST_KEYS = ['board', 'aboutView', 'heroView'] as const satisfies readonly (keyof LandingPageConfig)[];
 /** Public content that the first version of the database function leaves out. */
 const LATER_KEYS = ['announcements', 'sections', 'sectionOrder', 'assistanceIntro', 'assistanceSteps', 'priorityNote', 'mandateCards', 'aboutTitle', 'aboutText', 'aboutImage',
-  'galleryTitle', 'galleryText', 'gallery', 'videosTitle', 'videosText', 'videos', 'coverageTitle', 'footerOfficeAddress', 'footerCopyright'] as const satisfies readonly (keyof LandingPageConfig)[];
+  'galleryTitle', 'galleryText', 'gallery', 'videosTitle', 'videosText', 'videos', 'coverageTitle', 'footerOfficeAddress', 'footerCopyright', ...NEWEST_KEYS] as const satisfies readonly (keyof LandingPageConfig)[];
 
 type Landing = Partial<LandingPageConfig>;
 type Answer = { version?: number; landing?: Landing | null } | null | undefined;
@@ -13,15 +16,16 @@ type Answer = { version?: number; landing?: Landing | null } | null | undefined;
 export const oldDatabase = (data: Answer) => !(Number(data?.version) >= 4);
 
 /** An old database passes footerHoursTitle through but the page no longer shows it, so it carries the rest of the public content. */
-export const carryLanding = (config: LandingPageConfig): Landing =>
-  ({ footerHoursTitle: { landing: Object.fromEntries(LATER_KEYS.filter((key) => config[key] !== undefined).map((key) => [key, config[key]])) } as unknown as string });
+export const carryLanding = (config: LandingPageConfig, old = true): Landing =>
+  ({ footerHoursTitle: { landing: Object.fromEntries((old ? LATER_KEYS : NEWEST_KEYS).filter((key) => config[key] !== undefined).map((key) => [key, config[key]])) } as unknown as string });
 
 /** The landing page content as visitors receive it. */
 export function publishedLanding(data: Answer): Landing {
   const landing = data?.landing || {};
   const carried = (landing.footerHoursTitle as unknown as { landing?: Record<string, unknown> } | undefined)?.landing;
-  if (!oldDatabase(data) || !carried || typeof carried !== 'object') return landing;
-  return { ...landing, ...Object.fromEntries(LATER_KEYS.filter((key) => key in carried).map((key) => [key, carried[key]])) };
+  if (!carried || typeof carried !== 'object') return landing;
+  const keys = oldDatabase(data) ? LATER_KEYS : NEWEST_KEYS.filter((key) => !(key in landing));
+  return { ...landing, ...Object.fromEntries((keys as readonly string[]).filter((key) => key in carried).map((key) => [key, carried[key]])) };
 }
 
 const line = (value: unknown) => typeof value === 'string' ? value.trim() : value ?? '';
@@ -29,12 +33,13 @@ const line = (value: unknown) => typeof value === 'string' ? value.trim() : valu
 /** What a visitor sees in each part, without differences that do not show. */
 function seen(config: Landing) {
   return {
-    headline: [config.heroHeadline, config.heroDescription, config.heroBgColor, config.heroBgImageUrl, config.heroBgOpacity, config.heroBgOverlayOpacity, config.heroBgBlur].map(line),
+    headline: [config.heroHeadline, config.heroDescription, config.heroBgColor, config.heroBgImageUrl, config.heroBgOpacity, config.heroBgOverlayOpacity, config.heroBgBlur].map(line).concat(JSON.stringify(photoView(config.heroView))),
+    board: landingBoard(config.board),
     updates: publicAnnouncements(config.announcements).map((post) => [post.id, post.title, post.body, post.date, post.kind]),
     assistance: [line(config.assistanceIntro), landingSteps(config.assistanceSteps).map((step) => [step.title, step.body]), line(config.priorityNote)],
-    about: [line(config.aboutTitle), line(config.aboutText), photoUrl(config.aboutImage), (config.mandateCards || []).filter((card) => card.title?.trim()).map((card) => [card.title, card.description, card.tag].map(line))],
-    gallery: [line(config.galleryTitle), line(config.galleryText), landingPhotos(config.gallery).map((photo) => [photo.url, photo.title, photo.text, photo.tag])],
-    videos: [line(config.videosTitle), line(config.videosText), landingVideos(config.videos).map((video) => [video.url, video.title, video.text])],
+    about: [line(config.aboutTitle), line(config.aboutText), photoUrl(config.aboutImage), photoView(config.aboutView), (config.mandateCards || []).filter((card) => card.title?.trim()).map((card) => [card.title, card.description, card.tag].map(line))],
+    gallery: [line(config.galleryTitle), line(config.galleryText), landingPhotos(config.gallery).map((photo) => [photo.url, photo.title, photo.text, photo.tag, photoView(photo)])],
+    videos: [line(config.videosTitle), line(config.videosText), landingVideos(config.videos).map((video) => [video.url, video.title, video.text, video.size || ''])],
     barangays: [line(config.coverageTitle)],
     contact: [line(config.footerOfficeAddress), line(config.footerCopyright)],
     layout: [blockOrder(config.sectionOrder), LANDING_SECTIONS.map(([id]) => showsSection(config.sections, id))]

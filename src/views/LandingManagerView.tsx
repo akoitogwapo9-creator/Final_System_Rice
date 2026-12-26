@@ -5,13 +5,15 @@ import { DEFAULT_LANDING_PAGE_CONFIG, useApp } from '../context/AppContext';
 import { LandingPage } from '../components/LandingPage';
 import type { Published } from '../components/LandingPage';
 import { LandingPreview } from '../components/LandingPreview';
+import { PhotoCropper } from '../components/PhotoCropper';
+import { photoView } from '../data/photoView';
 import { LandingContentEditor } from '../components/LandingContentEditor';
 import { LandingMediaEditor, mediaProblem } from '../components/LandingMediaEditor';
 import { LandingBarangays, LogoRow } from '../components/LandingControls';
 import { usePopularRice } from '../components/PopularRice';
 import { UpdatesEditor } from '../components/UpdatesEditor';
 import { uploadBackground as uploadHeroBackground } from '../utils/backgroundImage';
-import { facebookUrl, officeFields } from '../components/PublicOffice';
+import { facebookUrl, officeFields, useHeroImage } from '../components/PublicOffice';
 import { noticeProblem } from '../data/announcements';
 import { blockOrder, changedOnly, LANDING_BLOCKS, landingSteps, moveItem, showsSection } from '../data/landingContent';
 import type { LandingBlock, LandingSection } from '../data/landingContent';
@@ -30,7 +32,7 @@ const SECTIONS = {
   programs: ['Open assistance programs', 'What will be given, when and where.'],
   advice: ['Seed, fertilizer and pest advice', 'The guide farmers use to choose seed, compute fertilizer and check pests.'],
   varieties: ['Most planted rice varieties', 'The five varieties planted by the most farmers.'],
-  board: ['Totals, weather and harvest', 'Registry totals, farm weather and the harvest date estimate.'],
+  board: ['Totals, weather and harvest', 'Registry totals with your pictures, farm weather and the harvest date estimate.'],
   progress: ['How many farmers have received', 'Counts for each open program. No names are shown.'],
   assistance: ['How to get seed and fertilizer', 'The steps a farmer follows, and who goes first.'],
   about: ['About the registry', 'What the registry is for, with a photo and information cards.'],
@@ -44,17 +46,18 @@ export type LandingPart = keyof typeof SECTIONS;
 export const isLandingPart = (value: string): value is LandingPart => Object.hasOwn(SECTIONS, value);
 
 const LANDING_KEYS = {
-  headline: ['heroHeadline', 'heroDescription', 'heroBgColor', 'heroBgImageUrl', 'heroBgOpacity', 'heroBgOverlayOpacity', 'heroBgBlur'],
+  headline: ['heroHeadline', 'heroDescription', 'heroBgColor', 'heroBgImageUrl', 'heroBgOpacity', 'heroBgOverlayOpacity', 'heroBgBlur', 'heroView'],
+  board: ['board'],
   updates: ['announcements'],
   assistance: ['assistanceIntro', 'assistanceSteps', 'priorityNote'],
-  about: ['aboutTitle', 'aboutText', 'aboutImage', 'mandateCards'],
+  about: ['aboutTitle', 'aboutText', 'aboutImage', 'aboutView', 'mandateCards'],
   gallery: ['galleryTitle', 'galleryText', 'gallery'],
   videos: ['videosTitle', 'videosText', 'videos'],
   barangays: ['coverageTitle'],
   contact: ['footerOfficeAddress', 'footerCopyright']
 } as const satisfies Partial<Record<LandingPart, readonly (keyof LandingPageConfig)[]>>;
 /** These follow the records in the system, so there is little to type. */
-const AUTOMATIC: readonly LandingPart[] = ['programs', 'advice', 'varieties', 'board', 'progress', 'laws'];
+const AUTOMATIC: readonly LandingPart[] = ['programs', 'advice', 'varieties', 'progress', 'laws'];
 const partName = (part: SeenPart) => part === 'layout' ? 'the order and hidden sections' : SECTIONS[part][0];
 const BOARD_PARTS = [['totals', 'Farmer, lot and hectare totals'], ['weather', 'Farm weather'], ['harvest', 'Harvest date estimate']] as const;
 
@@ -65,7 +68,7 @@ const NONE: Changes = { landing: {}, contact: {}, preferences: {} };
 
 const input = 'mt-1 block w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm font-normal text-slate-900';
 const label = 'block text-sm font-semibold text-slate-800';
-const photosIn = (config: Partial<LandingPageConfig>) => [config.aboutImage, ...(config.gallery || []).map((photo) => photo.url)];
+const photosIn = (config: Partial<LandingPageConfig>) => [config.aboutImage, ...[...(config.gallery || []), ...(config.board?.photos || [])].map((photo) => photo.url)];
 
 function Switch({ name, on, onChange }: { name: string; on: boolean; onChange: (on: boolean) => void }) {
   return <button type="button" role="switch" aria-checked={on} aria-label={`Show ${name}`} title={on ? 'Shown to the public. Click to hide.' : 'Hidden. Click to show.'} onClick={() => onChange(!on)}
@@ -90,6 +93,7 @@ export function LandingManagerView({ part, onPart, onOpen, onOpenSettings }: { p
   const [notice, setNotice] = useState<{ bad: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [croppingHero, setCroppingHero] = useState(false);
   const [discarding, setDiscarding] = useState(false);
   const [live, setLive] = useState<{ old: boolean; different: SeenPart[] } | 'offline' | null>(null);
   const [phone, setPhone] = useState(true);
@@ -127,6 +131,7 @@ export function LandingManagerView({ part, onPart, onOpen, onOpenSettings }: { p
     preferences: changedOnly(saved.preferences, changes.preferences) }), [saved, changes]);
   const dirty = Object.values(pending).some((group) => Object.keys(group).length > 0);
   const form: LandingPageConfig = { ...saved.landing, ...pending.landing };
+  const heroPhoto = useHeroImage(form.heroBgImageUrl);
   const contact = { ...saved.contact, ...pending.contact };
   const preferences = { ...saved.preferences, ...pending.preferences };
 
@@ -168,7 +173,7 @@ export function LandingManagerView({ part, onPart, onOpen, onOpenSettings }: { p
     if (!form.heroHeadline.trim()) return ['headline', 'Write a headline.'];
     if (form.heroBgImageUrl?.trim() && !/^(https:\/\/|data:image\/(png|jpeg|webp);base64,)/i.test(form.heroBgImageUrl.trim())) return ['headline', 'The background photo link must start with https://.'];
     if (noticeProblem(form.announcements || [])) return ['updates', noticeProblem(form.announcements || [])];
-    if (media) return [media.startsWith('The About') ? 'about' : media.startsWith('Photo') ? 'gallery' : 'videos', media];
+    if (media) return [media.startsWith('The About') ? 'about' : media.startsWith('Picture') ? 'board' : media.startsWith('Photo') ? 'gallery' : 'videos', media];
     if (contact.facebook.trim() && !facebookUrl(contact.facebook)) return ['contact', 'Use the full https:// link of the Facebook page, or clear it.'];
     if (contact.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contact.email.trim())) return ['contact', 'Check the public email, or clear it.'];
     return null;
@@ -186,7 +191,7 @@ export function LandingManagerView({ part, onPart, onOpen, onOpenSettings }: { p
       const next = { ...saved.landing, ...landing };
       const status = await compare(landingPageConfig).catch(() => 'offline' as const);
       // An old database leaves out most of the page, so the rest travels in a field it does pass.
-      const carried = status !== 'offline' && status.old ? carryLanding(next) : typeof next.footerHoursTitle === 'string' ? {} : { footerHoursTitle: DEFAULT_LANDING_PAGE_CONFIG.footerHoursTitle };
+      const carried = status !== 'offline' && status.old ? carryLanding(next) : next.board || next.aboutView || next.heroView ? carryLanding(next, false) : typeof next.footerHoursTitle === 'string' ? {} : { footerHoursTitle: DEFAULT_LANDING_PAGE_CONFIG.footerHoursTitle };
       if (Object.keys(landing).length || different.length) updateLandingPageConfig({ ...landing, ...carried });
       if (Object.keys(pending.contact).length) updateOfficeContactInfo(officeFields(contact));
       if (Object.keys(pending.preferences).length) await saveRegistryPreferences(pending.preferences);
@@ -224,12 +229,12 @@ export function LandingManagerView({ part, onPart, onOpen, onOpenSettings }: { p
     if (!file) return;
     if (!/^image\/(jpeg|png|webp|avif|gif)$/.test(file.type) || file.size > 15 * 1024 * 1024) return setNotice({ bad: true, text: 'Choose an image up to 15 MB.' });
     setUploading(true);
-    try { const url = await uploadHeroBackground(file); setLanding({ heroBgImageUrl: url, heroBgOpacity: 100, heroBgOverlayOpacity: 45, heroBgBlur: 0 }); }
+    try { const url = await uploadHeroBackground(file); setLanding({ heroBgImageUrl: url, heroBgOpacity: 100, heroBgOverlayOpacity: 45, heroBgBlur: 0, heroView: {} }); }
     catch { setNotice({ bad: true, text: 'The photo was not uploaded. Try again.' }); }
     finally { setUploading(false); }
   };
 
-  const original = part === 'headline' || part === 'assistance' ? () => setLanding(Object.fromEntries(LANDING_KEYS[part].filter((key) => !key.startsWith('heroBg')).map((key) =>
+  const original = part === 'headline' || part === 'assistance' ? () => setLanding(Object.fromEntries(LANDING_KEYS[part].filter((key) => !key.startsWith('heroBg') && key !== 'heroView').map((key) =>
     [key, key === 'assistanceSteps' ? landingSteps(undefined) : DEFAULT_LANDING_PAGE_CONFIG[key] ?? ''])) as Partial<LandingPageConfig>) : null;
   const text = (key: 'heroHeadline' | 'heroDescription' | 'coverageTitle', name: string, rows = 1) => <div><label className={label}>{name}{rows > 1 ?
     <textarea rows={rows} maxLength={400} className={input} value={form[key] || ''} onChange={(event) => setLanding({ [key]: event.target.value })} /> :
@@ -250,10 +255,12 @@ export function LandingManagerView({ part, onPart, onOpen, onOpenSettings }: { p
       {text('heroHeadline', 'Headline')}{text('heroDescription', 'Text under the headline', 3)}
       <label className={label}>Background color, seen when there is no photo<input type="color" className="mt-1 block h-11 w-20 cursor-pointer rounded border border-slate-300 bg-white p-1" value={/^#[0-9a-f]{6}$/i.test(form.heroBgColor || '') ? form.heroBgColor : '#123b2b'} onChange={(event) => setLanding({ heroBgColor: event.target.value })} /></label>
       <label className={label}>Background photo link<input type="url" className={input} value={form.heroBgImageUrl?.startsWith('data:') ? '' : form.heroBgImageUrl || ''} placeholder={form.heroBgImageUrl?.startsWith('data:') ? 'Uploaded photo' : 'Upload a photo or paste an https:// link'}
-        onChange={(event) => setLanding({ heroBgImageUrl: event.target.value })} /></label>
+        onChange={(event) => setLanding({ heroBgImageUrl: event.target.value, heroView: {} })} /></label>
       <div className="flex flex-wrap gap-2"><label className={`gov-btn gov-btn-secondary cursor-pointer focus-within:ring-2 focus-within:ring-gov-green ${uploading ? 'pointer-events-none opacity-50' : ''}`}>{uploading ? 'Uploading…' : form.heroBgImageUrl ? 'Change background photo' : 'Upload background photo'}
         <input type="file" accept="image/*" className="sr-only" disabled={uploading} onChange={uploadBackground} /></label>
-        {form.heroBgImageUrl && <button type="button" className="gov-btn gov-btn-danger" onClick={() => setLanding({ heroBgImageUrl: '' })}>Delete background photo</button>}</div>
+        {heroPhoto && <button type="button" className="gov-btn gov-btn-secondary" onClick={() => setCroppingHero(true)}>Crop background photo</button>}
+        {croppingHero && heroPhoto && <PhotoCropper src={heroPhoto} view={{ ...photoView(form.heroView), size: 'full' }} fixedShape="banner" onClose={() => setCroppingHero(false)} onSave={({ x, y, zoom }) => { setCroppingHero(false); setLanding({ heroView: photoView({ x, y, zoom }) }); }} />}
+        {form.heroBgImageUrl && <button type="button" className="gov-btn gov-btn-danger" onClick={() => setLanding({ heroBgImageUrl: '', heroView: {} })}>Delete background photo</button>}</div>
       {form.heroBgImageUrl && <div className="grid gap-4 @xl:grid-cols-3">{([['heroBgOpacity', 'Photo strength', 90, 100, '%'], ['heroBgOverlayOpacity', 'Dark cover', 45, 100, '%'], ['heroBgBlur', 'Blur', 0, 16, 'px']] as const).map(([key, name, start, max, unit]) =>
         <label key={key} className={label}>{name}: {form[key] ?? start}{unit}<input type="range" min={0} max={max} className="mt-2 block w-full accent-gov-green" value={form[key] ?? start} onChange={(event) => setLanding({ [key]: Number(event.target.value) })} /></label>)}</div>}</>,
     updates: <UpdatesEditor posts={form.announcements || []} onChange={(announcements) => setLanding({ announcements })} />,
@@ -263,8 +270,8 @@ export function LandingManagerView({ part, onPart, onOpen, onOpenSettings }: { p
       <p className="text-sm">Add, edit or delete these in Assistance Programs. Turn on “Show on the landing page” in the program.</p>{go('aid_programs', 'Open Assistance Programs')}</>,
     advice: <><p className="text-sm">The advice comes from PhilRice guides built into the system. The mark “Available at the office” follows your stock.</p>{go('aid_stock', 'Open Seed & Fertilizer Stock')}</>,
     varieties: <><PopularList /><p className="text-sm">The list comes from the rice variety in each farm record and updates on its own. To correct it, edit the variety in Rice Farm Records.</p>{go('eartags', 'Open Rice Farm Records')}</>,
-    board: <><fieldset className="space-y-3"><legend className={label}>Choose what to show</legend>{BOARD_PARTS.map(([key, name]) => <label key={key} className="flex items-center gap-3 text-sm"><input type="checkbox" className="h-4 w-4 accent-gov-green" checked={showsSection(form.sections, key)}
-      onChange={(event) => setLanding({ sections: { ...form.sections, [key]: event.target.checked } })} />{name}</label>)}</fieldset><p className="text-sm">The numbers come from Rice Farm Records and the weather service. They update on their own.</p></>,
+    board: <><LandingMediaEditor part="board" form={form} onChange={setLanding} onBusy={setUploading} /><fieldset className="space-y-3"><legend className={label}>Choose what to show</legend>{BOARD_PARTS.map(([key, name]) => <label key={key} className="flex items-center gap-3 text-sm"><input type="checkbox" className="h-4 w-4 accent-gov-green" checked={showsSection(form.sections, key)}
+      onChange={(event) => setLanding({ sections: { ...form.sections, [key]: event.target.checked } })} />{name}</label>)}</fieldset><p className="text-sm">The numbers come from Rice Farm Records and the weather service. They update on their own while the page is open.</p></>,
     progress: <><p className="text-sm">The counts come from Give Seed &amp; Fertilizer and update after each release.</p>{go('subsidies', 'Open Give Seed & Fertilizer')}</>,
     assistance: <LandingContentEditor part="steps" form={form} onChange={setLanding} />,
     about: <><LandingMediaEditor part="about" form={form} onChange={setLanding} onBusy={setUploading} /><LandingContentEditor part="cards" form={form} onChange={setLanding} /></>,

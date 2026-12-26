@@ -1,7 +1,7 @@
 import type { LandingPageConfig } from '../types';
 import { landingSteps } from '../data/landingContent';
 
-export type LandingContent = Pick<LandingPageConfig, 'sections' | 'assistanceIntro' | 'assistanceSteps' | 'priorityNote' | 'mandateCards' | 'aboutTitle' | 'aboutText' | 'aboutImage' | 'galleryTitle' | 'galleryText' | 'gallery' | 'videosTitle' | 'videosText' | 'videos' | 'coverageTitle' | 'footerOfficeName' | 'footerOfficeSubtitle' | 'footerOfficeAddress' | 'footerCopyright'>;
+export type LandingContent = Pick<LandingPageConfig, 'sections' | 'assistanceIntro' | 'assistanceSteps' | 'priorityNote' | 'mandateCards' | 'aboutTitle' | 'aboutText' | 'aboutImage' | 'aboutView' | 'board' | 'galleryTitle' | 'galleryText' | 'gallery' | 'videosTitle' | 'videosText' | 'videos' | 'coverageTitle' | 'footerOfficeName' | 'footerOfficeSubtitle' | 'footerOfficeAddress' | 'footerCopyright'>;
 
 const input = 'mt-1 block w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm font-normal text-slate-900';
 const action = 'rounded-md border border-gov-line-strong px-3 py-2 text-sm font-semibold text-gov-green hover:bg-gov-green-soft disabled:opacity-50';

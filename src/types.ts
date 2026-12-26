@@ -377,6 +377,11 @@ export interface LandingPageConfig {
   videosTitle?: string;
   videosText?: string;
   videos?: import('./data/landingContent').LandingVideo[];
+  /** Pictures and heading of the registry totals. */
+  board?: Partial<import('./data/landingContent').LandingBoard>;
+  /** The part of the About photo and the headline background that shows. */
+  aboutView?: import('./data/photoView').PhotoView;
+  heroView?: import('./data/photoView').PhotoView;
   announcements?: import('./data/announcements').Announcement[];
   sections?: import('./data/landingContent').LandingSections;
   sectionOrder?: import('./data/landingContent').LandingBlock[];

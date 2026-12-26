@@ -5,6 +5,7 @@ import { OpenPrograms } from './OpenPrograms';
 import { AboutRegistry, PhotoGallery, VideoList } from './LandingMedia';
 import { blockOrder, DEFAULT_ASSISTANCE_INTRO, DEFAULT_PRIORITY_NOTE, landingPhotos, landingSteps, publicPrograms, showsSection } from '../data/landingContent';
 import type { LandingBlock, LandingSection } from '../data/landingContent';
+import { cropStyle, photoView } from '../data/photoView';
 import { FarmerAdvice } from './FarmerAdvice';
 import { FarmerBoard } from './FarmerBoard';
 import { Bulletin } from './Bulletin';
@@ -139,6 +140,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
 
   const heroBgColor = landingPageConfig?.heroBgColor || '#123b2b';
   const heroBgImageUrl = useHeroImage(landingPageConfig?.heroBgImageUrl);
+  const heroView = photoView(landingPageConfig.heroView), heroCrop = cropStyle(heroView), heroZoom = heroView.zoom ?? 1;
   const heroBgOpacity = typeof landingPageConfig?.heroBgOpacity === 'number' ? landingPageConfig.heroBgOpacity : 45;
   const heroBgBlur = typeof landingPageConfig?.heroBgBlur === 'number' ? landingPageConfig.heroBgBlur : 0;
   const heroBgOverlayOpacity =
@@ -149,7 +151,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
     programs: showPrograms && <OpenPrograms value={published.programs} language={language} />,
     advice: show('advice') && <FarmerAdvice language={language} />,
     varieties: show('varieties') && <PopularRice language={language} />,
-    board: <FarmerBoard language={language} sections={landingPageConfig.sections} />,
+    board: <FarmerBoard language={language} sections={landingPageConfig.sections} board={landingPageConfig.board} />,
     progress: show('progress') && <FairShare language={language} />,
     assistance: show('assistance') && <section id="assistance" className="mx-auto mt-12 w-full max-w-7xl scroll-mt-24 px-4 sm:px-6">
         <div className="grid gap-8 border-y border-gov-line py-10 lg:grid-cols-[1fr_2fr]">
@@ -542,8 +544,11 @@ export const LandingPage: React.FC<LandingPageProps> = ({
         {heroBgImageUrl && (
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-0 scale-105 bg-cover bg-center bg-no-repeat transition-all duration-500"
+            className="pointer-events-none absolute inset-0 bg-cover bg-no-repeat transition-opacity duration-500"
             style={{
+              backgroundPosition: heroCrop.objectPosition,
+              transformOrigin: heroCrop.transformOrigin,
+              transform: `scale(${Math.max(1.05, heroZoom)})`,
               backgroundImage: `url(${JSON.stringify(heroBgImageUrl)})`,
               opacity: Math.max(0, Math.min(1, heroBgOpacity / 100)),
               filter: heroBgBlur > 0 ? `blur(${heroBgBlur}px)` : undefined

@@ -14,7 +14,7 @@ export function FairShare({ language }: { language: Language }) {
     let active = true;
     const load = () => { if (!document.hidden) void supabase.rpc('public_distribution_progress').then(({ data }) => { if (active && Array.isArray(data)) setPrograms(data.filter((item) => item?.barangays?.length)); }); };
     load();
-    const timer = window.setInterval(load, 300000);
+    const timer = window.setInterval(load, 30000);
     return () => { active = false; clearInterval(timer); };
   }, []);
   const program = programs[chosen] || programs[0];

@@ -4,14 +4,19 @@ import {BARANGAYS} from '../data/barangays';
 import {calculateCropGrowthStage,RICE_VARIETIES} from '../data/riceVarieties';
 import {outlook,weatherFlags,type Day} from '../data/outlook';
 import {landingText} from '../locales/landing';
-import {showsSection,type LandingSection,type LandingSections} from '../data/landingContent';
+import {DEFAULT_BOARD_TITLE,landingBoard,showsSection,type LandingSection,type LandingSections} from '../data/landingContent';
+import {BoardPhotos} from './BoardPhotos';
 import type {Language} from '../types';
 
-export function FarmerBoard({language,sections}:{language:Language;sections?:LandingSections}){
+const LAYOUT={small:'md:grid-cols-[2fr_1fr]',medium:'md:grid-cols-2',large:'md:grid-cols-[2fr_3fr]',full:''};
+
+export function FarmerBoard({language,sections,board:saved}:{language:Language;sections?:LandingSections;board?:unknown}){
+ const board=landingBoard(saved);
  const show=(id:LandingSection)=>showsSection(sections,id);
  const t=(text:string)=>landingText(language,text);
  const flags=(d:Day)=>weatherFlags(d).split(' / ').map(t).join(' / ');
  const [stats,setStats]=useState<{farmers:number;parcels:number;hectares:number;updated:string}|null>(null);
+ const [live,setLive]=useState(false);
  const [name,setName]=useState(BARANGAYS[0].name);
  const [date,setDate]=useState('');
  const [seed,setSeed]=useState('');
@@ -20,9 +25,13 @@ export function FarmerBoard({language,sections}:{language:Language;sections?:Lan
  const stage=calculateCropGrowthStage(date,seed);
  useEffect(()=>{
    let active=true;
-   supabase.rpc('rice_public_totals').then(({data})=>{if(active)setStats(data)});
-   return ()=>{active=false};
- },[refresh]);
+   // The totals follow the records while the page is open. A lost connection keeps the last numbers.
+   const load=()=>{if(!document.hidden)void supabase.rpc('rice_public_totals').then(({data,error})=>{if(active){setLive(!error);if(!error)setStats(data)}})};
+   load();
+   const timer=setInterval(load,15000);
+   document.addEventListener('visibilitychange',load);
+   return ()=>{active=false;clearInterval(timer);document.removeEventListener('visibilitychange',load)};
+ },[]);
  useEffect(()=>{
    let active=true;
    const b=BARANGAYS.find(b=>b.name===name)!;
@@ -34,16 +43,16 @@ export function FarmerBoard({language,sections}:{language:Language;sections?:Lan
  const input='mt-1 block rounded-md border border-emerald-900/20 bg-white p-2 w-full text-sm font-normal';
  if(!show('totals')&&!show('weather')&&!show('harvest'))return null;
  return <section id="farmers" className="max-w-7xl mx-auto w-full px-4 sm:px-6 pt-8 text-emerald-950">
-   {show('totals')&&<div className="grid md:grid-cols-2 overflow-hidden rounded-2xl bg-[#123e30] text-white">
+   {show('totals')&&<div className={'grid overflow-hidden rounded-2xl bg-[#123e30] text-white '+LAYOUT[board.size]}>
      <div className="p-6 md:p-8">
-       <h2 className="font-serif text-3xl mt-2 font-bold">{t('Our rice fields')}</h2>
+       <h2 className="font-serif text-3xl mt-2 font-bold">{t(board.title||DEFAULT_BOARD_TITLE)}</h2>
        <dl className="grid grid-cols-3 gap-2 mt-6">
          {[[stats?.farmers,t('Farmers')],[stats?.parcels,t('Farm lots')],[stats?.hectares,t('Hectares')]].map(([v,label])=>
            <div key={label}><dt className="text-sm text-emerald-100">{label}</dt><dd className="text-xl sm:text-3xl font-semibold">{v??'—'}</dd></div>)}
        </dl>
-       <p className="mt-4 text-xs text-emerald-100">{stats?t('Active registry · Last farm update')+' '+new Date(stats.updated).toLocaleDateString('en-PH'):t('Registry totals unavailable')}</p>
+       <p className="mt-4 text-sm text-emerald-100">{stats&&live&&<span className="mr-2 inline-flex items-center gap-1.5 font-semibold text-white"><span aria-hidden="true" className="h-2 w-2 rounded-full bg-lime-300 motion-safe:animate-pulse"/>{t('Live')}</span>}{stats?t('Active registry · Last farm update')+' '+new Date(stats.updated).toLocaleDateString('en-PH'):t('Registry totals unavailable')}</p>
      </div>
-     <img alt={t('Illustration of rice paddies and hills at sunrise')} src="/assets/rice-valley.svg" className="w-full h-40 md:h-full object-cover"/>
+     <BoardPhotos board={board} language={language}/>
    </div>}
    {(show('weather')||show('harvest'))&&<div className={'mt-6 grid gap-6 '+(show('weather')&&show('harvest')?'lg:grid-cols-[2fr_1fr]':'')}>
      {show('weather')&&<div id="weather" className="scroll-mt-24">
