@@ -31,6 +31,7 @@ import { ReportsView } from './views/ReportsView';
 import { AccountsView } from './views/AccountsView';
 import { EvaluationView } from './views/EvaluationView';
 import { SettingsView } from './views/SettingsView';
+import { IdleSignOut } from './components/IdleSignOut';
 import { isLandingPart, LandingManagerView } from './views/LandingManagerView';
 import type { LandingPart } from './views/LandingManagerView';
 import { AccountView } from './views/AccountView';
@@ -96,6 +97,7 @@ const AppContent: React.FC = () => {
     isOnline,
     syncOfflineQueue,
     syncNotification,
+    registryPreferences,
     setSyncNotification,
     activeTab,
     setActiveTab
@@ -343,6 +345,8 @@ const AppContent: React.FC = () => {
   };
 
   const handleSignOut = async () => {
+    // The offline copy of farmer records does not stay on a shared computer. Unsent work is kept.
+    try { Object.keys(localStorage).filter((key) => key.startsWith('rice-registry-cache:')).forEach((key) => localStorage.removeItem(key)); } catch {}
     setCurrentUser(null);
     clearSessionUserKeys();
     clearSessionActiveTab();
@@ -939,6 +943,7 @@ const AppContent: React.FC = () => {
 
               {activeTab === 'settings' && isCentralAdmin && (
                 <SettingsView
+                  onOpen={(tab) => handleNavigateToPortalTab(tab)}
                   onEditLanding={(section) => { setLandingPart(section); handleNavigateToPortalTab('landing_cms'); }}
                 />
               )}
@@ -1061,6 +1066,7 @@ const AppContent: React.FC = () => {
       />
 
       {/* Floating Offline Sync Notification Banner */}
+      {currentUser && <IdleSignOut minutes={registryPreferences.idleMinutes} onSignOut={() => void handleSignOut()} />}
       {syncNotification && (
         <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 animate-bounce">
           <div className="bg-[#0c2340] border-2 border-emerald-500/80 text-white px-4 py-2.5 rounded-xl shadow-2xl flex items-center gap-3 backdrop-blur-md">

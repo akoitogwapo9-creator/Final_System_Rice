@@ -1,19 +1,22 @@
 import { useEffect, useState } from 'react';
 import type { ChangeEvent } from 'react';
 import { InterfaceEditor } from '../components/InterfaceEditor';
+import { SystemCheck } from '../components/SystemCheck';
 import { DEFAULT_MUNICIPAL_BRANDING, useApp } from '../context/AppContext';
 import { PRESET_BACKGROUNDS } from '../data/photos';
 import { DEFAULT_REGISTRY_PREFERENCES, MAP_LAYER_OPTIONS, normalizeRegistryPreferences } from '../data/registryPreferences';
 import type { RegistryPreferences } from '../data/registryPreferences';
-import type { SettingsTab } from '../types';
+import type { PortalTab, SettingsTab } from '../types';
+import { BACKUP_KEY, loadOfficeTables } from '../utils/backup';
 import { uploadBackground } from '../utils/backgroundImage';
-import { getOfflinePendingFarms } from '../utils/supabaseClient';
+import { getOfflinePendingFarms, settlePendingFarm } from '../utils/supabaseClient';
 
 const TABS: [SettingsTab, string][] = [
-  ['municipal', 'Office details'], ['appearance', 'Logos and colors'], ['media', 'Portal background'], ['gis', 'Map and records'], ['maintenance', 'Backup and sync']
+  ['municipal', 'Office details'], ['appearance', 'Logos and colors'], ['media', 'Portal background'], ['gis', 'Map and records'], ['check', 'Security and check'], ['maintenance', 'Backup and sync']
 ];
 const PREFERENCES: Partial<Record<SettingsTab, (keyof RegistryPreferences)[]>> = {
   municipal: ['activeSeason', 'sackKg', 'agriculturistName', 'agriculturistTitle'],
+  check: ['idleMinutes'],
   gis: ['mapLayer', 'mapLatitude', 'mapLongitude', 'mapZoom', 'areaPrecision', 'parcelPrefix', 'dateFormat', 'uppercaseNames']
 };
 const NAMES = [['officeName', 'Office name'], ['municipalityName', 'Municipality'], ['registryTitle', 'Registry name'], ['provinceText', 'Province line'], ['republicText', 'Country line']] as const;
@@ -81,29 +84,39 @@ function BackupAndSync({ tell }: { tell: (text: string, bad?: boolean) => void }
     } catch { tell('The updates were not sent. Check the connection and try again.', true); }
     finally { setBusy(false); }
   };
-  const save = (format: 'json' | 'csv') => {
+  const save = async (format: 'json' | 'csv') => {
+    let office: Awaited<ReturnType<typeof loadOfficeTables>> = { tables: {}, missing: [] };
+    if (format === 'json') {
+      setBusy(true);
+      try { office = await loadOfficeTables(); } catch { return tell('The backup was not saved, because some records could not be read. Check the connection and try again.', true); } finally { setBusy(false); }
+    }
     const cell = (value: unknown) => {
       const text = value == null ? '' : typeof value === 'object' ? JSON.stringify(value) : String(value);
       return '"' + (/^[=+@\-]/.test(text) && typeof value !== 'number' ? "'" : '') + text.replace(/"/g, '""') + '"';
     };
     const columns = [...new Set(parcels.flatMap((parcel) => Object.keys(parcel)))];
     const body = format === 'json'
-      ? JSON.stringify({ exportedAt: new Date().toISOString(), parcels, preferences: registryPreferences, barangayProfiles, municipalBranding, officeContactInfo, landingPageConfig, legalDecrees, subsidyPrograms, subsidyClaims, subsidyHistory }, null, 2)
+      ? JSON.stringify({ exportedAt: new Date().toISOString(), parcels, preferences: registryPreferences, barangayProfiles, municipalBranding, officeContactInfo, landingPageConfig, legalDecrees, subsidyPrograms, subsidyClaims, subsidyHistory, ...office.tables,
+        counts: { parcels: parcels.length, ...Object.fromEntries(Object.entries(office.tables).map(([name, rows]) => [name, rows.length])) } }, null, 2)
       : [columns.map(cell).join(','), ...parcels.map((parcel) => columns.map((key) => cell(parcel[key as keyof typeof parcel])).join(','))].join('\r\n');
     const url = URL.createObjectURL(new Blob([body], { type: format === 'json' ? 'application/json' : 'text/csv;charset=utf-8' }));
     const link = document.createElement('a');
     link.href = url; link.download = `silago-registry-backup-${new Date().toISOString().slice(0, 10)}.${format}`; link.click();
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    if (format === 'json') {
+      try { localStorage.setItem(BACKUP_KEY, String(Date.now())); } catch {}
+      tell(`Backup saved: ${parcels.length} farms and ${(office.tables.registry_distribution || []).length} seed and fertilizer entries.${office.missing.length ? ' Some newer records are not included until the newest SUPABASE_UPDATE.sql is run.' : ''}`);
+    }
   };
   return <>
     <section className={panel}>
-      <div><h2 className="text-lg font-bold">Backup</h2><p className="mt-1 text-sm">Save a copy of the records on this computer. The file has personal details of farmers, so keep it in the office.</p></div>
-      <div className="flex flex-wrap gap-2"><button type="button" className={plain} onClick={() => save('json')}>Save everything (JSON)</button><button type="button" className={plain} onClick={() => save('csv')}>Save farm records (CSV)</button></div>
+      <div><h2 className="text-lg font-bold">Backup</h2><p className="mt-1 text-sm">Save a copy of the records on this computer. The file has personal details of farmers, so keep it in the office. Everything means farms, harvests, programs, stock, releases, deleted releases, pest reports, crop analyses and settings. Staff accounts and messages are not in the file.</p></div>
+      <div className="flex flex-wrap gap-2"><button type="button" className={plain} disabled={busy} onClick={() => void save('json')}>Save everything (JSON)</button><button type="button" className={plain} onClick={() => void save('csv')}>Save farm records (CSV)</button></div>
     </section>
     <section className={panel}>
       <div><h2 className="text-lg font-bold">Updates not yet sent</h2>
         <p role="status" className="mt-1 text-sm">{isOnline ? 'You are online.' : 'You are offline.'} {offlineQueueCount + settings.length ? `${offlineQueueCount + settings.length} ${offlineQueueCount + settings.length === 1 ? 'update is' : 'updates are'} waiting.` : 'Nothing is waiting.'}</p></div>
-      {(settings.length > 0 || farms.length > 0) && <ul className="list-disc pl-5 text-sm">{settings.map((name) => <li key={name}>{name.replace(/^silago_/, '').replace(/_/g, ' ')}</li>)}{farms.map((farm) => <li key={farm.tagNumber}>{farm.tagNumber}, {farm.barangay}</li>)}</ul>}
+      {(settings.length > 0 || farms.length > 0) && <ul className="list-disc pl-5 text-sm">{settings.map((name) => <li key={name}>{name.replace(/^silago_/, '').replace(/_/g, ' ')}</li>)}{farms.map((farm) => <li key={farm.tagNumber}>{farm.tagNumber}, {farm.barangay} <button type="button" className="ml-2 cursor-pointer font-semibold text-gov-green underline" onClick={() => { settlePendingFarm(farm.tagNumber, 'mine'); void sync(); }}>Send my copy</button> <button type="button" className="ml-2 cursor-pointer font-semibold text-red-800 underline" onClick={() => { if (!window.confirm(`Remove your unsent work for ${farm.tagNumber}? What is in the database stays. This cannot be undone.`)) return; settlePendingFarm(farm.tagNumber, 'office'); void sync(); }}>Remove my copy</button></li>)}</ul>}
       <div className="flex flex-wrap gap-2"><button type="button" className={plain} disabled={!isOnline || busy || isRealtimeSyncing} onClick={() => void sync()}>{busy ? 'Sending…' : 'Send and refresh now'}</button>
         {clearing ? <><button type="button" className="gov-btn gov-btn-danger" onClick={() => { resetParcels(); localStorage.removeItem('silago_rice_parcels'); setClearing(false); tell('The downloaded records on this device were cleared.'); }}>Clear the downloaded copy</button><button type="button" className={plain} onClick={() => setClearing(false)}>Keep it</button></> :
           <button type="button" className={plain} onClick={() => setClearing(true)}>Clear the copy on this device</button>}</div>
@@ -113,7 +126,7 @@ function BackupAndSync({ tell }: { tell: (text: string, bad?: boolean) => void }
 }
 
 /** Everything that applies to the whole system. The public page is edited in Landing Page. */
-export function SettingsView({ onEditLanding }: { onEditLanding: (section: 'headline' | 'contact') => void }) {
+export function SettingsView({ onEditLanding, onOpen }: { onEditLanding: (section: 'headline' | 'contact') => void; onOpen: (tab: PortalTab) => void }) {
   const { registryPreferences, saveRegistryPreferences, seasons, flushAdminSettings, settingsActiveSubTab: tab, setSettingsActiveSubTab: setTab, municipalBranding, updateMunicipalBranding } = useApp();
   const [preferences, setPreferences] = useState<Partial<RegistryPreferences>>({});
   const [names, setNames] = useState<Partial<Names>>({});
@@ -194,6 +207,12 @@ export function SettingsView({ onEditLanding }: { onEditLanding: (section: 'head
           {number('areaPrecision', 'Decimal places for hectares', 0, 4, 1)}
           <label className={label}>How dates are written<select className={input} value={form.dateFormat} onChange={(event) => put('dateFormat', event.target.value as RegistryPreferences['dateFormat'])}><option value="MDY">MM/DD/YYYY</option><option value="DMY">DD/MM/YYYY</option><option value="ISO">YYYY-MM-DD</option></select></label>
           <label className="flex items-center gap-3 text-sm font-semibold sm:pt-6"><input type="checkbox" className="h-4 w-4 accent-gov-green" checked={form.uppercaseNames} onChange={(event) => put('uppercaseNames', event.target.checked)} />Show farmer names in capital letters</label></div>
+      </section></>}
+    {tab === 'check' && <>
+      <SystemCheck onOpen={(target) => target === 'maintenance' ? setTab('maintenance') : onOpen(target)} />
+      <section className={panel}>
+        <div><h2 className="text-lg font-bold">Unattended computers</h2><p className="mt-1 text-sm">Staff are warned for one minute, then signed out. This applies to every staff account.</p></div>
+        <label className={`${label} max-w-xs`}>Sign out when no one uses the page for<select className={input} value={form.idleMinutes} onChange={(event) => put('idleMinutes', Number(event.target.value))}><option value={15}>15 minutes</option><option value={30}>30 minutes</option><option value={60}>1 hour</option><option value={120}>2 hours</option></select></label>
       </section></>}
     {tab === 'maintenance' && <BackupAndSync tell={tell} />}
   </div>;

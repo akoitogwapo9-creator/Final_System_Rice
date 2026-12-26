@@ -45,7 +45,8 @@ const calls = {
 const writes = [], photos = [], files = [];
 const picture = readFileSync('public/assets/silago_seal.png');
 let aiReady = false, checksInstalled = false, keepReleases = false;
-let analysesInstalled = false;
+let analysesInstalled = false, integrityInstalled = false;
+const securityHeaders = Object.fromEntries(JSON.parse(readFileSync('vercel.json', 'utf8')).headers[0].headers.map(row => [row.key.toLowerCase(), row.value]));
 let oldDatabase = false, cancelReady = true;
 
 function answer(request) {
@@ -73,6 +74,11 @@ function answer(request) {
   if (url.pathname === '/auth/v1/user') return { json: user };
   if (url.pathname === '/auth/v1/settings') return { json: { external: { google: false } } };
   const name = url.pathname.split('/').pop();
+  if (name === 'registry_system_check' || name === 'registry_changes') {
+    if (!integrityInstalled) return { status: 404, json: { code: 'PGRST202', message: 'Could not find the function' } };
+    if (name === 'registry_system_check') return { json: { stock: [{ item: 'CERTIFIED SEED', unit: 'bag', listed: 100, expected: 104 }], orphans: 0, changes: 12, since: '2026-12-01T00:00:00Z' } };
+    return { json: [{ id: 2, recorded_at: new Date().toISOString(), actor_name: 'Sample Admin', target_table: 'farmers', target_id: 'TEST-1', action: 'UPDATE', changed_fields: ['area_ha', 'contact_number'], changes: { area_ha: [1, 1.5] }, farmer: 'SAMPLE001, FARMER' }] };
+  }
   if (name === 'registry_public_landing') { // The same rules as the SQL function.
     const landing = settings.silago_landing_page_config, programs = settings.silago_subsidy_programs.filter(p => p.showPublic && p.status !== 'Completed')
       .map(p => ({ title: p.title, item: p.itemDescription, amount: p.defaultQuantity, season: p.season, barangay: p.targetBarangay, date: p.distributionDate, venue: p.venue, bring: p.bring, status: p.status }));
@@ -112,6 +118,8 @@ function answer(request) {
     if (name === 'registry_distribution' && keepReleases) tables[name].unshift({ ...body, farmer_name: farmers.find(row => row.id === body.parcel_id).farmer_name, barangay: farmers.find(row => row.id === body.parcel_id).barangay, recorded_at: new Date().toISOString(), recorded_by: 'MAO' });
     if (name === 'system_settings') settings[body.key] = body.value;
     if (name !== 'farmers') return { status: 201, json: [] };
+    const stale = [body].flat().find(row => row.revision && row.revision !== (farmers.find(item => item.id === row.id)?.revision ?? row.revision));
+    if (stale) return { status: 400, json: { code: 'P0409', message: 'Someone else changed this farm after you opened it. Close it, open it again, then make your change.' } };
     const saved = [body].flat().map(row => ({ ...farmers.find(item => item.id === row.id), ...row }));
     for (const row of saved) { const at = farmers.findIndex(item => item.id === row.id); if (at < 0) farmers.push(row); else farmers[at] = row; }
     return { status: 201, json: request.headers().accept?.includes('pgrst.object') ? saved[0] : saved };
@@ -133,17 +141,18 @@ try {
     await page.route('**/*', async route => {
       const reply = answer(route.request());
       if (!reply) return route.abort();
-      await route.fulfill({ ...reply, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*', 'access-control-expose-headers': '*' } });
+      await route.fulfill({ ...reply, headers: { ...(new URL(route.request().url()).origin === origin ? securityHeaders : {}), 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*', 'access-control-expose-headers': '*' } });
     });
     const errors = [];
     page.on('pageerror', e => errors.push(e.message));
+    page.on('console', message => { if (/Content Security Policy/i.test(message.text())) errors.push(message.text()); });
     const fits = async name => assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${name} overflows at ${width}`);
     const shot = async (name, fullPage = false) => { if (process.env.SHOT_DIR) await page.screenshot({ path: join(process.env.SHOT_DIR, `${name}-${width}.png`), fullPage }); };
 
     farmers.splice(230);
     tables.registry_message_state = [];
     tables.registry_crop_checks = [];
-    aiReady = checksInstalled = analysesInstalled = false;
+    aiReady = checksInstalled = analysesInstalled = integrityInstalled = false;
     tables.registry_analyses = [];
     tables.registry_messages = tables.registry_messages.slice(-1);
     settings.silago_landing_page_config = { announcements: [notice] };
@@ -677,6 +686,20 @@ try {
     await fits('Photo check');
     await shot('advisor-photo');
 
+    // Two people edit one farm: the later save from an older copy is refused, and the form stays open.
+    farmers.forEach(farm => { farm.revision = 3; });
+    await page.reload();
+    await open('Rice Farm Records');
+    await page.getByRole('button', { name: 'Actions for TEST-3', exact: true }).first().click();
+    await page.getByRole('menuitem', { name: 'Edit Record' }).click();
+    farmers.find(farm => farm.id === 'TEST-3').revision = 4;
+    await page.getByRole('button', { name: 'Next: Farm location' }).click();
+    await page.getByRole('button', { name: 'Next: Check and save' }).click();
+    await page.getByRole('button', { name: 'Save changes' }).click();
+    await page.getByText('Someone else changed this farm after you opened it.', { exact: false }).waitFor();
+    assert.equal(farmers.find(farm => farm.id === 'TEST-3').revision, 4);
+    farmers.forEach(farm => { delete farm.revision; });
+    await page.reload();
     await open('Activity Log');
     await page.getByLabel('Module').selectOption('Distribution');
     await page.getByText('Release: CERTIFIED SEED, 1 bag').waitFor();
@@ -684,6 +707,14 @@ try {
     await page.getByRole('button', { name: 'Clear filters' }).click();
     await fits('Activity log');
     await shot('activity');
+    await page.getByRole('button', { name: 'Changes to records' }).click();
+    await page.getByText('This history is not turned on yet.', { exact: false }).waitFor();
+    integrityInstalled = true;
+    await page.getByRole('button', { name: 'Finished work' }).click();
+    await page.getByRole('button', { name: 'Changes to records' }).click();
+    await page.getByText('Area in hectares: 1 to 1.5. Also changed: phone number').waitFor();
+    await fits('Changes to records');
+    await shot('changes');
 
     await page.getByRole('button', { name: 'Messages, 1 unread' }).click();
     await page.getByRole('button', { name: /Kuhol report/ }).click();
@@ -744,7 +775,20 @@ try {
     await page.getByText('Saved.', { exact: true }).waitFor();
     await fits('Settings');
     await shot('settings', true);
-    for (const name of ['Logos and colors', 'Portal background', 'Map and records', 'Backup and sync']) { await page.getByRole('button', { name, exact: true }).click(); await fits(name); }
+    for (const name of ['Logos and colors', 'Portal background', 'Map and records', 'Security and check', 'Backup and sync']) { await page.getByRole('button', { name, exact: true }).click(); await fits(name); }
+    // The backup holds the releases and stock too, and the check then sees a fresh copy.
+    const [copy] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Save everything (JSON)' }).click()]);
+    const backup = JSON.parse(readFileSync(await copy.path(), 'utf8'));
+    assert.deepEqual([backup.counts.parcels, backup.counts.registry_distribution, backup.registry_stock[0].item], [backup.parcels.length, tables.registry_distribution.length, 'CERTIFIED SEED']);
+    await page.getByRole('button', { name: 'Security and check', exact: true }).click();
+    await page.getByText('Saved today from this computer.').waitFor();
+    await page.getByText('CERTIFIED SEED: the list says 100 bag, deliveries less releases give 104.').waitFor();
+    await page.getByLabel('Sign out when no one uses the page for').selectOption('15');
+    await page.getByRole('button', { name: 'Save', exact: true }).click();
+    await page.getByText('Saved.', { exact: true }).waitFor();
+    assert.equal(settings.silago_registry_preferences_v1.idleMinutes, 15);
+    await fits('Security and check');
+    await shot('settings-check');
     await page.getByRole('button', { name: 'Portal background', exact: true }).click();
     await page.getByRole('checkbox', { name: 'Show a photo behind the pages' }).check();
     await shot('settings-background');

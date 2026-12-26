@@ -28,6 +28,8 @@ export interface RegistryPreferences {
   mapZoom: number;
   areaPrecision: number;
   sackKg: number;
+  /** Minutes without use before a staff member is signed out. */
+  idleMinutes: number;
   parcelPrefix: string;
   activeSeason: string;
   agriculturistName: string;
@@ -45,6 +47,7 @@ export const DEFAULT_REGISTRY_PREFERENCES: RegistryPreferences = {
   mapZoom: 13,
   areaPrecision: 2,
   sackKg: 50,
+  idleMinutes: 30,
   parcelPrefix: 'FARMER-SLG',
   activeSeason: ACTIVE_SEASON,
   agriculturistName: '',
@@ -71,6 +74,7 @@ export function normalizeRegistryPreferences(value: Partial<RegistryPreferences>
     mapZoom: Math.round(numberIn(preferences.mapZoom, 3, 19, 13)),
     areaPrecision: Math.round(numberIn(preferences.areaPrecision, 0, 4, 2)),
     sackKg: numberIn(preferences.sackKg, 10, 100, 50),
+    idleMinutes: [15, 30, 60, 120].includes(preferences.idleMinutes) ? preferences.idleMinutes : 30,
     parcelPrefix: (typeof preferences.parcelPrefix === 'string' && preferences.parcelPrefix.toUpperCase().replace(/[^A-Z0-9-]/g, '').replace(/^-+|-+$/g, '').slice(0, 24)) || 'FARMER-SLG',
     activeSeason: preferences.activeSeason || ACTIVE_SEASON,
     dateFormat: ['MDY', 'DMY', 'ISO'].includes(preferences.dateFormat) ? preferences.dateFormat : 'MDY'

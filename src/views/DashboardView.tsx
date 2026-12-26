@@ -356,9 +356,97 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
       {/* Primary KPI Summary Strip */}
       <StartHere isAdmin onNavigate={onNavigateToTab} onRegister={permissions.canAddParcels ? onOpenAddParcel : undefined} onPlanting={permissions.canAddParcels ? onOpenCropPlanting : undefined} />
+      <OfficeTasks parcels={visibleParcels} programs={subsidyPrograms} onNavigate={onNavigateToTab} />
       <OfficeKpiStrip items={kpiItems} animate />
       <BarangayField plants={plants} selected={selectedBarangay} onSelect={(name) => setSelectedBarangay(selectedBarangay === name ? 'ALL' : name)} />
-      <OfficeTasks parcels={visibleParcels} programs={subsidyPrograms} onNavigate={onNavigateToTab} />
+      {/* Official Harvest Schedule Table */}
+      <OfficePanel
+        title="Incoming Rice Harvest Schedule"
+        subtitle="Fields at 70% crop maturity or later, ordered by estimated harvest date"
+        noPadding
+        rightContent={
+          <button
+            type="button"
+            onClick={() => onNavigateToTab('eartags')}
+            className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-800 hover:underline cursor-pointer"
+          >
+            <span>View Full Masterlist</span>
+            <ArrowRight className="h-3 w-3" />
+          </button>
+        }
+      >
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[860px] text-left text-xs border-collapse">
+            <thead className="border-b border-slate-200 bg-slate-50 text-[10.5px] font-bold uppercase tracking-wider text-slate-600">
+              <tr>
+                <th className="px-4 py-2.5">Registry ID</th>
+                <th className="px-4 py-2.5">Farmer &amp; Contact</th>
+                <th className="px-4 py-2.5">Barangay</th>
+                <th className="px-4 py-2.5">Rice Variety</th>
+                <th className="px-4 py-2.5 text-right">Area (ha)</th>
+                <th className="px-4 py-2.5 text-right">Target Yield</th>
+                <th className="px-4 py-2.5">Crop Stage</th>
+                <th className="px-4 py-2.5">Est. Harvest</th>
+                <th className="px-4 py-2.5 text-center">Action</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-200">
+              {harvestQueue.length ? (
+                harvestQueue.slice(0, 8).map(({ parcel, harvest }) => (
+                  <tr key={parcel.tagNumber} className="hover:bg-slate-50">
+                    <td className="px-4 py-2.5 font-mono font-semibold text-slate-900">
+                      {parcel.tagNumber}
+                    </td>
+                    <td className="px-4 py-2.5">
+                      <div className="font-semibold text-slate-900">{formatRegistryName(parcel.raiserName, registryPreferences.uppercaseNames)}</div>
+                      <div className="text-[10.5px] text-slate-500">
+                        {parcel.contactNumber || 'No contact recorded'}
+                      </div>
+                    </td>
+                    <td className="px-4 py-2.5 text-slate-700">Brgy. {parcel.barangay}</td>
+                    <td className="px-4 py-2.5 text-slate-700">
+                      {parcel.variety || parcel.breed || '—'}
+                    </td>
+                    <td className="px-4 py-2.5 text-right font-semibold text-slate-900 tabular-nums">
+                      {areaOf(parcel).toFixed(2)} ha
+                    </td>
+                    <td className="px-4 py-2.5 text-right text-slate-700 tabular-nums">
+                      {Number(parcel.targetYieldMt || 0).toFixed(2)} MT
+                    </td>
+                    <td className="px-4 py-2.5">
+                      <div className="font-medium text-slate-800">{harvest.stage}</div>
+                      <div className="mt-1 h-1.5 w-20 overflow-hidden rounded-xs bg-slate-200">
+                        <div
+                          className="chart-grow-x h-full bg-amber-600"
+                          style={{ width: `${harvest.maturity}%` }}
+                        />
+                      </div>
+                    </td>
+                    <td className="px-4 py-2.5 font-medium text-slate-800 tabular-nums">
+                      {parseDate(harvest.estimatedDate)?.toLocaleDateString() || 'Not estimated'}
+                    </td>
+                    <td className="px-4 py-2.5 text-center">
+                      <button
+                        type="button"
+                        onClick={() => onSelectParcel(parcel)}
+                        className="rounded-md border border-slate-300 bg-white hover:bg-slate-100 px-2.5 py-1 text-[11px] font-semibold text-slate-700 cursor-pointer"
+                      >
+                        Inspect
+                      </button>
+                    </td>
+                  </tr>
+                ))
+              ) : (
+                <tr>
+                  <td colSpan={9} className="py-8 text-center text-xs text-slate-500">
+                    No fields are currently approaching harvest for {selectedName}.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      </OfficePanel>
       <CropAnalysis barangay={selectedBarangay} onBarangay={setSelectedBarangay} onNavigate={onNavigateToTab} onGive={onGive} />
 
       {/* Registry Analytics & Distribution Panel */}
@@ -561,94 +649,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         </div>
       </section>
 
-      {/* Official Harvest Schedule Table */}
-      <OfficePanel
-        title="Incoming Rice Harvest Schedule"
-        subtitle="Fields at 70% crop maturity or later, ordered by estimated harvest date"
-        noPadding
-        rightContent={
-          <button
-            type="button"
-            onClick={() => onNavigateToTab('eartags')}
-            className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-800 hover:underline cursor-pointer"
-          >
-            <span>View Full Masterlist</span>
-            <ArrowRight className="h-3 w-3" />
-          </button>
-        }
-      >
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[860px] text-left text-xs border-collapse">
-            <thead className="border-b border-slate-200 bg-slate-50 text-[10.5px] font-bold uppercase tracking-wider text-slate-600">
-              <tr>
-                <th className="px-4 py-2.5">Registry ID</th>
-                <th className="px-4 py-2.5">Farmer &amp; Contact</th>
-                <th className="px-4 py-2.5">Barangay</th>
-                <th className="px-4 py-2.5">Rice Variety</th>
-                <th className="px-4 py-2.5 text-right">Area (ha)</th>
-                <th className="px-4 py-2.5 text-right">Target Yield</th>
-                <th className="px-4 py-2.5">Crop Stage</th>
-                <th className="px-4 py-2.5">Est. Harvest</th>
-                <th className="px-4 py-2.5 text-center">Action</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-200">
-              {harvestQueue.length ? (
-                harvestQueue.slice(0, 8).map(({ parcel, harvest }) => (
-                  <tr key={parcel.tagNumber} className="hover:bg-slate-50">
-                    <td className="px-4 py-2.5 font-mono font-semibold text-slate-900">
-                      {parcel.tagNumber}
-                    </td>
-                    <td className="px-4 py-2.5">
-                      <div className="font-semibold text-slate-900">{formatRegistryName(parcel.raiserName, registryPreferences.uppercaseNames)}</div>
-                      <div className="text-[10.5px] text-slate-500">
-                        {parcel.contactNumber || 'No contact recorded'}
-                      </div>
-                    </td>
-                    <td className="px-4 py-2.5 text-slate-700">Brgy. {parcel.barangay}</td>
-                    <td className="px-4 py-2.5 text-slate-700">
-                      {parcel.variety || parcel.breed || '—'}
-                    </td>
-                    <td className="px-4 py-2.5 text-right font-semibold text-slate-900 tabular-nums">
-                      {areaOf(parcel).toFixed(2)} ha
-                    </td>
-                    <td className="px-4 py-2.5 text-right text-slate-700 tabular-nums">
-                      {Number(parcel.targetYieldMt || 0).toFixed(2)} MT
-                    </td>
-                    <td className="px-4 py-2.5">
-                      <div className="font-medium text-slate-800">{harvest.stage}</div>
-                      <div className="mt-1 h-1.5 w-20 overflow-hidden rounded-xs bg-slate-200">
-                        <div
-                          className="chart-grow-x h-full bg-amber-600"
-                          style={{ width: `${harvest.maturity}%` }}
-                        />
-                      </div>
-                    </td>
-                    <td className="px-4 py-2.5 font-medium text-slate-800 tabular-nums">
-                      {parseDate(harvest.estimatedDate)?.toLocaleDateString() || 'Not estimated'}
-                    </td>
-                    <td className="px-4 py-2.5 text-center">
-                      <button
-                        type="button"
-                        onClick={() => onSelectParcel(parcel)}
-                        className="rounded-md border border-slate-300 bg-white hover:bg-slate-100 px-2.5 py-1 text-[11px] font-semibold text-slate-700 cursor-pointer"
-                      >
-                        Inspect
-                      </button>
-                    </td>
-                  </tr>
-                ))
-              ) : (
-                <tr>
-                  <td colSpan={9} className="py-8 text-center text-xs text-slate-500">
-                    No fields are currently approaching harvest for {selectedName}.
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
-      </OfficePanel>
       <SeasonProductionPanel parcels={visibleParcels} onSelectParcel={onSelectParcel} />
       <LatestUpdates parcels={visibleParcels} onSelectParcel={onSelectParcel} />
     </div>

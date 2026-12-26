@@ -173,6 +173,7 @@ export function mapFarmerRowToParcel(row: any): FarmParcel {
     farmLabel: row.farm_label || row.farmLabel || 'Farm 1',
     farmerGroupId: row.farmer_group_id || row.farmerGroupId,
     offlineBatchId: row.offlineBatchId,
+    ...(row.revision != null && { revision: Number(row.revision) }),
     parcelVerificationStatus: row.parcel_verification_status || row.parcelVerificationStatus,
     parcelVerifiedBy: row.parcel_verified_by || row.parcelVerifiedBy,
     parcelVerifiedAt: row.parcel_verified_at || row.parcelVerifiedAt,
@@ -688,6 +689,13 @@ function removeOfflinePendingFarm(tagNumber: string, key = registryQueueKey()): 
   localStorage.setItem(key, JSON.stringify(getOfflinePendingFarms(key).filter(p => p.tagNumber !== tagNumber)));
 }
 
+/** Settles a waiting farm. "mine" sends this device's copy over the newer one, "office" drops it. */
+export function settlePendingFarm(tagNumber: string, keep: 'mine' | 'office'): void {
+  if (keep === 'office') return removeOfflinePendingFarm(tagNumber);
+  const key = registryQueueKey();
+  if (key) localStorage.setItem(key, JSON.stringify(getOfflinePendingFarms(key).map(parcel => parcel.tagNumber === tagNumber ? { ...parcel, revision: undefined } : parcel)));
+}
+
 export function clearOfflinePendingFarms(): void {
   if (typeof window === 'undefined') return;
   try {
@@ -919,6 +927,7 @@ export function sanitizeFarmerPayload(parcel: FarmParcel) {
 
   return {
     id: formattedId,
+    ...(norm.revision != null && { revision: norm.revision }),
     farm_label: farmLabel(norm),
     farmer_group_id: farmerKey(norm),
     boundary_coords: norm.boundaryCoords?.length ? norm.boundaryCoords : null,

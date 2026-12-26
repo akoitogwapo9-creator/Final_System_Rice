@@ -1,3 +1,4 @@
+import { RecordChanges } from '../components/RecordChanges';
 import { useEffect, useMemo, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
 import { CalendarCheck, Download, Printer, RefreshCw } from 'lucide-react';
@@ -121,7 +122,10 @@ export function CropHealthView({ onOpenHarvest }: { onOpenHarvest: () => void })
   </div>;
 }
 
+/** Finished work, and for the Central Admin every change made to a record. */
 export function ActivityLogView() {
+  const { permissions } = useApp();
+  const [view, setView] = useState<'work' | 'changes'>('work');
   const parcels = useScopedParcels();
   const [releases, setReleases] = useState<DistributionEntry[]>([]);
   const [failed, setFailed] = useState(false);
@@ -145,11 +149,14 @@ export function ActivityLogView() {
   const when = (time: number) => new Date(time).toLocaleString('en-PH', { timeZone: 'Asia/Manila', dateStyle: 'medium', timeStyle: 'short' });
   const table = () => [['Date and time', 'Staff', 'Module', 'Barangay', 'Record', 'Details'], ...visible.map((entry) => [when(entry.time), entry.staff || 'Not recorded', entry.module, entry.barangay, entry.record, entry.detail])];
   return <div className="mx-auto max-w-7xl space-y-6">
-    <PageHead title="Activity Log" text="Registrations, verifications, crop records and releases. Sign-ins, edits and deletions are in the audit log, which only the super admin can open.">
+    <PageHead title="Activity Log" text={permissions.isCentralAdmin ? 'Finished work shows what was recorded. Changes to records shows who added, edited or deleted something. Only the super admin sees sign-ins and account changes.' : 'Registrations, verifications, crop records and releases.'}>
+      {view === 'work' && <>
       <button type="button" className="gov-btn gov-btn-secondary" onClick={() => setReload((value) => value + 1)}><RefreshCw className="h-4 w-4" /> Refresh</button>
       <button type="button" className="gov-btn gov-btn-secondary" disabled={!visible.length} onClick={() => saveCsv('silago-activity', table())}><Download className="h-4 w-4" /> Export CSV</button>
-      <button type="button" className="gov-btn gov-btn-secondary" disabled={!visible.length} onClick={() => printOfficeDocument({ title: 'Registry Activity Log', sections: [{ title: `${from || 'Start'} to ${to || today()}`, rows: table().slice(0, 501) }], signatories: ['Prepared by', 'Municipal Agriculturist'] })}><Printer className="h-4 w-4" /> Print</button>
+      <button type="button" className="gov-btn gov-btn-secondary" disabled={!visible.length} onClick={() => printOfficeDocument({ title: 'Registry Activity Log', sections: [{ title: `${from || 'Start'} to ${to || today()}`, rows: table().slice(0, 501) }], signatories: ['Prepared by', 'Municipal Agriculturist'] })}><Printer className="h-4 w-4" /> Print</button></>}
     </PageHead>
+    {permissions.isCentralAdmin && <div role="group" aria-label="What to show" className="flex flex-wrap gap-2">{([['work', 'Finished work'], ['changes', 'Changes to records']] as const).map(([id, name]) => <button key={id} type="button" aria-pressed={view === id} onClick={() => setView(id)} className={`gov-btn min-h-11 ${view === id ? 'gov-btn-primary' : 'gov-btn-secondary'}`}>{name}</button>)}</div>}
+    {view === 'changes' ? <OfficePanel title="Changes to records" noPadding><RecordChanges /></OfficePanel> : <>
     {failed && <p role="alert" className="text-sm text-red-800">Releases could not be loaded, so this list is incomplete. Check the connection and refresh.</p>}
     <OfficePanel title={`${visible.length} ${visible.length === 1 ? 'entry' : 'entries'}`} noPadding>
       <div className="grid gap-3 border-b border-gov-line p-5 text-sm sm:grid-cols-2 lg:grid-cols-5">
@@ -163,6 +170,6 @@ export function ActivityLogView() {
         <thead><tr>{['Date and time', 'Staff', 'Module', 'Barangay', 'Record', 'Details'].map((label) => <th key={label} scope="col" className="p-3">{label}</th>)}</tr></thead>
         <tbody>{visible.slice(0, limit).map((entry) => <tr key={entry.id} className="border-t border-gov-line"><td className="whitespace-nowrap p-3">{when(entry.time)}</td><td className="p-3">{entry.staff || 'Not recorded'}</td><td className="p-3">{entry.module}</td><td className="p-3">{entry.barangay}</td><td className="p-3">{entry.record}</td><td className="p-3">{entry.detail}</td></tr>)}</tbody></table></div>}
       {visible.length > limit && <button type="button" className="gov-btn gov-btn-secondary m-5" onClick={() => setLimit(limit + 50)}>Show 50 more</button>}
-    </OfficePanel>
+    </OfficePanel></>}
   </div>;
 }

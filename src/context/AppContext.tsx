@@ -927,7 +927,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode; syncPortalNaviga
       }
 
       if (conflictCount > 0) {
-        setSyncNotification(`Sync notice: ${conflictCount} record${conflictCount > 1 ? 's' : ''} could not sync. Review the pending parcel entries.`);
+        setSyncNotification(`Sync notice: ${conflictCount} record${conflictCount > 1 ? 's' : ''} could not be sent. Open Settings, then Backup and sync.`);
         setTimeout(() => setSyncNotification(null), 6000);
       }
     } catch (err) {
@@ -1297,6 +1297,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode; syncPortalNaviga
     } catch {}
   };
 
+  const cropNotSaved = (error: unknown) => setSyncNotification(`The crop record was not saved. ${error instanceof Error || (error as { message?: string })?.message ? (error as { message: string }).message : 'Try again.'}`);
+
   // Master-detail seasonal production record methods
   const saveSeasonalRecord = (
     parcelTag: string,
@@ -1331,7 +1333,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode; syncPortalNaviga
         healthStatus: stage,
         standingCropStage: stage
       }
-    });
+    }).catch(cropNotSaved);
   };
 
   const addSeasonalRecord = (
@@ -1350,7 +1352,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode; syncPortalNaviga
     if (!parcel || !canUserRecordSeasonalProduction(currentUser, parcel.barangay)) return;
     void updateParcel(parcelTag, {
       seasonalRecords: (parcel.seasonalRecords || []).filter((record) => record.id !== recordId)
-    });
+    }).catch(cropNotSaved);
   };
 
   const updateLftAccount = async (id: string, updates: Partial<LftAccount>) => {

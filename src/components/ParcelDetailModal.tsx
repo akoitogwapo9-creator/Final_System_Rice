@@ -3,6 +3,7 @@ import { displayFarmerReference, farmLabel } from '../data/officeRegistry';
 import { formatRegistryDate, formatRegistryName } from '../data/registryPreferences';
 import React, { useState } from 'react';
 import { useApp } from '../context/AppContext';
+import { RecordChanges } from './RecordChanges';
 import { FarmParcel, SeasonalProductionRecord } from '../types';
 import { canUserRecordSeasonalProduction } from '../utils/rbac';
 import { getFarmerPhoto } from '../data/photos';
@@ -367,6 +368,7 @@ export const ParcelDetailModal: React.FC<ParcelDetailModalProps> = ({
                 )}
               </section>
               {currentUser && <AidHistory parcel={parcel} />}
+              {permissions.isCentralAdmin && <ChangeHistory tag={parcel.tagNumber} />}
               <FarmPlan parcel={parcel} />
             </article>
           )}
@@ -472,3 +474,8 @@ export const ParcelDetailModal: React.FC<ParcelDetailModalProps> = ({
 };
 
 export const FarmerDossierModal = ParcelDetailModal;
+
+function ChangeHistory({ tag }: { tag: string }) {
+  const [open, setOpen] = useState(false);
+  return <details className="no-print rounded-lg border border-gov-line bg-white" onToggle={(event) => setOpen(event.currentTarget.open)}><summary className="cursor-pointer p-4 text-sm font-bold">Who changed this record</summary>{open && <RecordChanges tag={tag} />}</details>;
+}

@@ -183,7 +183,8 @@ export const UnifiedSidebarNav: React.FC<UnifiedSidebarNavProps> = ({
     { title: 'Crops', tabs: ['crop_advisor', 'harvest', 'crop_health'] },
     { title: 'Seed and fertilizer', tabs: ['aid_programs', 'aid_stock', 'aid_priority', 'subsidies', 'aid_history'] },
     { title: 'Reports', tabs: ['reports', 'legal_decrees', 'activity'] },
-    { title: 'Office', tabs: ['messages', 'barangays', 'evaluation', 'account'] }
+    { title: 'Office', tabs: ['messages', 'barangays', 'evaluation', 'account'] },
+    { title: 'System setup', tabs: [] as string[] }
   ];
 
   // One short line for pages whose names alone are easy to mix up.
@@ -259,7 +260,7 @@ export const UnifiedSidebarNav: React.FC<UnifiedSidebarNavProps> = ({
       {header}
       {menuGroups.map(group => {
         const items = group.tabs.flatMap(tab => filteredPrimary.filter(item => item.tab === tab));
-        if (isCentralAdmin && group.title === 'Office') items.push(...filteredAdmin);
+        if (isCentralAdmin && group.title === 'System setup') items.push(...filteredAdmin);
         if (!items.length) return null;
         return <div key={group.title} className="space-y-1">
           <h2 className="px-3.5 pb-0.5 pt-2 text-xs font-semibold text-emerald-200/80">{group.title}</h2>

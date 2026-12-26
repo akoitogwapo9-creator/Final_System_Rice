@@ -61,6 +61,7 @@ export interface FarmParcel {
   farmerVerifiedBy?: string;
   farmerVerifiedAt?: string;
   offlineBatchId?: string;
+  revision?: number; // Counts saves, so an older copy cannot overwrite newer work
   tagNumber: string; // e.g. SLG-POB1-101
   swineNameOrId: string; // RSBSA reference number, e.g. RSBSA-08-64-15-001
   raiserName: string; // Farmer / Tiller Name
@@ -184,7 +185,7 @@ export const isAccountActive = (status?: string): boolean => {
 
 export type Language = 'EN' | 'CEB';
 
-export type SettingsTab = 'municipal' | 'appearance' | 'media' | 'gis' | 'maintenance';
+export type SettingsTab = 'municipal' | 'appearance' | 'media' | 'gis' | 'check' | 'maintenance';
 export type PortalTab = 'dashboard' | 'lft_dashboard' | 'brgy_dashboard' | 'map' | 'gis_measure' | 'eartags' | 'subsidies' | 'reports' | 'accounts' | 'photos' | 'evaluation' | 'settings' | 'legal_decrees' | 'barangays' | 'account' | 'registry_form' | 'harvest' | 'crop_health' | 'crop_advisor' | 'activity' | 'messages' | 'aid_programs' | 'aid_priority' | 'aid_stock' | 'aid_history' | 'landing_cms';
 
 export type SubsidyCategory = 'Seedlings / Seeds' | 'Fertilizer' | 'Farm Input Pack' | 'Cash / Voucher';
