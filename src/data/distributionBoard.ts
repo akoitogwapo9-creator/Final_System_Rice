@@ -5,7 +5,7 @@ import type { AidSources } from './aidPriority.ts';
 import type { AidRules, PriorityChange } from './aidRules.ts';
 import { farmerKey, rsbsaReference } from './officeRegistry.ts';
 
-export interface Received { key: string; name: string; barangay: string; parcel?: FarmParcel; items: { id: string; text: string; date: string; receipt: string; ledger: boolean }[]; partial: boolean }
+export interface Received { key: string; name: string; barangay: string; parcel?: FarmParcel; items: { id: string; text: string; date: string; receipt: string; ledger: boolean }[]; partial: boolean; /** Units still missing under the program's rate. */ short: number }
 
 /** Who received a program, who is next, and how far each barangay is. Every farmer counts once, whatever their number of lots. */
 export function distributionBoard({ program, parcels, releases, history, claims, stock, changes, limit, now = new Date() }: AidSources & {
@@ -42,11 +42,15 @@ export function distributionBoard({ program, parcels, releases, history, claims,
     // An input pack has two parts. A farmer with only one part still has something to collect.
     const partial = program.category === 'Farm Input Pack' && own.every((record) => record.ledger) && new Set(own.map((record) => record.category)).size === 1;
     return { key, name: row?.parcel.raiserName || own[0].name, barangay: row?.parcel.barangay || own[0].barangay, parcel: row?.parcel, partial,
-      items: own.sort((a, b) => b.date.localeCompare(a.date)).map(({ id, text, date, receipt, ledger }) => ({ id, text, date, receipt, ledger })) };
+      items: own.sort((a, b) => b.date.localeCompare(a.date)).map(({ id, text, date, receipt, ledger }) => ({ id, text, date, receipt, ledger })), short: 0 };
   }).sort((a, b) => b.items[0].date.localeCompare(a.items[0].date) || a.name.localeCompare(b.name));
   const released = new Map<string, number>();
   for (const row of received) released.set(row.barangay, (released.get(row.barangay) || 0) + groups.get(row.key)!.reduce((sum, record) => sum + record.units, 0));
   const plan = allocate(ranked, { program, stock, released, limit });
+  for (const row of received) {
+    const line = plan.rows.find((item) => item.key === row.key), given = groups.get(row.key)!.reduce((sum, record) => sum + record.units, 0);
+    if (plan.unit && line?.amount && given > 0) row.short = Math.max(0, Math.round((line.amount - given) * 100) / 100);
+  }
   const next = plan.rows.filter((row) => row.status !== 'Received' && row.status !== 'Not eligible');
 
   return { ...plan, received, next, farmers: plan.totals.eligible, served: plan.totals.served, reach: plan.onHand === null ? null : plan.rows.filter((row) => row.status === 'Suggested').length };

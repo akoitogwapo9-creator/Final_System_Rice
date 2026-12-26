@@ -8,6 +8,8 @@ import type { LandingBlock, LandingSection } from '../data/landingContent';
 import { cropStyle, photoView } from '../data/photoView';
 import { FarmerAdvice } from './FarmerAdvice';
 import { FarmerBoard } from './FarmerBoard';
+import { PublicGuides } from './PublicGuides';
+import { farmerText } from '../locales/farmer';
 import { Bulletin } from './Bulletin';
 import {officeFields,facebookUrl,useHeroImage} from './PublicOffice';
 import React, { useState, useMemo } from 'react';
@@ -151,7 +153,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
     programs: showPrograms && <OpenPrograms value={published.programs} language={language} />,
     advice: show('advice') && <FarmerAdvice language={language} />,
     varieties: show('varieties') && <PopularRice language={language} />,
-    board: <FarmerBoard language={language} sections={landingPageConfig.sections} board={landingPageConfig.board} />,
+    board: <><FarmerBoard language={language} sections={landingPageConfig.sections} board={landingPageConfig.board} /><PublicGuides language={language} /></>,
     progress: show('progress') && <FairShare language={language} />,
     assistance: show('assistance') && <section id="assistance" className="mx-auto mt-12 w-full max-w-7xl scroll-mt-24 px-4 sm:px-6">
         <div className="grid gap-8 border-y border-gov-line py-10 lg:grid-cols-[1fr_2fr]">
@@ -401,6 +403,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               </button>
             </div>
 
+            {!currentUser && <a href="/farmer" className="whitespace-nowrap rounded-xl border border-[#1d5639] px-3 py-2 text-xs font-bold text-[#1d5639] hover:bg-emerald-50">{farmerText(language, 'My farm')}</a>}
             {/* Sign In / Return to Portal Button */}
             {currentUser ? (
               <div className="hidden sm:flex items-center gap-2">

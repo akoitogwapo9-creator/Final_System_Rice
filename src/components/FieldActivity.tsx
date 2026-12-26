@@ -1,4 +1,7 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { stockAlerts } from '../data/stockAlerts';
+import { newReportCount } from '../utils/fieldService';
+import { supabaseClient } from '../utils/supabaseClient';
 import { ClipboardCheck } from 'lucide-react';
 import { harvestBoard, inputTotals, latestUpdates } from '../data/farmPlan';
 import { getParcelSeasonOptions, getShortSeasonName, matchesSeasonFilter, seasonOrder, ACTIVE_SEASON } from '../data/seasonalProduction';
@@ -13,15 +16,20 @@ const link = 'text-left font-semibold text-emerald-800 hover:underline';
 
 /** Work waiting for the office, each linked to the page where it is done. */
 export function OfficeTasks({ parcels, programs, onNavigate }: { parcels: FarmParcel[]; programs: GovernmentSubsidyProgram[]; onNavigate: (tab: PortalTab) => void }) {
+  const [desk, setDesk] = useState({ reports: 0, stock: 0 });
+  useEffect(() => { let active = true; void Promise.all([newReportCount(), supabaseClient.from('registry_stock').select('*'), supabaseClient.from('registry_distribution').select('*').eq('entry_type', 'Restock').limit(1000)]).then(([reports, stock, log]) => { if (!active) return;
+    const today = new Date(Date.now() + 28800000).toISOString().slice(0, 10);
+    setDesk({ reports, stock: (stock.data || []).filter((item) => { const alert = stockAlerts(item, log.data || [], today); return alert.state || alert.expiring; }).length }); }).catch(() => {}); return () => { active = false; }; }, []);
   const tasks = useMemo(() => {
     const active = parcels.filter((parcel) => !parcel.isArchived);
     return [
       { count: new Set(active.filter((parcel) => parcel.farmerVerificationStatus !== 'Verified by MAO').map(farmerKey)).size, one: 'farmer to verify', many: 'farmers to verify', tab: 'eartags' },
       { count: harvestBoard(active).filter((row) => row.status === 'Overdue').length, one: 'harvest past its date', many: 'harvests past their date', tab: 'eartags' },
       { count: active.filter((parcel) => landConflicts(parcel, active).length > 0).length, one: 'lot shared by two farmers', many: 'lots shared by more than one farmer', tab: 'map' },
+      { count: desk.reports, one: 'new field report', many: 'new field reports', tab: 'field_reports' }, { count: desk.stock, one: 'stock item low or expiring', many: 'stock items low or expiring', tab: 'aid_stock' },
       { count: programs.filter((program) => program.status === 'Active').length, one: 'assistance program open', many: 'assistance programs open', tab: 'aid_programs' }
     ] as { count: number; one: string; many: string; tab: PortalTab }[];
-  }, [parcels, programs]);
+  }, [parcels, programs, desk]);
   return <section aria-label="Office tasks" className="office-metric flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-xs">
     <strong className="flex items-center gap-2"><span className="flex h-6 w-6 items-center justify-center rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-700"><ClipboardCheck className="h-3.5 w-3.5" /></span>Office tasks</strong>
     <div className="flex flex-wrap items-center gap-1 sm:gap-2">{tasks.map((task) => <button type="button" key={task.many} onClick={() => onNavigate(task.tab)} className="cursor-pointer rounded-lg px-2.5 py-1.5 text-left text-slate-600 hover:bg-slate-100 hover:text-slate-900">

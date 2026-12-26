@@ -5,7 +5,7 @@ export function StartHere({ isAdmin, onNavigate, onRegister, onPlanting }: { isA
   const go = (tab: PortalTab) => () => onNavigate(tab);
   const groups: [string, [string, (() => void) | undefined][]][] = [
     ['Farmers and farms', [['Register a farmer or a farm', onRegister], ['Find or correct a record', go('eartags')], ['See the farms on the map', go('map')]]],
-    ['Crops', [['Record what was planted', onPlanting], ['Get seed, fertilizer or pest advice', go('crop_advisor')], ['Set a harvest day', go('harvest')], ['See barangays with crop problems', go('crop_health')]]],
+    ['Crops', [['Record what was planted', onPlanting], ['Get seed, fertilizer or pest advice', go('crop_advisor')], ['Report a pest, flood or complaint', go('field_reports')], ['Set a harvest day', go('harvest')], ['See barangays with crop problems', go('crop_health')]]],
     ['Seed and fertilizer', [['Give to a farmer', go('subsidies')], [isAdmin ? 'Check or add stock' : 'Check what is in stock', go('aid_stock')], ...(isAdmin ? [['See who already received', go('aid_history')], ['Plan a new giveaway', go('aid_programs')], ['Decide who goes first', go('aid_priority')]] as [string, () => void][] : [])]]
   ];
   return <section aria-labelledby="start-title" className="rounded-xl border border-gov-line bg-white p-4 sm:p-5">

@@ -8,6 +8,8 @@ export interface AidRules {
   checkHa: number;
   /** Farmers with more land than this cannot join. Empty means no limit. */
   maxFarmHa: number | null;
+  /** Nothing is given until the MAO approves the list. The database checks this too. */
+  needApproval: boolean;
   needRsbsa: boolean;
   needVerified: boolean;
   /** Assistance inside this many months counts against the priority. */
@@ -19,7 +21,7 @@ export interface AidRules {
   points: number[];
 }
 
-export const DEFAULT_RULES: AidRules = { maxPerFarmer: null, portions: 'whole', checkHa: 10, maxFarmHa: null, needRsbsa: false, needVerified: false, periodMonths: 12, repeatMonths: 6, shareBy: 'farmers', points: [40, 20, 15, 15, 10] };
+export const DEFAULT_RULES: AidRules = { maxPerFarmer: null, portions: 'whole', checkHa: 10, maxFarmHa: null, needApproval: false, needRsbsa: false, needVerified: false, periodMonths: 12, repeatMonths: 6, shareBy: 'farmers', points: [40, 20, 15, 15, 10] };
 
 const between = (value: unknown, low: number, high: number, fallback: number) => {
   const number = value === null || value === '' ? NaN : Number(value);
@@ -35,7 +37,7 @@ export function aidRules(saved?: Partial<AidRules> | null): AidRules {
     portions: old.portions === 'half' || old.portions === 'exact' ? old.portions : 'whole',
     checkHa: between(old.checkHa, 0.1, 10000, base.checkHa),
     maxFarmHa: optional(old.maxFarmHa),
-    needRsbsa: old.needRsbsa === true, needVerified: old.needVerified === true,
+    needApproval: old.needApproval === true, needRsbsa: old.needRsbsa === true, needVerified: old.needVerified === true,
     periodMonths: between(old.periodMonths, 1, 60, base.periodMonths), repeatMonths: between(old.repeatMonths, 1, 60, base.repeatMonths),
     shareBy: old.shareBy === 'need' || old.shareBy === 'none' ? old.shareBy : 'farmers',
     points: base.points.map((value, index) => between(old.points?.[index], 0, 100, value))

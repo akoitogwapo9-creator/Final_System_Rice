@@ -1,0 +1,115 @@
+import { useCallback, useEffect, useState } from 'react';
+import type { FormEvent } from 'react';
+import { cardCode, showCode } from '../data/farmerCard';
+import { KINDS } from '../data/fieldReports';
+import type { ReportKind } from '../data/fieldReports';
+import { harvestAdvice } from '../data/harvestAdvice';
+import { outlook } from '../data/outlook';
+import type { Day } from '../data/outlook';
+import { calculateCropGrowthStage } from '../data/riceVarieties';
+import { farmerText } from '../locales/farmer';
+import { supabaseClient } from '../utils/supabaseClient';
+import { smallPhoto } from '../utils/smallPhoto';
+
+interface Farm { id: string; name: string; label: string; barangay: string; area: number; variety: string | null; planted: string | null; water: string | null; lat: number | null; lng: number | null; rsbsa: string | null; farmer_verified: boolean; farm_verified: boolean; finished: boolean }
+interface Home { farms: Farm[]; assistance: { date: string | null; item: string | null; amount: string | null; season: string | null; receipt: string | null }[]; notices: { id: number; kind: string; title: string; body: string; source: string; valid_until: string | null; created_at: string; read: boolean }[]; reports: { id: string; kind: string; topic: string; notes: string; status: string; date: string; steps: { status: string; note: string; at: string }[] }[] }
+
+const KEY = 'silago_farmer_session';
+const read = (key: string) => { try { return sessionStorage.getItem(key) || ''; } catch { return ''; } };
+const keep = (value: string) => { try { if (value) sessionStorage.setItem(KEY, value); else sessionStorage.removeItem(KEY); } catch {} };
+const day = (value: string) => { const date = new Date(value); return Number.isNaN(date.getTime()) ? value : date.toLocaleDateString('en-PH', { dateStyle: 'medium', timeZone: 'Asia/Manila' }); };
+const field = 'mt-1 block w-full rounded border border-gov-line-strong bg-white px-3 py-3 text-base text-gov-ink';
+
+/** The farmer's own record. The database returns only what belongs to the card that signed in. */
+export function FarmerPage() {
+  const [language, setLanguage] = useState<'EN' | 'CEB'>(() => { try { return localStorage.getItem('silago_farmer_language') === 'EN' ? 'EN' : 'CEB'; } catch { return 'CEB'; } });
+  const [token, setToken] = useState(() => read(KEY));
+  const [card, setCard] = useState(() => { const code = cardCode(window.location.hash); return code ? showCode(code) : ''; });
+  const [home, setHome] = useState<Home | null>(null);
+  const [part, setPart] = useState<'farm' | 'notices' | 'assistance' | 'report'>('farm');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const t = (text: string) => farmerText(language, text);
+  const choose = (value: 'EN' | 'CEB') => { setLanguage(value); try { localStorage.setItem('silago_farmer_language', value); } catch {} };
+  const explain = (failed: { code?: string; message?: string }) => !navigator.onLine || /failed to fetch|networkerror/i.test(failed.message || '') ? 'You are offline. Connect to the internet, then try again.' : ['PGRST202', '42883'].includes(failed.code || '') ? 'The farmer page is not open yet. Please visit the office.' : failed.message || 'Try again.';
+  const load = useCallback(async (key: string) => {
+    const { data, error: failed } = await supabaseClient.rpc('farmer_home', { token: key });
+    if (failed) { setError(explain(failed)); if (failed.code === '42501') { keep(''); setToken(''); setHome(null); } } else { setHome(data); setError(''); }
+  }, []);
+  useEffect(() => { document.title = 'My farm, Silago Rice Registry'; }, []);
+  useEffect(() => { if (token) void load(token); }, [token, load]);
+  // The card number is taken out of the address bar once it is read.
+  useEffect(() => { if (window.location.hash) window.history.replaceState({}, '', window.location.pathname); }, []);
+  const signIn = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault(); const pin = String(new FormData(event.currentTarget).get('pin') || '').trim();
+    setBusy(true); setError('');
+    const { data, error: failed } = await supabaseClient.rpc('farmer_sign_in', { card, pin });
+    setBusy(false);
+    if (failed) setError(explain(failed)); else if (!data?.token) setError(data?.error || 'The card number or PIN is wrong.'); else { keep(data.token); setToken(data.token); }
+  };
+  const signOut = () => { void supabaseClient.rpc('farmer_sign_out', { token }).then(() => {}); keep(''); setToken(''); setHome(null); setPart('farm'); setCard(''); };
+  const unread = home?.notices.filter((notice) => !notice.read).length || 0;
+  const openPart = (value: typeof part) => { setPart(value); if (value === 'notices' && unread) void supabaseClient.rpc('farmer_read_notices', { token }).then(() => {}); };
+  const tabs = [['farm', 'My farm'], ['notices', 'Notices'], ['assistance', 'Assistance'], ['report', 'Report']] as const;
+  return <div className="min-h-screen bg-gov-canvas text-base text-gov-ink">
+    <header className="bg-gov-forest text-white"><div className="mx-auto flex max-w-3xl flex-wrap items-center justify-between gap-3 px-4 py-4"><div><h1 className="text-xl font-bold">{t('My farm')}</h1><p className="text-sm text-white/80">Municipal Agriculture Office, Silago</p></div>
+      <div className="flex items-center gap-2 text-sm" role="group" aria-label="Language">{(['CEB', 'EN'] as const).map((value) => <button key={value} type="button" aria-pressed={language === value} className={`min-h-10 cursor-pointer rounded px-3 font-semibold ${language === value ? 'bg-white text-gov-ink' : 'border border-white/50'}`} onClick={() => choose(value)}>{value === 'CEB' ? 'Bisaya' : 'English'}</button>)}</div></div></header>
+    <main className="mx-auto max-w-3xl space-y-5 px-4 py-6">
+      {error && <p role="alert" className="rounded-lg border border-red-300 bg-red-50 p-4 font-semibold text-red-900">{t(error)}</p>}
+      {!token ? <form onSubmit={signIn} className="space-y-4 rounded-lg border border-gov-line bg-white p-5"><h2 className="text-xl font-bold">{t('Sign in with your farmer card')}</h2>
+        <label className="block font-semibold">{t('Card number')}<input required value={card} onChange={(event) => setCard(event.target.value)} autoComplete="off" autoCapitalize="characters" placeholder="ABCDE-23456" className={`${field} uppercase`} /></label>
+        <label className="block font-semibold">{t('PIN')}<input name="pin" type="password" inputMode="numeric" required minLength={6} maxLength={6} autoComplete="off" className={field} /></label>
+        <button className="gov-btn gov-btn-primary min-h-12 w-full text-base" disabled={busy}>{t(busy ? 'Opening…' : 'Open my record')}</button>
+        <p>{t('The card number is on your card. The PIN is on the paper given with it. No card yet? Ask your field technician or visit the Municipal Agriculture Office.')}</p><p className="font-semibold">{t('Never tell anyone your PIN. The office will never ask for it.')}</p></form> :
+      !home ? !error && <p role="status">{t('Loading…')}</p> : <>
+        <p className="text-2xl font-bold">{home.farms[0].name}</p>
+        <nav aria-label="My record" className="grid grid-cols-2 gap-2 sm:grid-cols-4">{tabs.map(([value, name]) => <button key={value} type="button" aria-pressed={part === value} className={`gov-btn min-h-12 justify-center text-base ${part === value ? 'gov-btn-primary' : 'gov-btn-secondary'}`} onClick={() => openPart(value)}>{t(name)}{value === 'notices' && unread > 0 && ` (${unread})`}</button>)}</nav>
+        {part === 'farm' && home.farms.map((farm) => <FarmBox key={farm.id} farm={farm} t={t} language={language} />)}
+        {part === 'farm' && <p>{t('Something wrong? Send a complaint under Report.')}</p>}
+        {part === 'notices' && <ul aria-label={t('Notices')} className="space-y-3">{!home.notices.length && <li>{t('No notice yet.')}</li>}{home.notices.map((notice) => <li key={notice.id} className="rounded-lg border border-gov-line bg-white p-4"><strong className="text-lg">{notice.title}</strong>{!notice.read && <span className="ml-2 rounded bg-amber-100 px-2 py-0.5 text-sm font-semibold text-amber-950">{t('New')}</span>}<p className="mt-1 whitespace-pre-wrap">{notice.body}</p><p className="mt-2 text-sm text-gov-muted">{day(notice.created_at)}{notice.source && `. ${t('From')}: ${notice.source}`}{notice.valid_until && `. ${t('Good until')} ${day(notice.valid_until)}`}</p></li>)}</ul>}
+        {part === 'assistance' && <section aria-label={t('Assistance')} className="rounded-lg border border-gov-line bg-white p-4">{!home.assistance.length ? <p>{t('No assistance is recorded yet.')}</p> : <ul className="divide-y divide-gov-line">{home.assistance.map((row, index) => <li key={index} className="py-3"><strong>{row.item || t('Assistance')}{row.amount && `, ${row.amount}`}</strong><span className="block text-sm text-gov-muted">{row.date ? day(row.date) : t('Not recorded')}{row.season && `, ${row.season}`}{row.receipt && `. ${t('Receipt')} ${row.receipt}`}</span></li>)}</ul>}<p className="mt-3 text-sm">{t('Tell the office if an item here was not received or the amount is wrong.')}</p></section>}
+        {part === 'report' && <SendReport farms={home.farms} token={token} t={t} explain={explain} onSent={() => load(token)} reports={home.reports} />}
+        <button type="button" className="gov-btn gov-btn-secondary min-h-11" onClick={signOut}>{t('Sign out')}</button></>}
+      <p><a href="/" className="font-semibold text-gov-green underline">{t('Back to the main page')}</a></p></main></div>;
+}
+
+function FarmBox({ farm, t, language }: { farm: Farm; t: (text: string) => string; language: 'EN' | 'CEB' }) {
+  const [days, setDays] = useState<Day[] | null>(null);
+  const [state, setState] = useState('');
+  const growth = farm.planted && !farm.finished ? calculateCropGrowthStage(farm.planted, farm.variety || '') : null;
+  const left = growth && growth.stage !== 'N/A' ? Math.round((Date.parse(growth.estimatedHarvestDate) - Date.parse(new Date(Date.now() + 28800000).toISOString().slice(0, 10))) / 86400000) : null;
+  const check = async () => { setState('Checking…'); try { setDays(await outlook(Number(farm.lat), Number(farm.lng))); setState(''); } catch { setState('The forecast could not be loaded. Try again later.'); } };
+  const facts = [['Area', farm.area ? `${farm.area} ha` : ''], ['Variety', farm.variety], ['Planted', farm.planted && day(farm.planted)], ['Crop stage', farm.finished ? t('Harvested or finished') : growth && t(growth.stage)], ['Expected harvest', left !== null ? day(growth!.estimatedHarvestDate) : ''], ['Days left', left !== null ? Math.max(0, left) : '']];
+  return <section aria-label={farm.label} className="space-y-4 rounded-lg border border-gov-line bg-white p-4 sm:p-5"><div><h2 className="text-lg font-bold">{farm.label}, {farm.barangay}</h2><p className={farm.farm_verified ? 'text-emerald-800' : 'text-amber-900'}>{t(farm.farm_verified ? 'Verified by the MAO' : 'Waiting for the MAO to verify')}</p></div>
+    <dl className="grid grid-cols-2 gap-4">{facts.map(([name, value]) => <div key={String(name)}><dt className="text-sm text-gov-muted">{t(String(name))}</dt><dd className="font-semibold">{value === '' || value === null || value === undefined ? t('Not recorded') : value}</dd></div>)}</dl>
+    {!!farm.lat && !!farm.lng && <div className="border-t border-gov-line pt-4"><h3 className="font-bold">{t('Weather and harvest')}</h3>{!days ? <button type="button" className="gov-btn gov-btn-secondary mt-2 min-h-11" disabled={state === 'Checking…'} onClick={() => void check()}>{t(state === 'Checking…' ? state : 'Check the 7-day weather')}</button> : <>{left !== null && <p className="mt-2 rounded-md bg-gov-green-soft p-3">{harvestAdvice(left, days, language).text}</p>}<ul className="mt-2 divide-y divide-gov-line">{days.map((item) => <li key={item.date} className="flex justify-between py-2"><span>{day(item.date)}</span><span className={item.rain >= 20 ? 'font-bold text-red-800' : ''}>{Math.round(item.rain)} {t('mm rain')}, {Math.round(item.heat)}°C</span></li>)}</ul></>}
+      {state && state !== 'Checking…' && <p role="alert" className="mt-2">{t(state)}</p>}<p className="mt-2 text-sm text-gov-muted">{t('This is a computer forecast from Open-Meteo, not a PAGASA warning. Follow PAGASA and the MDRRMO during storms.')}</p></div>}</section>;
+}
+
+function SendReport({ farms, token, t, explain, onSent, reports }: { farms: Farm[]; token: string; t: (text: string) => string; explain: (failed: { code?: string; message?: string }) => string; onSent: () => Promise<void>; reports: Home['reports'] }) {
+  const [kind, setKind] = useState<ReportKind>('Pest or disease');
+  const [photo, setPhoto] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState('');
+  const [error, setError] = useState('');
+  const today = new Date(Date.now() + 28800000).toISOString().slice(0, 10);
+  const send = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault(); const form = event.currentTarget, data = new FormData(form), text = (name: string) => String(data.get(name) || '').trim();
+    setBusy(true); setMessage(''); setError('');
+    const { error: failed } = await supabaseClient.rpc('farmer_report', { token, report_kind: kind, parcel: text('farm'), report_topic: text('topic'), report_notes: text('notes'), report_date: text('date') || today, report_area: text('area') ? Number(text('area')) : null, photo: photo || null });
+    setBusy(false);
+    if (failed) { setError(explain(failed)); return; }
+    form.reset(); setPhoto(''); setMessage('Sent. You will see the answer here and in Notices.'); await onSent();
+  };
+  return <><form onSubmit={send} className="space-y-4 rounded-lg border border-gov-line bg-white p-4 sm:p-5">
+    <fieldset><legend className="font-semibold">{t('What do you want to report?')}</legend><div className="mt-2 grid grid-cols-3 gap-2">{(['Pest or disease', 'Flood', 'Complaint'] as const).map((value) => <button key={value} type="button" aria-pressed={kind === value} className={`gov-btn min-h-12 justify-center ${kind === value ? 'gov-btn-primary' : 'gov-btn-secondary'}`} onClick={() => setKind(value)}>{t(value)}</button>)}</div></fieldset>
+    <label className="block font-semibold">{t('Which farm?')}<select name="farm" className={field}>{farms.map((farm) => <option key={farm.id} value={farm.id}>{farm.label}, {farm.barangay}</option>)}</select></label>
+    <label className="block font-semibold">{t('About')}<select key={kind} name="topic" className={field}>{KINDS[kind].topics.map((name) => <option key={name} value={name}>{t(name)}</option>)}</select></label>
+    <label className="block font-semibold">{t('What happened?')}<textarea name="notes" required minLength={5} maxLength={2000} rows={4} className={field} /></label>
+    <div className="grid gap-4 sm:grid-cols-2"><label className="block font-semibold">{t('Date')}<input name="date" type="date" max={today} defaultValue={today} className={field} /></label>{kind !== 'Complaint' && <label className="block font-semibold">{t('Area affected (ha), if you know')}<input name="area" type="number" min="0" max="9999" step="0.01" inputMode="decimal" className={field} /></label>}</div>
+    <label className="block font-semibold">{t('Photo (optional)')}<input type="file" accept="image/*" className="mt-1 block w-full" onChange={(event) => { const file = event.target.files?.[0]; setPhoto(''); setError(''); if (file) smallPhoto(file).then(setPhoto).catch((reason) => setError(reason.message)); }} /></label>
+    {photo && <img src={photo} alt="" className="max-h-48 rounded border border-gov-line" />}
+    {error && <p role="alert" className="font-semibold text-red-800">{t(error)}</p>}{message && <p role="status" className="font-semibold text-emerald-900">{t(message)}</p>}
+    <button className="gov-btn gov-btn-primary min-h-12 w-full text-base" disabled={busy}>{t(busy ? 'Sending…' : 'Send to the office')}</button></form>
+    <section aria-label={t('My reports')} className="rounded-lg border border-gov-line bg-white p-4 sm:p-5"><h2 className="text-lg font-bold">{t('My reports')}</h2>{!reports.length ? <p className="mt-2">{t('You have not sent a report.')}</p> : <ul className="divide-y divide-gov-line">{reports.map((report) => <li key={report.id} className="py-3"><strong>{t(report.topic)}</strong>, {t(report.status)}<span className="block text-sm text-gov-muted">{day(report.date)}</span>{report.steps.filter((step) => step.note).map((step) => <p key={step.at} className="mt-1">{t(step.status)}: {step.note}</p>)}</li>)}</ul>}</section></>;
+}

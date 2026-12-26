@@ -1,3 +1,8 @@
+import { farmsGeoJson, LAYER_NOTE, layerValues, MAP_LAYERS } from '../data/mapLayers';
+import type { LayerData, MapLayer } from '../data/mapLayers';
+import { outlook } from '../data/outlook';
+import { loadReports } from '../utils/fieldService';
+import { loadDistribution } from '../utils/officeDistribution';
 import { FacilityEditor } from '../components/FacilityEditor';
 import { farmLabel } from '../data/officeRegistry';
 import { formatRegistryName } from '../data/registryPreferences';
@@ -397,6 +402,9 @@ export const MapView: React.FC<MapViewProps> = ({
 
   // View & Heatmap state
   const [mapDisplayMode, setMapDisplayMode] = useState<MapDisplayMode>('markers');
+  const [mapLayer, setMapLayer] = useState<MapLayer>('');
+  const [layerData, setLayerData] = useState<LayerData | null>(null);
+  const [layerError, setLayerError] = useState('');
   const [heatMetric, setHeatMetric] = useState<HeatMetric>('area');
   const [currentZoom, setCurrentZoom] = useState<number>(registryPreferences.mapZoom);
   const [isHudExpanded, setIsHudExpanded] = useState(false);
@@ -1135,6 +1143,23 @@ export const MapView: React.FC<MapViewProps> = ({
     geoJsonLayerRef.current = geoJsonLayer;
   }, [showBoundariesLayer, showBarangayLabels, selectedBarangay, getBarangayStyle, customBarangayStyles, canAccessBarangay, barangayProfiles]);
 
+  // One question at a time colors the farms. Its records are read only when it is chosen.
+  useEffect(() => {
+    setLayerData(null); setLayerError('');
+    if (!mapLayer) return;
+    let active = true;
+    const center = filteredParcels.find((parcel) => parcel.lat && parcel.lng);
+    const empty: LayerData = { releases: [], reports: [], days: [] };
+    (mapLayer === 'seed' || mapLayer === 'fertilizer' ? loadDistribution(true).then((releases) => ({ ...empty, releases })) :
+      mapLayer === 'pest' || mapLayer === 'flood' ? loadReports().then((reports) => { if (!reports) throw new Error('missing'); return { ...empty, reports }; }) :
+      mapLayer === 'weather' ? (center ? outlook(center.lat, center.lng).then((days) => ({ ...empty, days })) : Promise.resolve(empty)) : Promise.resolve(empty))
+      .then((data) => { if (active) setLayerData(data); }).catch((reason) => { if (active) setLayerError(reason?.message === 'missing' ? 'Not turned on yet. Run the newest SUPABASE_UPDATE.sql.' : 'These records could not be loaded.'); });
+    return () => { active = false; };
+  }, [mapLayer]);
+  const layerColors = useMemo(() => mapLayer && layerData ? layerValues(mapLayer, filteredParcels, layerData) : null, [mapLayer, layerData, filteredParcels]);
+  const layerLegend = useMemo(() => { const groups = new Map<string, { color: string; count: number }>(); layerColors?.forEach(({ label, color }) => groups.set(label, { color, count: (groups.get(label)?.count || 0) + 1 })); return [...groups]; }, [layerColors]);
+  const saveGeoJson = () => { const url = URL.createObjectURL(new Blob([JSON.stringify(farmsGeoJson(filteredParcels))], { type: 'application/geo+json' })), link = document.createElement('a'); link.href = url; link.download = 'silago-rice-farms.geojson'; link.click(); window.setTimeout(() => URL.revokeObjectURL(url), 1000); };
+
   // Generate weighted GIS Heatmap data points
   const heatPointsData = useMemo(() => {
     if (filteredParcels.length === 0) return [];
@@ -1316,7 +1341,7 @@ export const MapView: React.FC<MapViewProps> = ({
     const group = farmerLocationsGroupRef.current;
     if (!group) return;
     group.clearLayers();
-    if (!showFarmerLocations) return;
+    if (!showFarmerLocations || mapLayer) return; // These circles would cover the chosen colors.
     const seen = new Set<string>();
     filteredParcels.forEach((parcel) => {
       const location = sanitizeSilagoCoordinates(parcel.lat, parcel.lng, parcel.barangay, parcel.tagNumber);
@@ -1334,7 +1359,7 @@ export const MapView: React.FC<MapViewProps> = ({
         .bindTooltip(`<strong>${escapeHtml(formatRegistryName(parcel.raiserName, registryPreferences.uppercaseNames))}</strong><br/>Registered farmer · Brgy. ${escapeHtml(parcel.barangay)}`, { sticky: true })
         .on('click', (event) => { L.DomEvent.stopPropagation(event); handleSelectParcelFromMap(parcel); });
     });
-  }, [filteredParcels, showFarmerLocations, handleSelectParcelFromMap, registryPreferences.uppercaseNames]);
+  }, [filteredParcels, showFarmerLocations, mapLayer, handleSelectParcelFromMap, registryPreferences.uppercaseNames]);
 
   // REQUIREMENT 1 & 2: CLEAN GPS LOCATION PINPOINT (MOCK RECTANGLES AND FLOATING PILLS REMOVED)
   useEffect(() => {
@@ -1446,7 +1471,8 @@ export const MapView: React.FC<MapViewProps> = ({
         iconAnchor: [16, 40]
       });
 
-      const pinMarker = L.marker([lat, lng], { icon: gpsMarkerIcon, zIndexOffset: isSelected ? 1000 : 100 }).addTo(markersGroup);
+      const tone = layerColors?.get(parcel.tagNumber);
+      const pinMarker = (tone ? L.circleMarker([lat, lng], { radius: isSelected ? 10 : 7, color: isSelected ? '#1d4ed8' : '#ffffff', weight: isSelected ? 3 : 1.5, fillColor: tone.color, fillOpacity: 0.95 }) : L.marker([lat, lng], { icon: gpsMarkerIcon, zIndexOffset: isSelected ? 1000 : 100 })).addTo(markersGroup);
 
       pinMarker.on('click', (e) => {
         L.DomEvent.stopPropagation(e);
@@ -1458,7 +1484,7 @@ export const MapView: React.FC<MapViewProps> = ({
           <div style="font-weight: 900; color: #2563eb; font-size: 12px;">${escapeHtml(farmLabel(parcel))} · ${escapeHtml(parcel.tagNumber)}</div>
           <div style="font-weight: 800; color: #0f172a; margin-top: 1px;">${escapeHtml(formatRegistryName(parcel.raiserName, registryPreferences.uppercaseNames))}</div>
           <div style="color: #475569; font-size: 10.5px;">📍 Brgy. ${escapeHtml(parcel.barangay)} &bull; <strong>${getParcelAreaHa(parcel) > 0 ? `${getParcelAreaHa(parcel).toFixed(registryPreferences.areaPrecision)} ha` : 'Area not recorded'}</strong></div>
-          <div style="font-size: 10px; color: #16a34a; font-weight: 700; margin-top: 2px;">🌾 ${escapeHtml(parcel.breed)}</div>
+          <div style="font-size: 10px; color: #16a34a; font-weight: 700; margin-top: 2px;">🌾 ${escapeHtml(parcel.breed)}</div>${tone ? `<div style="font-weight:700">${escapeHtml(tone.label)}</div>` : ''}
         </div>`,
         { sticky: true }
       );
@@ -1484,7 +1510,7 @@ export const MapView: React.FC<MapViewProps> = ({
         );
       }
     });
-  }, [filteredParcels, activeCardTag, selectedParcelForDrawer, hoveredParcelTag, mapDisplayMode, showParcelsLayer, handleSelectParcelFromMap, registryPreferences.uppercaseNames, registryPreferences.areaPrecision]);
+  }, [filteredParcels, activeCardTag, selectedParcelForDrawer, hoveredParcelTag, mapDisplayMode, showParcelsLayer, layerColors, handleSelectParcelFromMap, registryPreferences.uppercaseNames, registryPreferences.areaPrecision]);
 
   // Measurement Tool Visualization
   useEffect(() => {
@@ -2075,6 +2101,9 @@ export const MapView: React.FC<MapViewProps> = ({
                       </button>
                     </div>
 
+                    <label className="block text-xs font-bold">Color the farms by
+                      <select value={mapLayer} onChange={(event) => { setMapLayer(event.target.value as MapLayer); setShowParcelsLayer(true); if (mapDisplayMode === 'heatmap') setMapDisplayMode('markers'); setShowMapLegend(true); }} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-800 px-2 py-2 text-xs text-white">{Object.entries(MAP_LAYERS).map(([value, name]) => <option key={value} value={value}>{name}</option>)}</select></label>
+                    <button type="button" onClick={saveGeoJson} disabled={!filteredParcels.length} className="text-xs font-semibold text-emerald-300 hover:underline">Save these farms as GeoJSON ({filteredParcels.length})</button>
                     {/* Filter Selectors: Ecosystem & Barangay */}
                     <div className="grid grid-cols-2 gap-2 text-xs">
                       <div>
@@ -2377,6 +2406,7 @@ export const MapView: React.FC<MapViewProps> = ({
                   </button>
                 </div>
 
+                {mapLayer && <div aria-label="Colors on the map" className="mb-3 space-y-1.5 border-b border-slate-800 pb-3 text-xs"><strong className="block">{MAP_LAYERS[mapLayer]}</strong>{layerError ? <p role="alert">{layerError}</p> : !layerColors ? <p role="status">Loading…</p> : layerLegend.map(([label, group]) => <div key={label} className="flex items-center gap-2"><span className="h-3 w-3 shrink-0 rounded-full border border-white" style={{ background: group.color }} />{label} ({group.count})</div>)}{LAYER_NOTE[mapLayer] && <p className="text-slate-300">{LAYER_NOTE[mapLayer]}</p>}</div>}
                 <div className="space-y-2 text-[11px] text-slate-300">
                   <div className="flex items-center gap-2.5">
                     <span className="w-3.5 h-3 rounded-xs border border-emerald-400 bg-emerald-500/30 shrink-0" />

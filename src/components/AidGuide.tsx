@@ -6,15 +6,15 @@ const GUIDES: Record<Page, { steps: string[]; fair: string }> = {
     fair: 'Turn on “Show on the landing page” so every farmer can see the item, amount, day and place. Names stay private.'
   },
   aid_stock: {
-    steps: ['Add each delivery when it reaches the office.', 'Check “Is the stock enough?” before you announce a release day.', 'Do not subtract by hand. Each saved release lowers the stock.', 'Click See in and out on an item to see its deliveries and who received it. A wrong delivery can be deleted there.'],
+    steps: ['Add each delivery when it reaches the office, with its supplier, batch and expiry if you have them.', 'Check “Is the stock enough?” before you announce a release day.', 'Do not subtract by hand. Each saved release lowers the stock.', 'Click See in and out on an item to see its deliveries and who received it. A wrong delivery can be deleted there.'],
     fair: 'Every delivery and release is listed below with the staff who recorded it. Print the inventory and compare it with the actual count.'
   },
   aid_priority: {
-    steps: ['Choose the program and click Prioritize. The list uses the stock on hand and gives each barangay a fair share.', 'Read “Give first”. Each line shows the amount and the reason.', 'Settle the names under “Check first”, such as a very large farm area.', 'Click Change only when the rules are not enough. Your name and reason are saved.', 'Print the list and have the MAO sign it. Then save each release in Give.'],
+    steps: ['Choose the program and click Prioritize. The list uses the stock on hand and gives each barangay a fair share.', 'Read “Give first”. Each line shows the amount and the reason.', 'Settle the names under “Check first”, such as a very large farm area.', 'Click Change only when the rules are not enough. Your name and reason are saved.', 'Approve the list at the bottom of the page, or return it with a note. Then save each release in Give.'],
     fair: 'Every farmer gets points from the same rules. Name, sex, age and barangay do not add points. Open “How is the order decided?” to show anyone the rules.'
   },
   subsidies: {
-    steps: ['Answer the waiting requests first, if there are any.', 'Choose what you are giving.', 'Find the farmer and click Give. Read the warning if one appears.', 'Have the farmer sign the receipt, then type its number and save. Click Next to open the following farmer.'],
+    steps: ['Answer the waiting requests first, if there are any.', 'Choose what you are giving.', 'Scan the farmer card or find the name, then click Give. Read the warning if one appears.', 'Have the farmer sign the receipt, then type its number and save. Click Next to open the following farmer.'],
     fair: 'A farmer who already received from the program is blocked. The same input in the same season needs approval from the Central Admin. If one person has two records, what either record received counts for both.'
   },
   aid_history: {

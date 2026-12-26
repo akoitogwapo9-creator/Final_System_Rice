@@ -11,6 +11,7 @@ import { loadDistribution, printOfficeDocument } from '../utils/officeDistributi
 import type { DistributionEntry, StockItem } from '../utils/officeDistribution';
 import { savePriorityChange } from '../utils/priorityChanges';
 import type { FarmParcel, GovernmentSubsidyProgram } from '../types';
+import { ListApproval } from './ListApproval';
 import { AidRulesForm, rulesInWords } from './AidRulesForm';
 import { amountText, DistributionSummary } from './DistributionSummary';
 import { OfficeModalHeader, OfficePanel, OFFICE_INPUT_CLASS } from './OfficeFormPrimitives';
@@ -185,6 +186,7 @@ export function AidPriority({ program, picker, parcels, sources, stock, changes,
               {row.status !== 'Received' && <button type="button" aria-label={`Change the place of ${row.parcel.raiserName}`} className="gov-btn gov-btn-secondary whitespace-nowrap" onClick={() => startChange(row)}>{row.stop ? 'Settle this' : 'Change'}</button>}</div></td>
           </tr>)}</tbody></table></div>}
       </OfficePanel></>}
+    {open && program.category !== 'Cash / Voucher' && <ListApproval program={program.id} rows={rows.filter((row) => row.status === 'Suggested')} required={rules.needApproval} />}
     {editing && <Dialog title="Rules of this program" subtitle={program.title} onClose={() => setEditing(false)}><AidRulesForm rules={rules} onClose={() => setEditing(false)} onSave={(next) => { onRules(next); setEditing(false); }} /></Dialog>}
     {changing && <Dialog title={changing.parcel.raiserName} subtitle={program.title} onClose={() => setChanging(null)}><form onSubmit={saveChange} className="space-y-4 text-sm">
       <p>Now: <strong>{changing.level}</strong>, {statusName(changing.status).toLowerCase()}, {changing.score} points.{changing.hold && ' ' + changing.hold}</p>

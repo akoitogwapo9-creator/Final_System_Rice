@@ -25,6 +25,9 @@ import { DaLogo, SilagoSeal, BagOngSilagoLogo, OfficialSealsTrio } from './compo
 import { DashboardView } from './views/DashboardView';
 import { LftDashboardView } from './views/LftDashboardView';
 import { MapView } from './views/MapView';
+import { FieldReportsView } from './views/FieldReportsView';
+import { NoticesView } from './views/NoticesView';
+import { FarmerPage } from './views/FarmerPage';
 import { GisMeasureView } from './views/GisMeasureView';
 import { DatabaseView } from './views/DatabaseView';
 import { SubsidiesView } from './views/SubsidiesView';
@@ -275,7 +278,7 @@ const AppContent: React.FC = () => {
         } else if (tabParam === 'evaluation' && currentUser) {
           setActiveTab('evaluation');
           setViewMode('portal');
-        } else if (tabParam && ['dashboard', 'lft_dashboard', 'brgy_dashboard', 'map', 'gis_measure', 'eartags', 'subsidies', 'reports', 'accounts', 'photos', 'settings', 'legal_decrees', 'barangays', 'account', 'registry_form', 'harvest', 'crop_health', 'crop_advisor', 'activity', 'messages', 'aid_programs', 'aid_priority', 'aid_stock', 'aid_history'].includes(tabParam)) {
+        } else if (tabParam && ['dashboard', 'lft_dashboard', 'brgy_dashboard', 'map', 'gis_measure', 'eartags', 'subsidies', 'reports', 'accounts', 'photos', 'settings', 'legal_decrees', 'barangays', 'account', 'registry_form', 'harvest', 'crop_health', 'crop_advisor', 'field_reports', 'notices', 'activity', 'messages', 'aid_programs', 'aid_priority', 'aid_stock', 'aid_history'].includes(tabParam)) {
           if (!currentUser && !PUBLIC_PORTAL_TABS.includes(tabParam as PortalTab)) {
             setIsLoginModalOpen(true);
             setViewMode('landing');
@@ -459,6 +462,8 @@ const AppContent: React.FC = () => {
       case 'registry_form': return 'Form Customization';
       case 'landing_cms': return 'Landing Page';
       case 'harvest': return 'Ready for Harvest';
+      case 'field_reports': return 'Field Reports';
+      case 'notices': return 'Notices and Guides';
       case 'crop_health': return 'Barangay Crop Health';
       case 'crop_advisor': return 'Crop Advisor';
       case 'activity': return 'Activity Log';
@@ -921,6 +926,8 @@ const AppContent: React.FC = () => {
 
               {activeTab === 'harvest' && currentUser && <HarvestReadyView onSelectParcel={(parcel) => setSelectedParcel(parcel)} />}
               {activeTab === 'crop_health' && currentUser && <CropHealthView onOpenHarvest={() => setActiveTab('harvest')} />}
+              {activeTab === 'field_reports' && currentUser && <FieldReportsView key={currentUser.id || currentUser.username} />}
+              {activeTab === 'notices' && currentUser && <NoticesView key={currentUser.id || currentUser.username} />}
               {activeTab === 'crop_advisor' && currentUser && <CropAdvisorView key={currentUser.id || currentUser.username} farm={adviceFarm} />}
               {activeTab === 'activity' && currentUser && <div className="space-y-6"><ActivityLogView />{isCentralAdmin && <OfficeAuditView />}</div>}
               {activeTab === 'messages' && currentUser && <MessagesView box={messageBox} />}
@@ -1138,6 +1145,7 @@ function PublicHome() {
 
 export function App() {
   if (window.location.pathname.replace(/\/$/, '') === '/welcome') return <PublicHome/>;
+  if (window.location.pathname.replace(/\/$/, '') === '/farmer') return <FarmerPage />;
   if (isPasswordRecoveryLocation) return <PasswordRecoveryPage />;
   return <AppProvider syncPortalNavigation><AppContent /></AppProvider>;
 }

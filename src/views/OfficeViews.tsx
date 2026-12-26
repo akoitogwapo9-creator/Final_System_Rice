@@ -1,3 +1,6 @@
+import { HarvestWeather } from '../components/HarvestWeather';
+import { harvestMonths } from '../data/harvestAdvice';
+import { calculateCropGrowthStage } from '../data/riceVarieties';
 import { RecordChanges } from '../components/RecordChanges';
 import { useEffect, useMemo, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
@@ -37,6 +40,7 @@ export function HarvestReadyView({ onSelectParcel }: { onSelectParcel: (parcel: 
   const [editing, setEditing] = useState('');
   const [error, setError] = useState('');
   const rows = useMemo(() => harvestRegistry(parcels), [parcels]);
+  const months = useMemo(() => harvestMonths(parcels.flatMap((parcel) => { const growth = calculateCropGrowthStage(parcel.plantingDate, parcel.variety || parcel.breed), crop = currentCrop(parcel); return growth.stage === 'N/A' || crop && (crop.actualHarvestDate || crop.productionStatus !== 'Standing Crop') ? [] : [{ date: growth.estimatedHarvestDate, barangay: parcel.barangay, area: Number(parcel.areaHa || parcel.weightKg || 0) }]; })), [parcels]);
   const statusOf = (row: typeof rows[number]) => row.upcoming ? 'Scheduled' : row.status;
   const text = query.trim().toLowerCase();
   const visible = rows.filter((row) => (!filter || statusOf(row) === filter) &&
@@ -72,6 +76,8 @@ export function HarvestReadyView({ onSelectParcel }: { onSelectParcel: (parcel: 
     {error && <p role="alert" className="text-sm text-red-800">{error}</p>}
     <OfficeKpiStrip items={[{ label: 'Near harvest', value: rows.length, note: 'Fields to watch' }, { label: 'Scheduled', value: count('Scheduled'), note: 'With a harvest day' },
       { label: 'Due soon', value: count('Due'), note: 'Within 14 days' }, { label: 'Overdue', value: count('Overdue'), note: 'Past the estimated date' }]} />
+    <HarvestWeather rows={rows} />
+    {months.length > 0 && <details className="rounded-lg border border-gov-line bg-white p-4 text-sm"><summary className="cursor-pointer font-semibold text-gov-green">Harvest calendar by month</summary><div className="mt-3 overflow-x-auto"><table className="w-full min-w-[520px] text-left"><thead><tr>{['Month', 'Farms', 'Area (ha)', 'Barangays'].map((name) => <th key={name} scope="col" className="p-2">{name}</th>)}</tr></thead><tbody>{months.map((row) => <tr key={row.month} className="border-t border-gov-line"><th scope="row" className="p-2">{new Date(row.month + '-01T00:00:00Z').toLocaleDateString('en-PH', { month: 'long', year: 'numeric', timeZone: 'UTC' })}</th><td className="p-2">{row.farms}</td><td className="p-2">{row.area}</td><td className="p-2">{row.places.join(', ')}</td></tr>)}</tbody></table></div><p className="mt-2 text-gov-muted">Every standing crop with a planting date, from its variety’s usual number of days.</p></details>}
     <OfficePanel title="Harvest registry" noPadding rightContent={<>
       <input type="search" aria-label="Search harvest registry" placeholder="Farmer, parcel, barangay or buyer" value={query} onChange={(event) => setQuery(event.target.value)} className={`${OFFICE_INPUT_CLASS} sm:w-72`} />
       <select aria-label="Harvest status" value={filter} onChange={(event) => setFilter(event.target.value)} className={`${OFFICE_SELECT_CLASS} sm:w-44`}><option value="">All statuses</option>{['Scheduled', 'Overdue', 'Due', 'Ripening'].map((status) => <option key={status}>{status}</option>)}</select></>}>

@@ -6,6 +6,8 @@ export interface StockItem {
   category: 'Seed' | 'Fertilizer';
   unit: 'kg' | 'bag' | 'pack' | 'L';
   quantity: number;
+  /** Warn when this much or less is left. Empty means a fifth of what was delivered. */
+  low_at?: number | null;
 }
 
 export interface DistributionDraft extends StockItem {
@@ -20,6 +22,7 @@ export interface DistributionDraft extends StockItem {
   recipient?: string;
   /** Set only when the Central Admin approves a second release of the same input in a season. */
   repeat_approved?: boolean;
+  supplier?: string; batch_no?: string; expires_on?: string; brand?: string; nutrients?: string;
 }
 
 export interface DistributionEntry extends DistributionDraft {
@@ -92,6 +95,7 @@ export async function submitDistribution(entry: DistributionDraft) {
     const { repeat_approved: _approved, ...rest } = entry;
     ({ error } = await supabaseClient.from('registry_distribution').insert(rest));
   }
+  if (entry.entry_type === 'Restock' && (error?.code === 'PGRST204' || error?.code === '42703')) throw new Error('Supplier, batch and expiry are not turned on yet. Run the newest SUPABASE_UPDATE.sql once, or clear those boxes and save again.');
   if (error?.code === '23505') {
     const existing = await supabaseClient.from('registry_distribution').select('id').eq('id', entry.id).maybeSingle();
     if (existing.data) return;

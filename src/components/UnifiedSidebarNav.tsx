@@ -1,3 +1,4 @@
+import { newReportCount } from '../utils/fieldService';
 import React, { useState } from 'react';
 import { PortalTab } from '../types';
 import { useApp } from '../context/AppContext';
@@ -54,6 +55,8 @@ export const UnifiedSidebarNav: React.FC<UnifiedSidebarNavProps> = ({
   unreadMessages = 0
 }) => {
   const { t, parcels } = useApp();
+  const [newReports, setNewReports] = React.useState(0);
+  React.useEffect(() => { if (!isAuthenticated) return; const load = () => { if (!document.hidden) void newReportCount().then(setNewReports); }; load(); const timer = setInterval(load, 120000); return () => clearInterval(timer); }, [isAuthenticated, activeTab]);
   const readyCount = React.useMemo(() => harvestBoard(parcels).filter((row) => row.status !== 'Ripening').length, [parcels]);
   const [navSearchQuery, setNavSearchQuery] = useState('');
   React.useEffect(() => { document.querySelector('.portal-sidebar [aria-current="page"]')?.scrollIntoView({ block: 'nearest' }); }, [activeTab]);
@@ -89,6 +92,8 @@ export const UnifiedSidebarNav: React.FC<UnifiedSidebarNavProps> = ({
           { id: 'harvest', tab: 'harvest' as PortalTab, label: 'Ready for Harvest', icon: CalendarCheck, badge: readyCount || undefined },
           { id: 'crop_health', tab: 'crop_health' as PortalTab, label: 'Barangay Crop Health', icon: Shield },
           { id: 'crop_advisor', tab: 'crop_advisor' as PortalTab, label: 'Crop Advisor', icon: Sprout },
+          { id: 'field_reports', tab: 'field_reports' as PortalTab, label: 'Field Reports', icon: ClipboardCheck, badge: newReports || undefined },
+          { id: 'notices', tab: 'notices' as PortalTab, label: 'Notices and Guides', icon: FileText },
           { id: 'messages', tab: 'messages' as PortalTab, label: 'Messages', icon: MessageSquare, badge: unreadMessages || undefined },
           { id: 'activity', tab: 'activity' as PortalTab, label: 'Activity Log', icon: Activity }
         ]
@@ -173,16 +178,16 @@ export const UnifiedSidebarNav: React.FC<UnifiedSidebarNavProps> = ({
   const menuGroups = [
     { title: 'Overview', tabs: ['dashboard', 'lft_dashboard'] },
     { title: 'Farmers and farms', tabs: ['eartags', 'map'] },
-    { title: 'Crops', tabs: ['crop_advisor', 'harvest', 'crop_health'] },
+    { title: 'Crops', tabs: ['crop_advisor', 'harvest', 'field_reports', 'crop_health'] },
     { title: 'Assistance', tabs: ['subsidies'] },
     { title: 'Reports', tabs: ['reports', 'legal_decrees', 'activity'] },
-    { title: 'Office', tabs: ['messages', 'barangays', 'evaluation', 'account'] },
+    { title: 'Office', tabs: ['notices', 'messages', 'barangays', 'evaluation', 'account'] },
     { title: 'System setup', tabs: [] as string[] }
   ];
 
   // One short line for pages whose names alone are easy to mix up.
   const uses: Partial<Record<PortalTab, string>> = {
-    crop_advisor: 'What to plant, apply and treat', harvest: 'Set the harvest day', crop_health: 'Where crops have problems',
+    crop_advisor: 'What to plant, apply and treat', harvest: 'Set the harvest day', crop_health: 'Where crops have problems', field_reports: 'Pests, floods, checks, complaints', notices: 'Write to farmers',
     subsidies: isCentralAdmin ? 'Give, programs, stock, history' : 'Give and check the stock'
   };
 

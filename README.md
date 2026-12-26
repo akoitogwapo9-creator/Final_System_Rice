@@ -2,6 +2,10 @@
 
 Official Rice Farm Registry and Georeferencing Geographic Information System for the Municipal Agriculture Office (MAO) of Silago, Southern Leyte, with LFT (Local Farmer Technician) field management and real-time Supabase database synchronization.
 
+- [Technical guide, database and flowcharts](docs/SYSTEM.md)
+- [Gabay para sa MAO](docs/MAO_GUIDE.md)
+- [Giya sa mag-uuma](docs/FARMER_GUIDE.md)
+
 ---
 
 ## 🚀 Deployment Guide

@@ -3,6 +3,10 @@ import { matchesWords } from '../data/aidPriority';
 import type { AidSources } from '../data/aidPriority';
 import { distributionBoard } from '../data/distributionBoard';
 import type { PriorityChange } from '../data/aidRules';
+import { aidRules } from '../data/aidRules';
+import { useListApproval } from '../utils/fieldService';
+import { ScanCard } from './FarmerCard';
+import { farmerKey } from '../data/officeRegistry';
 import { amountText } from './DistributionSummary';
 import type { FarmParcel, GovernmentSubsidyProgram } from '../types';
 import { printOfficeDocument } from '../utils/officeDistribution';
@@ -35,6 +39,9 @@ export function DistributionBoard({ programs, program, onProgram, parcels, stock
   const queue = useMemo(() => isAdmin ? board.next : [...board.next].sort((a, b) => a.parcel.raiserName.localeCompare(b.parcel.raiserName)), [board, isAdmin]);
   const next = queue.map((row, index) => ({ ...row, place: index + 1 })).filter((row) => (!barangay || row.parcel.barangay === barangay) && matchesWords(`${row.parcel.raiserName} ${row.parcel.barangay} ${row.parcel.swineNameOrId}`, search));
   const received = board.received.filter((row) => (!barangay || row.barangay === barangay) && matchesWords(`${row.name} ${row.barangay} ${row.items.map((item) => item.receipt).join(' ')}`, search));
+  const required = aidRules(program.rules).needApproval, approval = useListApproval(required ? program.id : '');
+  const signed = new Set(approval.approval?.decision === 'Approved' ? approval.approval.farmers.map((line) => line.key) : []);
+  const blocked = (key: string) => required && !signed.has(key);
   const kinds = stock.filter((item) => program.category === 'Farm Input Pack' || (item.category === 'Seed' ? 'Seedlings / Seeds' : 'Fertilizer') === program.category);
   const percent = board.farmers ? Math.round(board.served / board.farmers * 100) : 0;
   const waiting = board.next.filter((row) => row.status === 'Waiting' || row.status === 'Suggested').length;
@@ -53,7 +60,7 @@ export function DistributionBoard({ programs, program, onProgram, parcels, stock
   const givenToday = board.received.filter((row) => row.items.some((item) => item.date === today)).length;
   const amount = (row: typeof queue[number]) => row.amount === null ? program.defaultQuantity : amountText(row.amount, board.unit || 'units');
   // Only farmers with nothing left to check, and for the admin only as many as the stock can serve.
-  const signers = queue.map((row, index) => ({ ...row, place: index + 1 })).filter((row) => !row.hold && (!barangay || row.parcel.barangay === barangay) && (!isAdmin || board.reach === null || row.place <= board.reach));
+  const signers = queue.map((row, index) => ({ ...row, place: index + 1 })).filter((row) => !row.hold && !blocked(row.key) && (!barangay || row.parcel.barangay === barangay) && (!isAdmin || board.reach === null || row.place <= board.reach));
   const signingSheet = () => {
     try {
       printOfficeDocument({ title: 'Release Day Signing Sheet', landscape: true, sections: [{ title: [program.title, program.season, barangay || 'All barangays', program.distributionDate && 'Release day ' + program.distributionDate, program.venue].filter(Boolean).join(', '),
@@ -66,6 +73,7 @@ export function DistributionBoard({ programs, program, onProgram, parcels, stock
   const more = (side: 0 | 1, total: number) => total > shown[side] && <button type="button" className="gov-btn gov-btn-secondary m-4" onClick={() => setShown((value) => value.map((count, index) => index === side ? count + 25 : count))}>Show more ({total - shown[side]} left)</button>;
 
   return <div className="space-y-6">
+    {required && approval.loaded && approval.approval?.decision !== 'Approved' && <p role="status" className="rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950"><strong className="block">{approval.approval ? 'The list was returned for correction.' : approval.failed ? 'The approved list could not be read.' : 'The MAO has not approved the list yet.'}</strong>{approval.failed || approval.approval?.note || (isAdmin ? 'Open Programs, click Prioritize and approve the list there.' : 'Wait for the approval before giving anything from this program.')}</p>}
     <section aria-label="Distribution progress" className="rounded-lg border border-gov-line bg-white p-4 sm:p-5">
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
         <div className="space-y-4">
@@ -87,6 +95,7 @@ export function DistributionBoard({ programs, program, onProgram, parcels, stock
     <section aria-label="Farmers" className="rounded-lg border border-gov-line bg-white p-4 sm:p-5">
       <div className="grid gap-3 sm:grid-cols-[2fr_1fr]"><label className="block text-sm font-semibold">Find a farmer<input type="search" placeholder="Type a name or receipt number" value={search} onChange={(event) => setSearch(event.target.value)} className={field} /></label>
         <label className="block text-sm font-semibold">Barangay<select value={barangay} onChange={(event) => { setBarangay(event.target.value); setShown([PAGE, PAGE]); }} className={field}><option value="">All barangays</option>{board.barangays.map((row) => <option key={row.name}>{row.name}</option>)}</select></label></div>
+      <div className="mt-3"><ScanCard parcels={parcels} onFound={(parcel) => onGive(farmerKey(parcel), parcel.tagNumber)} /></div>
       {!searching ? <div className="mt-4 flex flex-wrap gap-2" role="group" aria-label="Choose the list">{([['next', 'Not yet received', board.next.length], ['received', 'Already received', board.received.length]] as const).map(([value, name, count]) =>
         <button key={value} type="button" aria-pressed={view === value} className={`gov-btn min-h-11 ${view === value ? 'gov-btn-primary' : 'gov-btn-secondary'}`} onClick={() => setView(value)}>{name} ({count})</button>)}</div> :
         !next.length && !received.length && <p role="status" className="mt-4 text-sm">No farmer in this program matches. Check the spelling, or register the farmer first.</p>}
@@ -100,9 +109,9 @@ export function DistributionBoard({ programs, program, onProgram, parcels, stock
           <ol className="divide-y divide-gov-line">{next.slice(0, shown[0]).map((row) => <li key={row.key} className="flex items-start gap-3 p-4 text-sm">
             {isAdmin && <span className="w-8 shrink-0 text-lg font-bold tabular-nums text-gov-gold">{row.place}</span>}
             <div className="min-w-0 flex-1"><button type="button" title="See what this farmer received" className="cursor-pointer text-left text-base font-bold text-gov-green underline" onClick={() => onHistory(row.parcel)}>{row.parcel.raiserName}</button><span className="block text-gov-muted">{row.parcel.barangay}, {row.areaHa.toFixed(2)} ha{!row.stop && `, gets ${amount(row)}`}</span>
-              {row.hold ? <span className="mt-1 block font-semibold text-amber-900">Check first: {row.hold}</span> : isAdmin && <span className="mt-1 block">{row.reasons[0]}</span>}
+              {blocked(row.key) ? <span className="mt-1 block font-semibold text-amber-900">Not on the approved list</span> : row.hold ? <span className="mt-1 block font-semibold text-amber-900">Check first: {row.hold}</span> : isAdmin && <span className="mt-1 block">{row.reasons[0]}</span>}
               {isAdmin && board.reach !== null && row.status === 'Suggested' && row.place === board.reach && board.reach < waiting && <strong className="mt-1 block text-red-800">The stock runs out after this farmer.</strong>}</div>
-            <button type="button" className={`gov-btn shrink-0 ${row.hold ? 'gov-btn-secondary' : 'gov-btn-primary'}`} onClick={() => onGive(row.key, row.parcel.tagNumber)}>{row.hold ? 'Check' : 'Give'}</button></li>)}</ol>}
+            {!blocked(row.key) && <button type="button" className={`gov-btn shrink-0 ${row.hold ? 'gov-btn-secondary' : 'gov-btn-primary'}`} onClick={() => onGive(row.key, row.parcel.tagNumber)}>{row.hold ? 'Check' : 'Give'}</button>}</li>)}</ol>}
         {more(0, next.length)}
       </section>}
       {(searching ? received.length > 0 : view === 'received') && <section aria-labelledby="received-title" className="overflow-hidden rounded-lg border border-gov-line bg-white">
@@ -110,7 +119,7 @@ export function DistributionBoard({ programs, program, onProgram, parcels, stock
         {!received.length ? <p className="p-4 text-sm">{board.received.length ? 'No one in this barangay has received yet.' : 'No one yet. The first farmer you give to will appear here.'}</p> :
           <ul className="divide-y divide-gov-line">{received.slice(0, shown[1]).map((row) => <li key={row.key} className="flex items-start justify-between gap-3 p-4 text-sm">
             <div className="min-w-0">{row.parcel ? <button type="button" title="See what this farmer received" className="cursor-pointer text-left text-base font-bold text-gov-green underline" onClick={() => onHistory(row.parcel!)}>{row.name}</button> : <strong className="text-base">{row.name}</strong>}<span className="block text-gov-muted">{row.barangay}{!row.parcel && ', no longer in the active list'}</span>
-              {row.items.map((item) => <span key={item.id} className="mt-1 block">{item.text}, {item.date || 'no date'}{item.receipt && `, receipt ${item.receipt}`}{item.ledger && <> <button type="button" className="cursor-pointer font-semibold text-gov-green underline" onClick={() => onReceipt(item.id)}>Print receipt</button></>}</span>)}</div>
+              {row.items.map((item) => <span key={item.id} className="mt-1 block">{item.text}, {item.date || 'no date'}{item.receipt && `, receipt ${item.receipt}`}{item.ledger && <> <button type="button" className="cursor-pointer font-semibold text-gov-green underline" onClick={() => onReceipt(item.id)}>Print receipt</button></>}</span>)}{row.short > 0 && <span className="mt-1 block text-amber-900">{amountText(row.short, board.unit)} less than the amount in the program.</span>}</div>
             {row.partial && row.parcel && <button type="button" className="gov-btn gov-btn-secondary shrink-0" onClick={() => onGive(row.key, row.parcel!.tagNumber)}>Give the other item</button>}</li>)}</ul>}
         {more(1, received.length)}
       </section>}

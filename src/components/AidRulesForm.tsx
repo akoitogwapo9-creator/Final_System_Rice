@@ -12,7 +12,7 @@ const SHARES = { farmers: 'By the number of eligible farmers', need: 'By the amo
 export const rulesInWords = (rules: AidRules, unit: string): [string, string][] => [
   ['Most for one farmer', rules.maxPerFarmer ? `${rules.maxPerFarmer} ${unit}` : 'No limit set'], ['Dividing a unit', PORTIONS[rules.portions]],
   ['Farm area to confirm first', `More than ${rules.checkHa} ha`], ['Largest farm that can join', rules.maxFarmHa ? `${rules.maxFarmHa} ha` : 'No limit set'],
-  ['RSBSA number', rules.needRsbsa ? 'Required' : 'Not required'], ['MAO verification', rules.needVerified ? 'Required' : 'Not required'],
+  ['MAO approval of the list', rules.needApproval ? 'Required before giving' : 'Not required'], ['RSBSA number', rules.needRsbsa ? 'Required' : 'Not required'], ['MAO verification', rules.needVerified ? 'Required' : 'Not required'],
   ['Assistance that counts', `Received in the last ${rules.periodMonths} months`], ['Same input again', `Not within ${rules.repeatMonths} months`], ['Share of each barangay', SHARES[rules.shareBy]]];
 
 export function AidRulesForm({ rules, onSave, onClose }: { rules: AidRules; onSave: (rules: AidRules) => void; onClose: () => void }) {
@@ -28,7 +28,7 @@ export function AidRulesForm({ rules, onSave, onClose }: { rules: AidRules; onSa
     <p className="text-sm">Follow the guidelines of the agency that funds this program. The same rules apply to every farmer.</p>
     {part('How much', <>{number('maxPerFarmer', 'Most units for one farmer', 'Leave blank for no limit.')}{choice('portions', 'Can a bag or kilo be divided?', PORTIONS)}</>)}
     {part('Who can receive', <>{number('checkHa', 'Confirm farms above (ha)', 'These wait until you confirm the area.', { required: true })}{number('maxFarmHa', 'Largest farm that can join (ha)', 'Leave blank for no limit.')}
-      {tick('needRsbsa', 'An RSBSA number is required')}{tick('needVerified', 'The MAO must verify the farmer first')}</>)}
+      {tick('needRsbsa', 'An RSBSA number is required')}{tick('needVerified', 'The MAO must verify the farmer first')}{tick('needApproval', 'The MAO must approve the list before anything is given')}</>)}
     {part('Past assistance', <>{number('periodMonths', 'Count assistance from the last (months)', 'Nothing received in this time means high priority.', { min: 1, max: 60, step: '1', required: true })}{number('repeatMonths', 'Same input again only after (months)', 'The same input in one season always needs approval.', { min: 1, max: 60, step: '1', required: true })}</>)}
     {part('Share of each barangay', choice('shareBy', 'How is the stock divided?', SHARES))}
     {part('Most points for each rule', priorityRules().map(([name], index) => <label key={name} className="block text-sm font-semibold">{name}<input type="number" min={0} max={100} step="1" required value={points[index]} onChange={(event) => setPoints(points.map((value, at) => at === index ? event.target.value : value))} className={field} /></label>))}

@@ -23,6 +23,8 @@ import {
 import { DaLogo, SilagoSeal, BagOngSilagoLogo, OfficialSealsTrio } from './Seals';
 import { SeasonalProductionModal } from './SeasonalProductionModal';
 import { FarmPlan } from './FarmPlan';
+import { FarmerCardButton } from './FarmerCard';
+import { FarmReports } from './FarmReports';
 import { AidHistory } from './AidPriority';
 import { getParcelCustomFields, useRegistryFormSchema } from '../data/formSchema';
 
@@ -368,6 +370,7 @@ export const ParcelDetailModal: React.FC<ParcelDetailModalProps> = ({
                 )}
               </section>
               {currentUser && <AidHistory parcel={parcel} />}
+              {currentUser && <FarmReports parcel={parcel.tagNumber} />}
               {permissions.isCentralAdmin && <ChangeHistory tag={parcel.tagNumber} />}
               <FarmPlan parcel={parcel} />
             </article>
@@ -424,6 +427,7 @@ export const ParcelDetailModal: React.FC<ParcelDetailModalProps> = ({
         <div className="p-3.5 bg-gov-canvas/60 border-t border-gov-line flex flex-wrap items-center justify-between gap-3 shrink-0">
           <div className="flex flex-wrap items-center gap-2">
             {onGive && !confirmDelete && <button type="button" onClick={() => { onClose(); onGive(parcel); }} className="gov-btn gov-btn-primary text-xs">Give seed or fertilizer</button>}
+            {currentUser && !confirmDelete && <FarmerCardButton parcel={parcel} />}
             {onEdit && permissions.canEditParcels && (
               <button
                 type="button"
