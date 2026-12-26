@@ -25,6 +25,10 @@ export async function signInLftByUsername(username: string, password: string) {
   return supabase.auth.setSession({ access_token: result.access_token, refresh_token: result.refresh_token });
 }
 
+export async function createFirstAdmin(code: string, password: string, confirmPassword: string) {
+  await requestStaffAccount({ action: 'setupAdmin', code, password, confirmPassword });
+}
+
 export async function changeStaffPassword(currentPassword:string,password:string,confirmPassword:string) {
   const { data:{session} } = await supabase.auth.getSession();
   if(!session) throw new Error('Sign in or request a fresh recovery link.');

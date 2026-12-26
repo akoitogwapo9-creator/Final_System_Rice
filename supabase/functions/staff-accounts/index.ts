@@ -106,6 +106,23 @@ Deno.serve(async (req) => {
       return reply(200, { access_token, refresh_token });
     }
 
+    // First Central Admin only. The private link's code decides the email; the request cannot.
+    if (body.action === 'setupAdmin') {
+      const code = text(body.code, 100);
+      const { data: adminEmail, error: codeError } = code ? await service.rpc('registry_admin_setup', { code }) : { data: null, error: null };
+      if (codeError) return reply(503, { error: 'Administrator setup is unavailable right now. Try again later.' });
+      if (!adminEmail) return reply(403, { error: 'This setup link was already used, has expired or is not valid.' });
+      if (!passwordAllowed(password, body.confirmPassword, 'admin', adminEmail)) return reply(400, { error: 'Check the password requirements and confirmation.' });
+      const { data: made, error: makeError } = await service.auth.admin.createUser({ email: adminEmail, password, email_confirm: true });
+      if (makeError || !made.user) return reply(409, { error: 'The administrator login could not be created. It may already exist.' });
+      const { data: linked, error: linkError } = await service.rpc('registry_admin_setup', { code, new_admin: made.user.id });
+      if (linkError || !linked) {
+        await service.auth.admin.deleteUser(made.user.id);
+        return reply(409, { error: 'The administrator role could not be given, so nothing was saved. Try again.' });
+      }
+      return reply(201, { created: true });
+    }
+
     if (!['create','changePassword'].includes(body.action)) return reply(400, { error: 'Unknown staff account action.' });
     const token = /^Bearer (\S+)$/i.exec(req.headers.get('authorization') || '')?.[1];
     if (!token) return reply(401, { error: 'Sign in as Central Admin.' });

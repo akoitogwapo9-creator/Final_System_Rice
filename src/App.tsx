@@ -14,6 +14,7 @@ import { OfficeDistributionView } from './views/OfficeDistributionView';
 import React, { useState, useEffect, useRef } from 'react';
 import { AppProvider, useApp } from './context/AppContext';
 import { isPasswordRecoveryLocation, PasswordRecoveryPage } from './views/PasswordRecoveryPage';
+import { AdminSetupPage, isAdminSetupLocation } from './views/AdminSetupPage';
 import { LoginModal } from './components/LoginModal';
 import { SignInToast } from './components/SignInToast';
 import { ParcelDetailModal } from './components/ParcelDetailModal';
@@ -1145,6 +1146,7 @@ function PublicHome() {
 export function App() {
   if (window.location.pathname.replace(/\/$/, '') === '/welcome') return <PublicHome/>;
   if (isPasswordRecoveryLocation) return <PasswordRecoveryPage />;
+  if (isAdminSetupLocation) return <AdminSetupPage />;
   return <AppProvider syncPortalNavigation><AppContent /></AppProvider>;
 }
 
