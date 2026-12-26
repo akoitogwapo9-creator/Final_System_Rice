@@ -3,6 +3,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { extname, join } from 'node:path';
 import { insideGeometry } from '../src/data/farmShape.ts';
 import assert from 'node:assert/strict';
+import * as XLSX from 'xlsx';
 import { chromium } from './playwright.mjs';
 
 const origin = 'http://localhost';
@@ -243,7 +244,18 @@ try {
     const releasesBefore = writes.filter(row => row.name === 'registry_distribution').length;
     const open = async name => { if (width < 1024) await page.getByTitle('Open Navigation Menu').click(); await page.locator('aside').getByRole('button', { name: PARTS[name] ? /^Seed & Fertilizer/ : name }).click();
       if (PARTS[name]) await page.getByRole('navigation', { name: 'Seed and fertilizer' }).getByRole('button', { name: PARTS[name] }).click(); };
-    // Harvest forecast: only completed harvests count, and every farm left out has a reason.
+    // The map opens with the farms and asks no weather service in the background.
+    const asked = [], note = request => asked.push(request.url());
+    page.on('request', note);
+    await open('GIS Rice Map');
+    await page.locator('.leaflet-container').waitFor();
+    await page.waitForFunction(() => document.querySelectorAll('.leaflet-overlay-pane path, .leaflet-marker-icon, .leaflet-overlay-pane canvas').length > 14);
+    await page.waitForTimeout(800);
+    assert.deepEqual(asked.filter(url => /open-meteo|rainviewer/.test(url)), []);
+    page.off('request', note);
+    await fits('Map');
+    await shot('map');
+    await open('Dashboard');
     const forecast = page.getByRole('region', { name: /^AI Agricultural Analysis/ });
     await forecast.getByText('Insufficient historical data for a reliable harvest prediction.').first().waitFor();
     await forecast.getByText('230 farms left out').waitFor();
@@ -729,9 +741,13 @@ try {
     }
     const total = farmers.length;
     const csv = ['Masterlist', 'Family Name,Given Name,Birthday,Barangay,Area (ha),Purok,Coop', `IMPORT${width},PEÑA,1980-05-05,Catmon,1.2,Purok 3,ABC`, `IMPORT${width},PEÑA,1980-05-05,Tubod,0.8,,`, `IMPORT${width},PEÑA,1980-05-05,Tubod,0.8,,`, 'NOBODY,X,,Nowhere,1,,'].join('\n');
+    // The same list as an Excel file, with a real date cell.
+    const book = XLSX.read(csv, { type: 'string', raw: true });
+    for (const cell of Object.values(book.Sheets[book.SheetNames[0]])) if (cell?.v === '1980-05-05') Object.assign(cell, { t: 'n', v: 29346, z: 'yyyy-mm-dd', w: undefined });
+    const excel = XLSX.write(book, { type: 'buffer', bookType: 'xlsx' });
     await more('Import CSV');
     const importer = page.getByRole('dialog', { name: 'Import records' });
-    await importer.getByLabel('Choose a file to import').setInputFiles({ name: 'list.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) });
+    await importer.getByLabel('Choose a file to import').setInputFiles(width < 1024 ? { name: 'list.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) } : { name: 'list.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: excel });
     await importer.getByText('4 rows').waitFor();
     await importer.getByRole('checkbox', { name: 'Coop' }).check();
     await shot('import-match');
@@ -744,6 +760,7 @@ try {
     assert.equal(farmers.length, total + 2);
     const [first, second] = farmers.slice(-2);
     assert.match(first.farmer_name, /PEÑA/);
+    assert.match(JSON.stringify(first), /1980-05-05/);
     assert.deepEqual([first.farmer_group_id, second.farmer_group_id, second.farm_label], [first.id, first.id, 'Farm 2']);
     assert.deepEqual([first.contact_number || '', first.variety, first.custom_fields.Coop], ['', null, 'ABC']);
     await importer.getByRole('button', { name: 'Done' }).click();

@@ -72,13 +72,6 @@ import {
   CloudSun,
   RefreshCw
 } from 'lucide-react';
-import {
-  fetchSilagoWeather,
-  fetchRainViewerRadar,
-  SilagoWeatherData,
-  RainViewerRadarData
-} from '../utils/weatherService';
-import { WeatherRadarControl } from '../components/WeatherRadarControl';
 
 interface MapViewProps {
   onSelectParcel: (parcel: FarmParcel) => void;
@@ -395,19 +388,7 @@ export const MapView: React.FC<MapViewProps> = ({
   const heatLayerRef = useRef<any>(null);
   const geoJsonLayerRef = useRef<L.GeoJSON | null>(null);
   const boundaryLayersByNameRef = useRef<Map<string, L.Layer>>(new Map());
-  const weatherRadarLayerRef = useRef<L.TileLayer | null>(null);
-  const weatherMarkersGroupRef = useRef<L.LayerGroup | null>(null);
 
-  // Weather & Real-Time Precipitation Radar Overlay State
-  const [showWeatherLayer, setShowWeatherLayer] = useState<boolean>(false);
-  const [weatherData, setWeatherData] = useState<SilagoWeatherData | null>(null);
-  const [radarData, setRadarData] = useState<RainViewerRadarData | null>(null);
-  const [currentRadarFrameIndex, setCurrentRadarFrameIndex] = useState<number>(0);
-  const [isRadarPlaying, setIsRadarPlaying] = useState<boolean>(false);
-  const [radarOpacity, setRadarOpacity] = useState<number>(0.7);
-  const [radarMode, setRadarMode] = useState<'radar' | 'satellite'>('radar');
-  const [showBarangayWeatherMarkers, setShowBarangayWeatherMarkers] = useState<boolean>(true);
-  const [isWeatherLoading, setIsWeatherLoading] = useState<boolean>(false);
 
   // Farmer Landholdings Directory Collapsible Carousel Drawer State
   const [isFarmerListOpen, setIsFarmerListOpen] = useState(false);
@@ -702,7 +683,6 @@ export const MapView: React.FC<MapViewProps> = ({
     const facilitiesGroup = L.layerGroup().addTo(map);
     const measureGroup = L.layerGroup().addTo(map);
     const digitizerGroup = L.layerGroup().addTo(map);
-    const weatherMarkersGroup = L.layerGroup().addTo(map);
 
     boundariesGroupRef.current = boundariesGroup;
     barangayLabelsGroupRef.current = barangayLabelsGroup;
@@ -712,7 +692,6 @@ export const MapView: React.FC<MapViewProps> = ({
     facilitiesGroupRef.current = facilitiesGroup;
     measureGroupRef.current = measureGroup;
     digitizerGroupRef.current = digitizerGroup;
-    weatherMarkersGroupRef.current = weatherMarkersGroup;
     mapInstanceRef.current = map;
 
     if (!focusBarangay && currentUser?.role !== 'Central Admin') {
@@ -1540,136 +1519,6 @@ export const MapView: React.FC<MapViewProps> = ({
         .addTo(group);
     });
   }, [measurePoints]);
-
-  // Load weather and radar data from Open-Meteo & RainViewer
-  const loadWeatherData = useCallback(async () => {
-    setIsWeatherLoading(true);
-    try {
-      const [wData, rData] = await Promise.all([
-        fetchSilagoWeather(),
-        fetchRainViewerRadar()
-      ]);
-      setWeatherData(wData);
-      setRadarData(rData);
-      if (rData && rData.frames.length > 0) {
-        setCurrentRadarFrameIndex(rData.currentFrameIndex);
-      }
-    } catch (err) {
-      console.warn('Weather load error:', err);
-    } finally {
-      setIsWeatherLoading(false);
-    }
-  }, []);
-
-  // Fetch weather data on mount and poll every 10 minutes
-  useEffect(() => {
-    loadWeatherData();
-    const interval = setInterval(loadWeatherData, 10 * 60 * 1000);
-    return () => clearInterval(interval);
-  }, [loadWeatherData]);
-
-  // Update RainViewer Precipitation Radar / Satellite Tile Layer on Leaflet Map
-  useEffect(() => {
-    const map = mapInstanceRef.current;
-    if (!map) return;
-
-    if (weatherRadarLayerRef.current) {
-      map.removeLayer(weatherRadarLayerRef.current);
-      weatherRadarLayerRef.current = null;
-    }
-
-    if (!showWeatherLayer || !radarData) return;
-
-    const frames = radarMode === 'satellite' ? radarData.satelliteFrames : radarData.frames;
-    if (!frames || frames.length === 0) return;
-
-    const validIndex = Math.min(Math.max(0, currentRadarFrameIndex), frames.length - 1);
-    const frame = frames[validIndex] || frames[0];
-
-    if (frame && frame.path) {
-      const host = radarData.host || 'https://tilecache.rainviewer.com';
-      const colorScheme = radarMode === 'satellite' ? '0/0_0' : '2/1_1';
-      const tileUrl = `${host}${frame.path}/256/{z}/{x}/{y}/${colorScheme}.png`;
-
-      const radarLayer = L.tileLayer(tileUrl, {
-        opacity: radarOpacity,
-        zIndex: 250,
-        maxZoom: 19
-      }).addTo(map);
-
-      weatherRadarLayerRef.current = radarLayer;
-    }
-  }, [showWeatherLayer, radarData, currentRadarFrameIndex, radarMode, radarOpacity]);
-
-  // Radar playback loop for frame animation
-  useEffect(() => {
-    if (!isRadarPlaying || !showWeatherLayer || !radarData) return;
-    const frames = radarMode === 'satellite' ? radarData.satelliteFrames : radarData.frames;
-    if (!frames || frames.length <= 1) return;
-
-    const interval = setInterval(() => {
-      setCurrentRadarFrameIndex((prev) => (prev + 1) % frames.length);
-    }, 1000);
-
-    return () => clearInterval(interval);
-  }, [isRadarPlaying, showWeatherLayer, radarData, radarMode]);
-
-  // Render Barangay Weather Status Badges on Leaflet Map
-  useEffect(() => {
-    const group = weatherMarkersGroupRef.current;
-    if (!group) return;
-
-    group.clearLayers();
-
-    if (!showWeatherLayer || !showBarangayWeatherMarkers || !weatherData) return;
-
-    weatherData.barangays.forEach((b) => {
-      const riskBorderColor =
-        b.riskLevel === 'HIGH'
-          ? 'border-rose-400 bg-rose-950/90 text-rose-200'
-          : b.riskLevel === 'MED'
-          ? 'border-amber-400 bg-amber-950/90 text-amber-200'
-          : 'border-slate-600 bg-slate-900/90 text-slate-100';
-
-      const iconHtml = `
-        <div style="transform: translate(-50%, -50%); display: flex; align-items: center; gap: 4px; padding: 2px 7px; border-radius: 9999px; font-family: sans-serif; font-size: 10px; font-weight: 800; box-shadow: 0 4px 14px rgba(0,0,0,0.45); border: 1.5px solid; cursor: pointer; white-space: nowrap;" class="${riskBorderColor}">
-          <span style="font-size: 12px;">${b.icon}</span>
-          <span>${b.temp.toFixed(0)}°</span>
-          <span style="opacity: 0.85; font-size: 9px; font-family: monospace;">${b.rainMm > 0 ? `${b.rainMm.toFixed(1)}mm` : '0mm'}</span>
-        </div>
-      `;
-
-      const customIcon = L.divIcon({
-        html: iconHtml,
-        className: 'weather-brgy-marker',
-        iconSize: [85, 24]
-      });
-
-      const marker = L.marker([b.lat, b.lng], { icon: customIcon }).addTo(group);
-
-      marker.bindPopup(`
-        <div style="font-family: sans-serif; padding: 6px 8px; min-width: 190px;">
-          <div style="font-size: 10px; font-weight: 800; color: #0284c7; text-transform: uppercase;">
-            📍 Silago Meteorological Status
-          </div>
-          <div style="font-size: 13px; font-weight: 800; color: #0f172a; margin-top: 2px;">
-            ${b.barangay}
-          </div>
-          <div style="font-size: 10.5px; color: #64748b; margin-top: 1px;">
-            Zone: ${b.zone}
-          </div>
-          <div style="margin-top: 6px; padding-top: 6px; border-top: 1px solid #e2e8f0; font-size: 11px; display: grid; gap: 3px;">
-            <div>Weather: <strong>${b.icon} ${b.condition}</strong></div>
-            <div>Temp: <strong>${b.temp.toFixed(1)}°C</strong></div>
-            <div>Precipitation: <strong>${b.rainMm.toFixed(1)} mm</strong> (${b.rainProb}% prob)</div>
-            <div style="margin-top: 4px; font-weight: 700; color: ${b.riskLevel === 'HIGH' ? '#dc2626' : b.riskLevel === 'MED' ? '#d97706' : '#059669'};">
-              LFT Field Visit: ${b.riskLevel === 'HIGH' ? '⚠️ Heavy Rain / Mud Risk' : b.riskLevel === 'MED' ? '🟡 Proceed with Caution' : '✅ Ideal for Field Visits'}
-            </div>
-          </div>
-        </div>
-      `);
-    });
-  }, [showWeatherLayer, showBarangayWeatherMarkers, weatherData]);
 
   // Field Digitizer (Draw Boundary / Polygon) Tool Visualization
   useEffect(() => {
