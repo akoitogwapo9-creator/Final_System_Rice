@@ -512,6 +512,16 @@ try {
 
     await open('Assistance History');
     await page.getByRole('heading', { name: 'Possible duplicates, 1' }).waitFor();
+    // One line per farmer. The records open on a click, and the whole list can be minimized.
+    const repeats = page.locator('section', { has: page.getByRole('heading', { name: 'Possible duplicates, 1' }) }).last();
+    assert.equal(await repeats.getByRole('button', { name: /^Delete / }).count(), 0, 'The duplicates open by themselves');
+    await repeats.getByRole('button', { name: /records$/ }).click();
+    await repeats.getByRole('button', { name: /^Delete / }).first().waitFor();
+    await fits('Duplicates');
+    await shot('duplicates');
+    await repeats.getByRole('button', { name: 'Minimize' }).click();
+    assert.equal(await repeats.getByRole('listitem').count(), 0, 'The duplicates are not minimized');
+    await repeats.getByRole('button', { name: 'Show duplicates' }).click();
     // Every farmer is in one table, and one click opens the history.
     await page.getByRole('button', { name: 'Everyone 230' }).waitFor();
     await page.getByRole('button', { name: /^Never received \d+$/ }).click();
@@ -854,15 +864,16 @@ try {
     await hide('Totals, weather and harvest');
     await pick('Totals, weather and harvest');
     await page.getByRole('checkbox', { name: 'Harvest date estimate' }).check();
+    const small = async name => { const tile = page.getByRole('button', { name: 'Edit ' + name, exact: true }); if (await tile.getAttribute('aria-expanded') !== 'true') await tile.click(); return page.getByRole('region', { name: name[0].toUpperCase() + name.slice(1), exact: true }); };
     // Pictures beside the totals: add, size, crop, change and delete.
     await page.getByRole('checkbox', { name: 'Farmer, lot and hectare totals' }).check();
     await page.getByLabel('Upload pictures').setInputFiles(['public/assets/silago_seal.png', 'public/assets/silago_seal.png', 'public/assets/silago_seal.png']);
     await page.getByText('3 of 6 pictures').waitFor();
-    await page.getByRole('listitem', { name: 'Picture 3' }).getByRole('button', { name: 'Delete picture' }).click();
+    await (await small('picture 3')).getByRole('button', { name: 'Delete picture' }).click();
     await page.getByLabel('Heading', { exact: true }).fill('Our fields ' + width);
-    await page.getByLabel('Caption (optional)').first().fill('Harvest in Catmon');
+    await (await small('picture 1')).getByLabel('Caption (optional)').fill('Harvest in Catmon');
     await page.getByLabel('Picture size').selectOption('large');
-    await page.getByRole('listitem', { name: 'Picture 1' }).getByRole('button', { name: 'Crop photo' }).click();
+    await (await small('picture 1')).getByRole('button', { name: 'Crop photo' }).click();
     const crop = page.getByRole('dialog', { name: 'Crop photo' });
     for (let i = 0; i < 4; i++) await crop.getByRole('button', { name: 'Zoom in' }).click();
     const spot = await crop.getByRole('application').boundingBox();
@@ -888,18 +899,19 @@ try {
     await page.getByLabel('Upload photos').setInputFiles(['public/assets/silago_seal.png', 'public/assets/silago_seal.png']);
     await page.getByText('2 of 12 photos').waitFor().catch(async error => { await shot('upload-failed'); throw new Error(error.message + await page.getByText(/of 12 photos/).textContent() + ' files ' + JSON.stringify(files)); });
     assert.ok(files.length >= 3 && files.every(([, name]) => name.endsWith('.jpg')), 'Photos were not prepared before upload');
-    await page.getByLabel('Photo title').nth(0).fill('First visit');
+    await (await small('photo 1')).getByLabel('Photo title').fill('First visit');
     await page.getByLabel('Topic (optional)').nth(0).fill('Training');
-    await page.getByLabel('Photo title').nth(1).fill('Seed release ' + width);
-    await page.getByRole('listitem', { name: 'Photo 2' }).getByRole('button', { name: 'Move up' }).click();
-    assert.equal(await page.getByLabel('Photo title').nth(0).inputValue(), 'Seed release ' + width);
-    await page.getByLabel('Photo size').nth(0).selectOption('full');
-    await page.getByRole('listitem', { name: 'Photo 2' }).getByRole('button', { name: 'Crop photo' }).click();
+    await (await small('photo 2')).getByLabel('Photo title').fill('Seed release ' + width);
+    assert.equal(await page.getByLabel('Photo title').count(), 1, 'More than one photo is open');
+    await (await small('photo 2')).getByRole('button', { name: 'Move earlier' }).click();
+    assert.equal(await (await small('photo 1')).getByLabel('Photo title').inputValue(), 'Seed release ' + width);
+    await page.getByLabel('Photo size').selectOption('full');
+    await (await small('photo 2')).getByRole('button', { name: 'Crop photo' }).click();
     await crop.getByRole('button', { name: 'Square' }).click();
     await crop.getByRole('application').press('ArrowLeft');
     await crop.getByRole('button', { name: 'Use this crop' }).click();
-    await page.getByRole('listitem', { name: 'Photo 2' }).getByLabel('Change photo').setInputFiles('public/assets/silago_seal.png');
-    await page.getByRole('listitem', { name: 'Photo 2' }).getByText('Change photo').waitFor();
+    await (await small('photo 2')).getByLabel('Change photo').setInputFiles('public/assets/silago_seal.png');
+    await (await small('photo 2')).getByText('Change photo').waitFor();
     await fits('Photo editor');
     await shot('manager-gallery');
     await pick('Videos');
@@ -912,18 +924,28 @@ try {
     await page.getByLabel('Video title').fill('Transplanting guide');
     // A Facebook reel plays on the page, and a video can be uploaded.
     await page.getByRole('button', { name: 'Add a video by link' }).click();
-    await page.getByLabel('Video link').nth(1).fill('https://www.facebook.com/share/v/abc/');
+    await page.getByLabel('Video link').fill('https://www.facebook.com/share/v/abc/');
     await page.getByText('This link cannot play on the page', { exact: false }).waitFor();
-    await page.getByLabel('Video link').nth(1).fill('https://www.facebook.com/reel/1234567890123456/');
-    await page.getByLabel('Video title').nth(1).fill('Sample reel');
+    await page.getByLabel('Video link').fill('https://www.facebook.com/reel/1234567890123456/');
+    await page.getByLabel('Video title').fill('Sample reel');
     await page.getByLabel('Upload a video').setInputFiles({ name: 'broken.mp4', mimeType: 'video/mp4', buffer: Buffer.from('not a video') });
     await page.getByText('This video cannot play in a browser.', { exact: false }).waitFor();
     await page.getByLabel('Upload a video').setInputFiles({ name: 'field.webm', mimeType: 'video/webm', buffer: clip });
     await page.getByText('3 of 9 videos').waitFor({ timeout: 8000 }).catch(async error => { throw new Error(error.message + ' clip ' + clip.length + ' said ' + await page.locator('#edit-videos').innerText()); });
     await page.getByText('Uploaded video', { exact: true }).waitFor();
-    await page.getByLabel('Video title').nth(2).fill('Field clip');
+    await page.getByLabel('Video title').fill('Field clip');
     await fits('Video editor');
-    await page.getByRole('listitem', { name: 'Video 2' }).scrollIntoViewIfNeeded();
+    await page.getByRole('region', { name: 'Video 3', exact: true }).getByRole('button', { name: 'Minimize' }).click();
+    assert.equal(await page.getByLabel('Video title').count(), 0, 'A minimized video is still open');
+    // A hidden video stays in the editor only.
+    await page.getByRole('button', { name: 'Add a video by link' }).click();
+    await page.getByLabel('Video link').fill('https://youtu.be/abcdefghi_2');
+    await page.getByLabel('Video title').fill('Not for visitors');
+    await page.getByRole('region', { name: 'Video 4', exact: true }).getByRole('button', { name: 'Minimize' }).click();
+    await page.getByRole('checkbox', { name: 'Show video 4' }).uncheck();
+    await page.getByText('4 of 9 videos, 3 shown').waitFor();
+    await fits('Video gallery');
+    await page.getByRole('list', { name: 'All videos' }).scrollIntoViewIfNeeded();
     await shot('manager-videos');
     await publish();
     await page.getByText('An update has no title.').waitFor({ state: 'detached' });
@@ -963,6 +985,7 @@ try {
     assert.match(await page.locator('iframe[title="Sample reel"]').getAttribute('src'), /^https:\/\/www\.facebook\.com\/plugins\/video\.php\?.*reel%2F1234567890123456/);
     const reelBox = await page.locator('iframe[title="Sample reel"]').evaluate(node => { const inner = node.getBoundingClientRect(), outer = node.parentElement.getBoundingClientRect(); return [inner.width / inner.height, outer.width / outer.height, inner.right <= outer.right + 1]; });
     assert.ok(Math.abs(reelBox[0] - 9 / 16) < 0.02 && Math.abs(reelBox[1] - 0.8) < 0.02 && reelBox[2], 'The reel does not fit its box: ' + reelBox);
+    assert.equal(await page.locator('#videos').getByText('Not for visitors').count(), 0, 'A hidden video is public');
     const film = page.locator('#videos video');
     await film.scrollIntoViewIfNeeded();
     await film.evaluate(async video => { video.muted = true; await video.play(); });
@@ -984,9 +1007,9 @@ try {
     await page.getByRole('button', { name: 'Landing Page', exact: true }).click();
     await pick('Photo gallery');
     const stored = files.filter(([method]) => method === 'DELETE').length;
-    await page.getByRole('listitem', { name: 'Photo 2' }).getByRole('button', { name: 'Delete photo' }).click();
+    await (await small('photo 2')).getByRole('button', { name: 'Delete photo' }).click();
     await pick('Videos');
-    for (let i = 0; i < 3; i++) await page.getByRole('button', { name: 'Delete video' }).first().click();
+    for (let i = 0; i < 4; i++) await (await small('video 1')).getByRole('button', { name: 'Delete video' }).click();
     await pick('Updates for farmers');
     await page.getByRole('listitem', { name: 'Farmer meeting' }).getByRole('button', { name: 'Delete' }).click();
     await publish();
@@ -1014,7 +1037,7 @@ try {
     await pick('Photo gallery');
     await page.getByLabel('Upload photos').setInputFiles('public/assets/silago_seal.png');
     await page.getByText('2 of 12 photos').waitFor();
-    await page.getByLabel('Photo title').nth(1).fill('Kept with the page ' + width);
+    await (await small('photo 2')).getByLabel('Photo title').fill('Kept with the page ' + width);
     await publish();
     assert.match(settings.silago_landing_page_config.gallery[1].url, /^data:image\/jpeg;base64,/);
     await page.getByText(/still need the newest SUPABASE_UPDATE.sql/).waitFor();

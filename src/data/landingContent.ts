@@ -64,8 +64,8 @@ export function popularRice(value: unknown): PopularVarieties {
   return { farmers: Math.max(count(data?.farmers), ...varieties.map((row) => row.farmers)), varieties };
 }
 
-export interface LandingPhoto extends PhotoView { id: string; url: string; title: string; text: string; tag: string }
-export interface LandingVideo { id: string; url: string; title: string; text: string; size?: PhotoSize }
+export interface LandingPhoto extends PhotoView { /** Kept in the editor, not shown to visitors. */ hidden?: boolean; id: string; url: string; title: string; text: string; tag: string }
+export interface LandingVideo { id: string; url: string; title: string; text: string; size?: PhotoSize; hidden?: boolean }
 export const MAX_BOARD_PHOTOS = 6;
 export const DEFAULT_BOARD_TITLE = 'Our rice fields';
 export const MAX_PHOTOS = 12;
@@ -92,7 +92,7 @@ const rows = (value: unknown): Record<string, unknown>[] => Array.isArray(value)
 
 export const landingPhotos = (value: unknown): LandingPhoto[] => rows(value).flatMap((item, index) => {
   const url = photoUrl(item.url);
-  return url ? [{ id: text(item.id, 60) || 'photo-' + index, url, title: text(item.title, 120), text: text(item.text, 300), tag: text(item.tag, 40), ...photoView(item) }] : [];
+  return url && item.hidden !== true ? [{ id: text(item.id, 60) || 'photo-' + index, url, title: text(item.title, 120), text: text(item.text, 300), tag: text(item.tag, 40), ...photoView(item) }] : [];
 }).slice(0, MAX_PHOTOS);
 
 /** The panel with the registry totals and its pictures. */
@@ -133,7 +133,7 @@ export function videoSource(value: unknown): VideoSource | null {
   return { kind: 'link', url: href };
 }
 
-export const landingVideos = (value: unknown): LandingVideo[] => rows(value).flatMap((item, index) => videoSource(item.url) ?
+export const landingVideos = (value: unknown): LandingVideo[] => rows(value).flatMap((item, index) => item.hidden !== true && videoSource(item.url) ?
   [{ id: text(item.id, 60) || 'video-' + index, url: photoUrl(item.url), title: text(item.title, 120), text: text(item.text, 300), ...(photoView(item).size && { size: photoView(item).size }) }] : []).slice(0, MAX_VIDEOS);
 
 /** Moves one list item up or down. Out of range moves leave the list as it is. */

@@ -47,6 +47,12 @@ test('videos from known sites and files play on the page', () => {
   assert.equal(videoSource('https://a.test/clip.MP4?x=1').kind, 'file');
 });
 
+test('hidden photos and videos stay off the public page', () => {
+  const url = 'https://a.test/x.jpg', film = 'https://youtu.be/abcdefghi_1';
+  assert.deepEqual(landingPhotos([{ url, title: 'A', hidden: true }, { url, title: 'B' }, { url, title: 'C', hidden: false }]).map((item) => item.title), ['B', 'C']);
+  assert.deepEqual(landingVideos([{ url: film, title: 'A', hidden: true }, { url: film, title: 'B' }]).map((item) => item.title), ['B']);
+});
+
 test('other secure links open in a new tab, and unsafe ones are refused', () => {
   for (const url of ['https://www.facebook.com/share/v/abc/', 'https://youtube.com.evil.test/watch?v=abcdefghi_1', 'https://vt.tiktok.com/abc/', 'https://youtu.be/"onload="']) assert.equal(videoSource(url).kind, 'link', url);
   for (const url of ['http://youtu.be/abcdefghi_1', 'javascript:alert(1)', 'data:image/jpeg;base64,AAAA', '', null]) assert.equal(videoSource(url), null, String(url));

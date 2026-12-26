@@ -4,6 +4,7 @@ import { PHOTO_SHAPES, PHOTO_SIZES, photoView } from '../data/photoView';
 import type { PhotoSize, PhotoView } from '../data/photoView';
 import { PhotoCropper } from './PhotoCropper';
 import { PhotoFrame } from './PhotoFrame';
+import { MediaGallery } from './MediaGallery';
 import { VideoPlayer } from './VideoPlayer';
 import { MAX_VIDEO_MB, uploadLandingVideo } from '../utils/landingMedia';
 import { DEFAULT_BOARD_TITLE, landingBoard, MAX_BOARD_PHOTOS, inlinePhoto, MAX_INLINE_PHOTOS, DEFAULT_ABOUT_TEXT, DEFAULT_ABOUT_TITLE, DEFAULT_GALLERY_TEXT, DEFAULT_GALLERY_TITLE, DEFAULT_VIDEOS_TEXT, DEFAULT_VIDEOS_TITLE, MAX_PHOTOS, MAX_VIDEOS, moveItem, photoUrl, videoSource } from '../data/landingContent';
@@ -17,15 +18,17 @@ const danger = 'rounded-md border border-red-200 px-3 py-2 text-sm font-semibold
 const label = 'block text-sm font-semibold text-slate-800';
 const group = 'space-y-3 ';
 
-function Row({ name, index, total, picture, tools, onMove, onRemove, children }: { tools?: ReactNode; name: string; index: number; total: number; picture: ReactNode; onMove: (step: number) => void; onRemove: () => void; children: ReactNode }) {
-  return <li aria-label={`${name} ${index + 1}`} className="grid gap-4 rounded-md bg-slate-50 p-3 @xl:grid-cols-[180px_1fr]">
+function Row({ name, index, total, picture, tools, onMove, onRemove, onClose, children }: { onClose: () => void; tools?: ReactNode; name: string; index: number; total: number; picture: ReactNode; onMove: (step: number) => void; onRemove: () => void; children: ReactNode }) {
+  return <section aria-label={`${name} ${index + 1}`} className="rounded-md border-2 border-gov-green bg-slate-50 p-3">
+    <div className="mb-3 flex items-center justify-between gap-3"><h3 className="font-bold">{name} {index + 1}</h3><button type="button" className={action} onClick={onClose}>Minimize</button></div>
+    <div className="grid gap-4 @xl:grid-cols-[180px_1fr]">
     <div className="self-start overflow-hidden rounded-md bg-slate-200 text-sm text-slate-700">{picture}</div>
     <div className="min-w-0 space-y-3">{children}<div className="flex flex-wrap gap-2">
       {tools}
-      <button type="button" className={action} disabled={index === 0} onClick={() => onMove(-1)}>Move up</button>
-      <button type="button" className={action} disabled={index === total - 1} onClick={() => onMove(1)}>Move down</button>
-      <button type="button" className={danger} onClick={onRemove}>Delete {name.toLowerCase()}</button></div></div>
-  </li>;
+      <button type="button" className={action} disabled={index === 0} onClick={() => onMove(-1)}>Move earlier</button>
+      <button type="button" className={action} disabled={index === total - 1} onClick={() => onMove(1)}>Move later</button>
+      <button type="button" className={danger} onClick={onRemove}>Delete {name.toLowerCase()}</button></div></div></div>
+  </section>;
 }
 
 const Note = ({ children }: { children: ReactNode }) => <span className="grid aspect-[4/3] place-items-center p-3 text-center">{children}</span>;
@@ -49,6 +52,10 @@ export function LandingMediaEditor({ part, form, onChange, onBusy }: { part: 'ab
   const videos: LandingVideo[] = Array.isArray(form.videos) ? form.videos : [];
   const board = form.board || {}, boardPhotos: LandingPhoto[] = Array.isArray(board.photos) ? board.photos : [], boardLook = landingBoard(board);
   const [cropping, setCropping] = useState('');
+  // One photo or video is open at a time. The rest stay small. One that cannot be published opens by itself.
+  const [open, setOpen] = useState(() => (part === 'videos' ? videos.find((item) => !item.hidden && !videoSource(item.url)) :
+    (part === 'board' ? boardPhotos : part === 'gallery' ? photos : []).find((item) => !item.hidden && !photoUrl(item.url)))?.id || '');
+  const fresh = (url = '') => { const id = crypto.randomUUID(); setOpen(id); return { id, url, title: '', text: '' }; };
   const [busy, setBusy] = useState('');
   const [message, setMessage] = useState<{ place: string; text: string } | null>(null);
   const setPhoto = (id: string, change: Partial<LandingPhoto>) => onChange((draft) => ({ gallery: (draft.gallery || []).map((photo) => photo.id === id ? { ...photo, ...change } : photo) }));
@@ -92,18 +99,20 @@ export function LandingMediaEditor({ part, form, onChange, onBusy }: { part: 'ab
           <option value="small">Small, a third of the panel</option><option value="medium">Medium, half of the panel</option><option value="large">Large, more than half</option><option value="full">Whole width, under the totals</option></select></label>
         <label className={label}>Picture shape<select className={input} value={boardLook.shape} onChange={(event) => onChange({ board: { ...board, shape: event.target.value as typeof boardLook.shape } })}>
           {PHOTO_SHAPES.filter(([id]) => id !== 'whole').map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select></label></div>}
-      {boardPhotos.length > 0 ? <ul className="space-y-3">{boardPhotos.map((photo, index) => <Row key={photo.id} name="Picture" index={index} total={boardPhotos.length}
+      <MediaGallery name="Picture" items={boardPhotos} open={open} onOpen={setOpen} onShow={(id, show) => setBoardPhoto(id, { hidden: !show })}
+        thumbnail={(photo) => <Picture url={photo.url} alt="" empty="No picture yet" view={{ ...photoView(photo), shape: boardLook.shape }} />} />
+      {boardPhotos.length > 0 ? boardPhotos.map((photo, index) => photo.id === open && <Row onClose={() => setOpen('')} key={photo.id} name="Picture" index={index} total={boardPhotos.length}
         picture={<Picture url={photo.url} alt="" empty="Paste a link or upload a photo" view={{ ...photoView(photo), shape: boardLook.shape }} />}
         tools={<>{cropper(photo.id, photo, ({ x, y, zoom }) => setBoardPhoto(photo.id, { x, y, zoom }), { fixedShape: boardLook.shape })}{picker(photo.id, 'Change photo', (url) => setBoardPhoto(photo.id, { url, ...NO_CROP }))}</>}
         onMove={(step) => onChange({ board: { ...board, photos: moveItem(boardPhotos, index, step) } })} onRemove={() => onChange({ board: { ...board, photos: boardPhotos.filter((item) => item.id !== photo.id) } })}>
         <label className={label}>Caption (optional)<input maxLength={120} className={input} value={photo.title} onChange={(event) => setBoardPhoto(photo.id, { title: event.target.value })} /></label>
         {!/^data:|\/storage\/v1\/object\//.test(photo.url) && <label className={label}>Picture link<input type="url" className={input} value={photo.url} onChange={(event) => setBoardPhoto(photo.id, { url: event.target.value, ...NO_CROP })} /></label>}
         {problem(photo.id)}
-      </Row>)}</ul> : <p className="text-sm">The drawing of the rice fields shows until you add a picture.</p>}
+      </Row>) : <p className="text-sm">The drawing of the rice fields shows until you add a picture.</p>}
       <div className="flex flex-wrap items-center gap-2">{boardPhotos.length < MAX_BOARD_PHOTOS && <>
         {picker('board', 'Upload pictures', (url) => onChange((draft) => ({ board: { ...draft.board, photos: [...(draft.board?.photos || []), { id: crypto.randomUUID(), url, title: '', text: '', tag: '' }].slice(0, MAX_BOARD_PHOTOS) } })), MAX_BOARD_PHOTOS - boardPhotos.length)}
-        <button type="button" className={action} onClick={() => onChange({ board: { ...board, photos: [...boardPhotos, { id: crypto.randomUUID(), url: '', title: '', text: '', tag: '' }] } })}>Add a picture by link</button></>}
-        <span className="text-sm text-slate-700">{boardPhotos.length} of {MAX_BOARD_PHOTOS} pictures</span></div>
+        <button type="button" className={action} onClick={() => onChange({ board: { ...board, photos: [...boardPhotos, { ...fresh(), tag: '' }] } })}>Add a picture by link</button></>}
+        <span className="text-sm text-slate-700">{boardPhotos.length} of {MAX_BOARD_PHOTOS} pictures, {boardPhotos.filter((photo) => !photo.hidden).length} shown</span></div>
       {problem('board')}
       {boardPhotos.length > 1 && <p className="text-sm text-slate-700">The pictures change by themselves every 6 seconds. Visitors can pause them.</p>}
     </fieldset>}
@@ -127,7 +136,8 @@ export function LandingMediaEditor({ part, form, onChange, onBusy }: { part: 'ab
       <div className="grid gap-3 @xl:grid-cols-2">
         <label className={label}>Gallery heading<input maxLength={120} className={input} value={form.galleryTitle ?? ''} placeholder={DEFAULT_GALLERY_TITLE} onChange={(event) => onChange({ galleryTitle: event.target.value })} /></label>
         <label className={label}>Line under the gallery heading<input maxLength={240} className={input} value={form.galleryText ?? ''} placeholder={DEFAULT_GALLERY_TEXT} onChange={(event) => onChange({ galleryText: event.target.value })} /></label></div>
-      {photos.length > 0 && <ul className="space-y-3">{photos.map((photo, index) => <Row key={photo.id} name="Photo" index={index} total={photos.length}
+      <MediaGallery name="Photo" items={photos} open={open} onOpen={setOpen} onShow={(id, show) => setPhoto(id, { hidden: !show })} thumbnail={(photo) => <Picture url={photo.url} alt="" empty="No photo yet" view={photoView(photo)} />} />
+      {photos.map((photo, index) => photo.id === open && <Row onClose={() => setOpen('')} key={photo.id} name="Photo" index={index} total={photos.length}
         picture={<Picture url={photo.url} alt="" empty="Paste a link or upload a photo" view={photoView(photo)} />}
         tools={<>{cropper(photo.id, photo, (view) => setPhoto(photo.id, { ...view, size: photo.size }))}{picker(photo.id, 'Change photo', (url) => setPhoto(photo.id, { url, ...NO_CROP }))}</>}
         onMove={(step) => onChange({ gallery: moveItem(photos, index, step) })} onRemove={() => onChange({ gallery: photos.filter((item) => item.id !== photo.id) })}>
@@ -137,11 +147,11 @@ export function LandingMediaEditor({ part, form, onChange, onBusy }: { part: 'ab
         <label className={label}>Photo description<textarea rows={2} maxLength={300} className={input} value={photo.text} onChange={(event) => setPhoto(photo.id, { text: event.target.value })} /></label>
         {!/^data:|\/storage\/v1\/object\//.test(photo.url) && <label className={label}>Photo link<input type="url" className={input} value={photo.url} onChange={(event) => setPhoto(photo.id, { url: event.target.value, ...NO_CROP })} /></label>}
         {problem(photo.id)}
-      </Row>)}</ul>}
+      </Row>)}
       <div className="flex flex-wrap items-center gap-2">{photos.length < MAX_PHOTOS ? <>
         {picker('gallery', 'Upload photos', (url) => onChange((draft) => ({ gallery: [...(draft.gallery || []), { id: crypto.randomUUID(), url, title: '', text: '', tag: '' }].slice(0, MAX_PHOTOS) })), MAX_PHOTOS - photos.length)}
-        <button type="button" className={action} onClick={() => onChange({ gallery: [...photos, { id: crypto.randomUUID(), url: '', title: '', text: '', tag: '' }] })}>Add a photo by link</button></> : null}
-        <span className="text-sm text-slate-700">{photos.length} of {MAX_PHOTOS} photos</span></div>
+        <button type="button" className={action} onClick={() => onChange({ gallery: [...photos, { ...fresh(), tag: '' }] })}>Add a photo by link</button></> : null}
+        <span className="text-sm text-slate-700">{photos.length} of {MAX_PHOTOS} photos, {photos.filter((photo) => !photo.hidden).length} shown</span></div>
       {problem('gallery')}
       <p className="text-sm text-slate-700">Anyone can see these photos. Ask permission before you post a farmer's face, and leave out IDs and receipts.</p>
     </fieldset>}
@@ -151,7 +161,9 @@ export function LandingMediaEditor({ part, form, onChange, onBusy }: { part: 'ab
       <div className="grid gap-3 @xl:grid-cols-2">
         <label className={label}>Video section heading<input maxLength={120} className={input} value={form.videosTitle ?? ''} placeholder={DEFAULT_VIDEOS_TITLE} onChange={(event) => onChange({ videosTitle: event.target.value })} /></label>
         <label className={label}>Line under the video heading<input maxLength={240} className={input} value={form.videosText ?? ''} placeholder={DEFAULT_VIDEOS_TEXT} onChange={(event) => onChange({ videosText: event.target.value })} /></label></div>
-      {videos.length > 0 && <ul className="space-y-3">{videos.map((video, index) => { const source = videoSource(video.url); return <Row key={video.id} name="Video" index={index} total={videos.length}
+      <MediaGallery name="Video" items={videos} open={open} onOpen={setOpen} onShow={(id, show) => setVideo(id, { hidden: !show })}
+        thumbnail={(video) => videoSource(video.url) ? <VideoPlayer key={video.url} url={video.url} name={video.title || 'Video'} language="EN" /> : <Note>No video yet</Note>} />
+      {videos.map((video, index) => { if (video.id !== open) return null; const source = videoSource(video.url); return <Row onClose={() => setOpen('')} key={video.id} name="Video" index={index} total={videos.length}
         picture={source ? <VideoPlayer key={video.url} url={video.url} name={video.title || 'Video preview'} language="EN" /> : <Note>Paste a link or upload a video</Note>}
         tools={videoPicker(video.id, 'Upload video', (url) => setVideo(video.id, { url }))}
         onMove={(step) => onChange({ videos: moveItem(videos, index, step) })} onRemove={() => onChange({ videos: videos.filter((item) => item.id !== video.id) })}>
@@ -163,10 +175,10 @@ export function LandingMediaEditor({ part, form, onChange, onBusy }: { part: 'ab
         <label className={label}>Video title<input maxLength={120} className={input} value={video.title} onChange={(event) => setVideo(video.id, { title: event.target.value })} /></label>
         <SizeChoice name="Video size" value={video.size} onChange={(size) => setVideo(video.id, { size })} />
         <label className={label}>Video description<textarea rows={2} maxLength={300} className={input} value={video.text} onChange={(event) => setVideo(video.id, { text: event.target.value })} /></label>
-      </Row>; })}</ul>}
-      <div className="flex flex-wrap items-center gap-2">{videos.length < MAX_VIDEOS && <button type="button" className={action} onClick={() => onChange({ videos: [...videos, { id: crypto.randomUUID(), url: '', title: '', text: '' }] })}>Add a video by link</button>}
-        {videos.length < MAX_VIDEOS && videoPicker('videos', 'Upload a video', (url) => onChange((draft) => ({ videos: [...(draft.videos || []), { id: crypto.randomUUID(), url, title: '', text: '' }].slice(0, MAX_VIDEOS) })))}
-        <span className="text-sm text-slate-700">{videos.length} of {MAX_VIDEOS} videos</span></div>
+      </Row>; })}
+      <div className="flex flex-wrap items-center gap-2">{videos.length < MAX_VIDEOS && <button type="button" className={action} onClick={() => onChange({ videos: [...videos, fresh()] })}>Add a video by link</button>}
+        {videos.length < MAX_VIDEOS && videoPicker('videos', 'Upload a video', (url) => { const video = fresh(url); onChange((draft) => ({ videos: [...(draft.videos || []), video].slice(0, MAX_VIDEOS) })); })}
+        <span className="text-sm text-slate-700">{videos.length} of {MAX_VIDEOS} videos, {videos.filter((video) => !video.hidden).length} shown</span></div>
       {problem('videos')}
       <p className="text-sm text-slate-700">Videos from YouTube, Facebook, TikTok, Instagram, Vimeo, Dailymotion and Google Drive play on the page. They must be public. Uploads can be up to {MAX_VIDEO_MB} MB. A phone video may carry the place where it was filmed.</p>
     </fieldset>}
@@ -176,10 +188,10 @@ export function LandingMediaEditor({ part, form, onChange, onBusy }: { part: 'ab
 /** The first thing that would keep a photo or video off the public page. */
 export function mediaProblem(form: LandingContent) {
   if (form.aboutImage?.trim() && !photoUrl(form.aboutImage)) return 'The About photo link must start with https://.';
-  const picture = (form.board?.photos || []).findIndex((item) => !photoUrl(item.url));
+  const picture = (form.board?.photos || []).findIndex((item) => !item.hidden && !photoUrl(item.url));
   if (picture >= 0) return `Picture ${picture + 1} beside the totals has no photo. Upload one, paste an https:// link, or delete it.`;
-  const photo = (form.gallery || []).findIndex((item) => !photoUrl(item.url));
+  const photo = (form.gallery || []).findIndex((item) => !item.hidden && !photoUrl(item.url));
   if (photo >= 0) return `Photo ${photo + 1} has no photo. Upload one, paste an https:// link, or delete it.`;
-  const video = (form.videos || []).findIndex((item) => !videoSource(item.url));
+  const video = (form.videos || []).findIndex((item) => !item.hidden && !videoSource(item.url));
   return video >= 0 ? `Video ${video + 1} has no video. Paste an https:// link, upload one, or delete it.` : '';
 }

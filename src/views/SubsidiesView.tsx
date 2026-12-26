@@ -1,6 +1,7 @@
 import { ApprovedAdvice } from '../components/CropAnalysis';
 import { farmerKey, rsbsaReference } from '../data/officeRegistry';
 import { AidFarmersTable, DeletedRecords, DeleteRecord, FarmerAidDialog } from '../components/AidRecords';
+import { DuplicateAid } from '../components/DuplicateAid';
 import { AidGuide } from '../components/AidGuide';
 import { AidPriority } from '../components/AidPriority';
 import { AidTotals, AID_LABELS } from '../components/AidTotals';
@@ -1185,12 +1186,7 @@ export const SubsidiesView: React.FC<{section:SubsidiesViewMode;onOpen:(tab:Port
       ) : (
         /* PREVIOUS GOVERNMENT GIVE-AWAYS HISTORY TAB */
         <>
-          <OfficePanel title={duplicates.length ? `Possible duplicates, ${duplicates.length}` : 'No duplicates found'} subtitle={duplicates.length ? 'Compare with the signed receipts. Delete a record only if it was typed twice.' : undefined}>
-            {!duplicates.length ? <p className="text-sm">Every farmer on record received each input once per season.</p> : <ul className="space-y-4 text-sm">{duplicates.map((group) => <li key={group.entries[0].id} className="rounded-xl border border-amber-300 bg-amber-50 p-4">
-              <strong>{group.entries[0].ownerName}</strong>, {group.entries[0].barangay}. {group.reason === 'Same program' ? 'Recorded more than once in the same program.' : 'Received the same input within one season.'}
-              <ul className="mt-2 divide-y divide-amber-200">{group.entries.map((entry) => <li key={entry.id} className="flex flex-wrap items-center justify-between gap-3 py-2">
-                <span>{entry.dateGiven || 'No date'}: {entry.itemGiven}, {entry.quantityGiven}. {entry.programTitle}{entry.slipOrVoucherNo && `, receipt ${entry.slipOrVoucherNo}`}</span>{removeButton(entry)}</li>)}</ul></li>)}</ul>}
-          </OfficePanel>
+          <DuplicateAid groups={duplicates} action={removeButton} />
 
           <div className="flex flex-wrap gap-2" role="group" aria-label="Choose the table">{([['farmers', 'By farmer'], ['releases', 'Every release']] as const).map(([value, name]) =>
             <button key={value} type="button" aria-pressed={historyTable === value} onClick={() => setHistoryTable(value)} className={`gov-btn ${historyTable === value ? 'gov-btn-primary' : 'gov-btn-secondary'}`}>{name}</button>)}</div>
