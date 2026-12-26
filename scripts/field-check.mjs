@@ -143,7 +143,7 @@ try {
     const registered = page.getByRole('dialog', { name: 'Registered: Owner, Test' });
     await registered.getByText('Also registered as Test Owner, Catmon (TEST-1)', { exact: false }).waitFor();
     if (process.env.SHOT_DIR) await page.screenshot({ path: join(process.env.SHOT_DIR, `registered-${width}.png`) });
-    for (const name of [/^Give seed or fertilizer/, /^Record planting/, /^Register another/]) await registered.getByRole('button', { name }).click();
+    for (const name of [/^Give seed or fertilizer/, /^Crop registry/, /^Register another/]) await registered.getByRole('button', { name }).click();
     await page.keyboard.press('Escape');
     assert.deepEqual(await page.evaluate(() => window.next), ['give', 'planting', 'another', 'close']);
     assert.deepEqual(errors, []);

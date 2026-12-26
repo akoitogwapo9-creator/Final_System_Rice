@@ -1,6 +1,7 @@
 // Runs the built app from dist with an in-memory stand-in for Supabase. Nothing leaves this machine.
 import { existsSync, readFileSync } from 'node:fs';
 import { extname, join } from 'node:path';
+import { insideGeometry } from '../src/data/farmShape.ts';
 import assert from 'node:assert/strict';
 import { chromium } from './playwright.mjs';
 
@@ -11,6 +12,7 @@ const encode = value => Buffer.from(JSON.stringify(value)).toString('base64url')
 const userId = '00000000-0000-4000-8000-000000000001';
 const token = [encode({ alg: 'HS256', typ: 'JWT' }), encode({ sub: userId, exp: Math.floor(Date.now() / 1000) + 3600, aal: 'aal1', role: 'authenticated' }), 'test'].join('.');
 const user = { id: userId, aud: 'authenticated', role: 'authenticated', email: 'admin@example.test', factors: [], app_metadata: {}, user_metadata: {}, created_at: day(-10) };
+const borders = JSON.parse(readFileSync(new URL('../src/data/barangay_level_4.json', import.meta.url)));
 const barangays = ['Catmon', 'Tubod', 'Imelda', 'Balagawan', 'Mercedes'];
 const farmers = Array.from({ length: 230 }, (_, i) => ({
   id: `TEST-${i + 1}`, farmer_group_id: `F${i + 1}`, farm_label: 'Farm 1', farmer_name: `SAMPLE${String(i + 1).padStart(3, '0')}, FARMER`, barangay: barangays[i % 5],
@@ -306,11 +308,59 @@ try {
     await page.getByRole('button', { name: 'Next: Farm location' }).click();
     await page.locator('form').getByLabel('Ecosystem').waitFor();
     await fits('Registration');
+    // The map follows the chosen barangay, and every drawing follows the typed hectares.
+    const farmForm = page.locator('form'), farmMap = farmForm.getByRole('region', { name: 'Farm location map' });
+    const brgy = farmForm.locator('[data-registration="reg-farm-barangay"] select'), hectares = farmForm.locator('[data-farm-field="area"]');
+    const tap = async (x, y) => { const box = await farmMap.boundingBox(); await page.mouse.click(box.x + box.width * x, box.y + box.height * y); };
+    const pin = async () => [Number(await farmForm.locator('[data-registration="reg-lat"] input').inputValue()), Number(await farmForm.locator('[data-registration="reg-lng"] input').inputValue())];
+    const inBarangay = async name => { const [lat, lng] = await pin(); return insideGeometry(borders.features.find(item => item.properties.shape4 === name).geometry, [lat, lng]); };
+    assert.ok(await farmForm.getByRole('button', { name: 'Place a box' }).isDisabled(), 'A box can be placed before the hectares are typed');
+    await hectares.fill('1.25');
+    for (const name of ['Hingatungan', 'Imelda']) {
+      await brgy.selectOption(name);
+      await farmForm.getByText(`Brgy. ${name}, yellow border.`).waitFor();
+      if (await farmForm.getByRole('button', { name: 'Clear boundary' }).count()) {
+        await farmForm.getByText(`This farm is outside Brgy. ${name} on the map.`, { exact: false }).waitFor();
+        await farmForm.getByRole('button', { name: 'Clear boundary' }).click();
+      }
+      await farmForm.getByRole('button', { name: 'Place a 1.25 ha box' }).click();
+      await farmMap.scrollIntoViewIfNeeded();
+      await tap(0.5, 0.5);
+      await farmForm.getByText('Boundary: 1.25 ha of 1.25 ha typed.').waitFor();
+      assert.ok(await inBarangay(name), 'The map did not open on ' + name);
+    }
+    await hectares.fill('2');
+    await farmForm.getByText('Boundary: 2.00 ha of 2 ha typed.').waitFor();
+    await farmForm.getByRole('button', { name: 'Draw again' }).click();
+    await farmForm.getByRole('button', { name: 'Show barangay' }).click();
+    await farmMap.scrollIntoViewIfNeeded();
+    const mapTop = (await farmMap.boundingBox()).y;
+    for (const [x, y] of [[0.4, 0.4], [0.6, 0.6], [0.6, 0.4], [0.4, 0.6]]) await tap(x, y);
+    assert.equal((await farmMap.boundingBox()).y, mapTop, 'The map moves while corners are being tapped');
+    await farmForm.getByRole('button', { name: 'Finish boundary' }).click();
+    await farmForm.getByText('The lines cross each other.', { exact: false }).waitFor();
+    for (let i = 0; i < 4; i++) await farmForm.getByRole('button', { name: 'Undo corner' }).click();
+    await farmMap.scrollIntoViewIfNeeded();
+    for (const [x, y] of [[0.4, 0.4], [0.62, 0.38], [0.66, 0.6], [0.42, 0.64]]) await tap(x, y);
+    await shot('register-drawing');
+    await farmForm.getByRole('button', { name: 'Finish boundary' }).click();
+    await farmForm.getByText('Boundary: 2.00 ha of 2 ha typed.').waitFor();
+    // Dragging a corner changes the form, not the hectares.
+    await farmMap.scrollIntoViewIfNeeded();
+    const corner = await farmMap.locator('.farm-corner').nth(1).boundingBox();
+    await page.mouse.move(corner.x + 8, corner.y + 8); await page.mouse.down(); await page.mouse.move(corner.x + 40, corner.y - 10, { steps: 5 }); await page.mouse.up();
+    await farmForm.getByText('Boundary: 2.00 ha of 2 ha typed.').waitFor();
+    await fits('Registration map');
     await shot('register-farm');
     await page.getByRole('button', { name: 'Close form' }).click();
     // Planting: one search, the farm's own details filled in, then a clear next step.
     await page.getByRole('button', { name: 'Record what was planted' }).click();
     const planting = page.locator('.easy-form');
+    // The farms and the crop fields are on screen before anything is typed.
+    await planting.getByRole('heading', { name: 'Crop registry' }).waitFor();
+    assert.equal(await planting.getByRole('list', { name: 'Farms' }).getByRole('button').count(), 50);
+    assert.ok(await planting.getByLabel('Cropping Season').isVisible() && await planting.getByLabel('Cropping Season').isDisabled());
+    await shot('crop-registry');
     await planting.getByLabel('Type the farmer’s name').fill('sample050');
     await planting.getByRole('button', { name: /^SAMPLE050/ }).click();
     assert.match(await planting.getByLabel('Cropping Season').inputValue(), /2027|2026/);
@@ -320,7 +370,7 @@ try {
     await fits('Planting');
     await shot('planting');
     const plantedRow = farmers.find(row => row.id === 'TEST-50'), beforePlanting = { ...plantedRow };
-    await planting.getByRole('button', { name: 'Save planting' }).click();
+    await planting.getByRole('button', { name: 'Save crop' }).click();
     const plantedBox = page.getByRole('dialog', { name: 'Planting saved: SAMPLE050, FARMER' });
     await plantedBox.getByText('Expected harvest:').waitFor();
     await shot('planted');
@@ -549,7 +599,7 @@ try {
     const shown = page.locator(width < 768 ? 'section[aria-label="Farm records"] ul' : '.records-table');
     const act = async (tag, name) => { await shown.getByRole('button', { name: 'Actions for ' + tag, exact: true }).first().click(); if (name) await page.getByRole('menuitem', { name }).click(); };
     await act('TEST-1');
-    assert.deepEqual(await page.getByRole('menuitem').allInnerTexts(), ['View Details', ...(width < 768 ? [] : ['View Farmer’s Farms']), 'Add Farm', 'Edit Record', 'View on GIS Map', 'Print Record', 'Download PDF', 'Generate Certificate', 'Give Seed & Fertilizer', 'Record Planting', 'Mark Ready for Harvest', 'Mark as Harvested', 'Archive Record', 'Delete Record']);
+    assert.deepEqual(await page.getByRole('menuitem').allInnerTexts(), ['View Details', ...(width < 768 ? [] : ['View Farmer’s Farms']), 'Add Farm', 'Edit Record', 'View on GIS Map', 'Print Record', 'Download PDF', 'Generate Certificate', 'Give Seed & Fertilizer', 'Crop Registry', 'Mark Ready for Harvest', 'Mark as Harvested', 'Archive Record', 'Delete Record']);
     await page.keyboard.press('ArrowDown');
     assert.equal(await page.evaluate(() => document.activeElement.textContent), width < 768 ? 'Add Farm' : 'View Farmer’s Farms');
     await shot('records-actions');

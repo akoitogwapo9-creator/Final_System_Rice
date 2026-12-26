@@ -19,7 +19,7 @@ export function AfterRegistration({ parcel, parcels, online, onGive, onPlanting,
     <p className="mt-5 text-sm font-semibold">What is next?</p>
     <div className="mt-2 space-y-2 text-sm">
       <button type="button" className={`${row} border-gov-green bg-gov-green-soft`} disabled={!online} onClick={onGive}><strong className="block">Give seed or fertilizer to this farmer</strong>{online ? 'Opens the release form with the farmer already chosen.' : 'Needs an internet connection, so past releases can be checked.'}</button>
-      <button type="button" className={row} onClick={onPlanting}><strong className="block">Record planting</strong>Add the variety and planting date for this farm.</button>
+      <button type="button" className={row} onClick={onPlanting}><strong className="block">Crop registry</strong>Add the variety and planting date for this farm.</button>
       <button type="button" className={row} onClick={onAnother}><strong className="block">Register another farmer</strong>Opens a blank form.</button>
     </div>
     <button type="button" className="gov-btn gov-btn-secondary mt-5" onClick={onClose}>Done</button>

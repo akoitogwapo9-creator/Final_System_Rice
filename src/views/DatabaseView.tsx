@@ -308,7 +308,7 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
       { label: 'Generate Certificate', icon: FileText, onSelect: () => setCertificateParcel(parcel) },
       ...(onGive && inScope && !archived ? [{ label: 'Give Seed & Fertilizer', icon: HandHeart, onSelect: () => onGive(parcel) }] : []),
       ...(canLog && !archived ? [
-        ...(onOpenCropPlanting ? [{ label: 'Record Planting', icon: Wheat, onSelect: () => onOpenCropPlanting(parcel) }] : []),
+        ...(onOpenCropPlanting ? [{ label: 'Crop Registry', icon: Wheat, onSelect: () => onOpenCropPlanting(parcel) }] : []),
         { label: readyMark(parcel) ? 'Remove Ready Mark' : 'Mark Ready for Harvest', icon: CircleCheck, onSelect: () => void toggleReady(parcel) },
         { label: 'Mark as Harvested', icon: PackageCheck, onSelect: () => logHarvest(parcel) }] : []),
       ...(permissions.canEditParcels && inScope ? [{ label: archived ? 'Restore Record' : 'Archive Record', icon: archived ? ArchiveRestore : Archive, onSelect: () => void setArchive([parcel], !archived) }] : []),

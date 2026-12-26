@@ -490,7 +490,7 @@ const AppContent: React.FC = () => {
   };
 
   useLivePage(!currentUser ? '' : isAddParcelOpen ? (editingParcel ? 'Edit farm' : 'Farm registration') :
-    isCropPlantingOpen ? 'Crop planting' : selectedParcel ? 'Farm details' : selectedBarangay ? 'Barangay details' :
+    isCropPlantingOpen ? 'Crop registry' : selectedParcel ? 'Farm details' : selectedBarangay ? 'Barangay details' :
     pageNames[activeTab]);
 
   if (isAuthLoading && !currentUser) {
@@ -658,7 +658,7 @@ const AppContent: React.FC = () => {
                       setIsCropPlantingOpen(true);
                     }}
                     className="w-8 h-8 rounded-md bg-white/5 hover:bg-white/10 border border-white/20 text-amber-300 flex items-center justify-center transition cursor-pointer"
-                    title="Crop & Planting Form (Select Registered Farmer)"
+                    title="Crop registry"
                   >
                     <Wheat className="w-4 h-4" />
                   </button>
@@ -705,7 +705,7 @@ const AppContent: React.FC = () => {
                     className="sidebar-tile w-full px-3 py-2.5 hover:brightness-125 text-white font-bold text-xs flex items-center justify-center gap-2 transition cursor-pointer"
                   >
                     <Wheat className="w-3.5 h-3.5 text-amber-300" />
-                    <span>Record planting</span>
+                    <span>Crop registry</span>
                   </button>
                 )}
               </>}

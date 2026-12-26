@@ -15,6 +15,7 @@ import {
   matchBarangay
 } from '../data/barangays';
 import { RegistrationLocationMap } from './RegistrationLocationMap';
+import { linesCross, sizeTo } from '../data/farmShape';
 import { SafeImage } from './SafeImage';
 import { useApp } from '../context/AppContext';
 import { sharesLand } from '../data/landOverlap';
@@ -46,7 +47,6 @@ import {
   User,
   CheckCircle2,
   Image as ImageIcon,
-  PenTool,
   Loader2,
   ArrowLeft,
   ArrowRight
@@ -775,6 +775,7 @@ export const AddParcelModal: React.FC<AddParcelModalProps> = ({
         const key = boundaryKey(farm.boundary || []);
         const count = key ? key.split('|').length : 0;
         if (count < 3) return label + ': Draw at least three different boundary points (' + count + ' selected).';
+        if (linesCross(farm.boundary)) return label + ': The boundary lines cross each other. Draw the corners in order around the farm.';
         if (boundaries.has(key)) return label + ': This boundary is already used by another farm.';
         boundaries.add(key);
       }
@@ -825,6 +826,11 @@ export const AddParcelModal: React.FC<AddParcelModalProps> = ({
     if (stepErr) {
       setError(stepErr);
       return;
+    }
+    if (activeStep === 2 && !editingParcel) {
+      // Covers a drawing that was left without pressing Finish boundary.
+      setFormData((before) => ({ ...before, boundaryCoords: before.boundaryCoords && sizeTo(before.boundaryCoords, Number(before.weightKg)) }));
+      setExtraParcels((before) => before.map((farm) => ({ ...farm, boundary: farm.boundary && sizeTo(farm.boundary, Number(farm.area)) })));
     }
     if (activeStep < 3) {
       setActiveStep((prev) => (prev + 1) as RegistrationStep);
@@ -1064,7 +1070,7 @@ export const AddParcelModal: React.FC<AddParcelModalProps> = ({
         <div className="easy-form bg-white border border-slate-300 rounded-lg w-full max-w-4xl shadow-xl overflow-hidden flex flex-col my-auto max-h-[96dvh]">
           <OfficeModalHeader
             title={editingParcel ? 'Edit farmer and farm' : 'Register farmer and farm'}
-            subtitle={activeStep === 1 ? "Select the farmer, then enter the farm location and area." : activeStep === 2 ? "Enter the farm area, set a GPS point and draw at least three boundary points." : "Check the farmer and farm details before saving."}
+            subtitle={activeStep === 1 ? "Select the farmer, then enter the farm location and area." : activeStep === 2 ? "Choose the barangay, type the hectares, then place the farm on the map." : "Check the farmer and farm details before saving."}
             onClose={onClose}
           />
 
@@ -1126,7 +1132,7 @@ export const AddParcelModal: React.FC<AddParcelModalProps> = ({
             <div ref={reviewScrollRef} className="min-h-0 p-3 sm:p-5 overflow-y-auto overscroll-contain space-y-4 flex-1 bg-slate-100/70">
               <div className="rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs leading-5 text-emerald-950">
                 {activeStep===1?'Type the farmer’s name. Only fields marked * are required. Leave the others blank if you do not know them.':
-                 activeStep===2?'Choose where the farm is, type its area, then tap the map to mark the farm and draw its boundary.':
+                 activeStep===2?'Choose where the farm is, type its area, then place or draw it on the map. The map opens on the barangay you choose, and the drawing follows the hectares.':
                  'Check the farmer and each farm before saving. Go back to correct any details.'}
               </div>
               {uniqueViolationAlert && (
@@ -1715,27 +1721,6 @@ export const AddParcelModal: React.FC<AddParcelModalProps> = ({
                       )}
                     </div>
 
-                    {/* GPS Boundary Polygon Indicator if captured from MapView */}
-                    {formData.boundaryCoords && formData.boundaryCoords.length >= 3 && (
-                      <div className="p-3 bg-slate-50 border border-slate-300 rounded-md flex items-center justify-between gap-3 text-xs">
-                        <div className="flex items-center gap-2.5 text-slate-800">
-                          <PenTool className="w-4 h-4 text-emerald-700 shrink-0" />
-                          <div>
-                            <span className="font-bold block text-slate-900 text-xs">
-                              GIS Polygon Boundary Captured
-                            </span>
-                            <span className="text-[11px] text-slate-600">
-                              {formData.boundaryCoords.length} vertices digitized &bull; Area:{' '}
-                              <strong className="text-emerald-800">{formData.weightKg} ha</strong>
-                            </span>
-                          </div>
-                        </div>
-                        <span className="px-2 py-0.5 rounded-md bg-emerald-800 text-white font-semibold text-[10px] uppercase tracking-wider shrink-0">
-                          GPS Mapped
-                        </span>
-                      </div>
-                    )}
-
                     {/* GPS Coordinates */}
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                       {formSchema.isVisible('reg-lat') && (
@@ -1779,11 +1764,8 @@ export const AddParcelModal: React.FC<AddParcelModalProps> = ({
                       )}
                     </div>
 
-                    <p className="text-xs text-slate-600">Tap the map to mark the farm location, then draw the boundary using at least three points.</p>
-                    {formData.lat && formData.lng && accessible.some(p=>!p.isArchived && p.tagNumber!==editingParcel?.tagNumber &&
-                      sharesLand({tagNumber:'',lat:Number(formData.lat),lng:Number(formData.lng),boundaryCoords:formData.boundaryCoords},p)) ?
-                      <p role="alert" className="bg-amber-50 text-amber-900 p-3 text-sm">A registered parcel overlaps this land. Check the boundary, owner and tenant. Link an existing farmer if this is the same person.</p> : null}
-                    <RegistrationLocationMap required={!editingParcel}
+                    <RegistrationLocationMap required={!editingParcel} keepArea={!editingParcel}
+                      barangay={formData.barangay || effectiveDefaultBarangay} hectares={formData.weightKg}
                       latitude={formData.lat}
                       longitude={formData.lng}
                       onPick={(lat, lng) => {
@@ -1794,6 +1776,9 @@ export const AddParcelModal: React.FC<AddParcelModalProps> = ({
                       boundary={formData.boundaryCoords}
                       onBoundaryChange={(boundaryCoords) => { setError(null); setFormData(previous => ({ ...previous, boundaryCoords })); }}
                     />
+                    {formData.lat && formData.lng && accessible.some(p=>!p.isArchived && p.tagNumber!==editingParcel?.tagNumber &&
+                      sharesLand({tagNumber:'',lat:Number(formData.lat),lng:Number(formData.lng),boundaryCoords:formData.boundaryCoords},p)) ?
+                      <p role="alert" className="bg-amber-50 text-amber-900 p-3 text-sm">A registered parcel overlaps this land. Check the boundary, owner and tenant. Link an existing farmer if this is the same person.</p> : null}
 
                     {formSchema.isVisible('reg-field-photo') && (
                       <div>
@@ -1843,7 +1828,7 @@ export const AddParcelModal: React.FC<AddParcelModalProps> = ({
                               <option value="">Select ecosystem</option><option>Irrigated</option><option>Rainfed</option>
                             </select></label>
                           </div>
-                          <RegistrationLocationMap required latitude={entry.lat} longitude={entry.lng} boundary={entry.boundary} disabled={false}
+                          <RegistrationLocationMap required keepArea barangay={entry.barangay} hectares={entry.area} latitude={entry.lat} longitude={entry.lng} boundary={entry.boundary} disabled={false}
                             onPick={(lat, lng) => update({ lat, lng })} onBoundaryChange={boundary => {setError(null);update({ boundary })}} />
                           <button type="button" className="text-sm font-semibold text-red-700" onClick={() =>
                             setExtraParcels(before => before.filter(item => item.id !== entry.id))}>Remove {nextFarmLabels[index + 1]}</button>
