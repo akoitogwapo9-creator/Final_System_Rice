@@ -22,7 +22,9 @@ import {
   ExternalLink,
   Sprout,
   CalendarCheck,
-  HandHeart
+  HandHeart,
+  Scale,
+  TriangleAlert
 } from 'lucide-react';
 import { AID_TABS } from './AidTabs';
 
@@ -89,6 +91,8 @@ export const UnifiedSidebarNav: React.FC<UnifiedSidebarNavProps> = ({
           { id: 'harvest', tab: 'harvest' as PortalTab, label: 'Ready for Harvest', icon: CalendarCheck, badge: readyCount || undefined },
           { id: 'crop_health', tab: 'crop_health' as PortalTab, label: 'Barangay Crop Health', icon: Shield },
           { id: 'crop_advisor', tab: 'crop_advisor' as PortalTab, label: 'Crop Advisor', icon: Sprout },
+          { id: 'incidents', tab: 'incidents' as PortalTab, label: 'Field Incidents', icon: TriangleAlert },
+          { id: 'appeals', tab: 'appeals' as PortalTab, label: 'Complaints and Appeals', icon: Scale },
           { id: 'messages', tab: 'messages' as PortalTab, label: 'Messages', icon: MessageSquare, badge: unreadMessages || undefined },
           { id: 'activity', tab: 'activity' as PortalTab, label: 'Activity Log', icon: Activity }
         ]
@@ -173,8 +177,8 @@ export const UnifiedSidebarNav: React.FC<UnifiedSidebarNavProps> = ({
   const menuGroups = [
     { title: 'Overview', tabs: ['dashboard', 'lft_dashboard'] },
     { title: 'Farmers and farms', tabs: ['eartags', 'map'] },
-    { title: 'Crops', tabs: ['crop_advisor', 'harvest', 'crop_health'] },
-    { title: 'Assistance', tabs: ['subsidies'] },
+    { title: 'Crops', tabs: ['crop_advisor', 'harvest', 'crop_health', 'incidents'] },
+    { title: 'Assistance', tabs: ['subsidies', 'appeals'] },
     { title: 'Reports', tabs: ['reports', 'legal_decrees', 'activity'] },
     { title: 'Office', tabs: ['messages', 'barangays', 'evaluation', 'account'] },
     { title: 'System setup', tabs: [] as string[] }
@@ -183,6 +187,7 @@ export const UnifiedSidebarNav: React.FC<UnifiedSidebarNavProps> = ({
   // One short line for pages whose names alone are easy to mix up.
   const uses: Partial<Record<PortalTab, string>> = {
     crop_advisor: 'What to plant, apply and treat', harvest: 'Set the harvest day', crop_health: 'Where crops have problems',
+    incidents: 'Floods, pests and diseases', appeals: 'What farmers dispute',
     subsidies: isCentralAdmin ? 'Give, programs, stock, history' : 'Give and check the stock'
   };
 

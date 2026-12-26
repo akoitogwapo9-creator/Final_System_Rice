@@ -1,5 +1,8 @@
 import { FacilityEditor } from '../components/FacilityEditor';
 import { farmLabel } from '../data/officeRegistry';
+import { INCIDENT_COLORS, isActive } from '../data/incidents';
+import type { Incident, IncidentKind } from '../data/incidents';
+import { loadIncidents } from '../utils/fieldReports';
 import { formatRegistryName } from '../data/registryPreferences';
 import React, { useEffect, useRef, useState, useMemo, useCallback } from 'react';
 import L from 'leaflet';
@@ -390,6 +393,7 @@ export const MapView: React.FC<MapViewProps> = ({
   const parcelsGroupRef = useRef<L.LayerGroup | null>(null);
   const markersGroupRef = useRef<L.LayerGroup | null>(null);
   const facilitiesGroupRef = useRef<L.LayerGroup | null>(null);
+  const incidentsGroupRef = useRef<L.LayerGroup | null>(null);
   const measureGroupRef = useRef<L.LayerGroup | null>(null);
   const digitizerGroupRef = useRef<L.LayerGroup | null>(null);
   const heatLayerRef = useRef<any>(null);
@@ -427,6 +431,9 @@ export const MapView: React.FC<MapViewProps> = ({
   const [showParcelsLayer, setShowParcelsLayer] = useState(true);
   const [showBoundariesLayer, setShowBoundariesLayer] = useState(true);
   const [showFacilitiesLayer, setShowFacilitiesLayer] = useState(true);
+  const [incidentKinds, setIncidentKinds] = useState<IncidentKind[]>(currentUser ? ['Flood', 'Pest', 'Disease'] : []);
+  const [incidents, setIncidents] = useState<Incident[] | null>(null);
+  const [incidentError, setIncidentError] = useState('');
   const facilities = registryPreferences.facilities ?? MUNICIPAL_FACILITIES;
   const canEditFacilities = currentUser?.role === 'Central Admin';
   const [editor, setEditor] = useState<{index:number; items:typeof facilities; center:L.LatLng} | null>(null);
@@ -700,6 +707,7 @@ export const MapView: React.FC<MapViewProps> = ({
     const parcelsGroup = L.layerGroup().addTo(map);
     const markersGroup = L.layerGroup().addTo(map);
     const facilitiesGroup = L.layerGroup().addTo(map);
+    incidentsGroupRef.current = L.layerGroup().addTo(map);
     const measureGroup = L.layerGroup().addTo(map);
     const digitizerGroup = L.layerGroup().addTo(map);
     const weatherMarkersGroup = L.layerGroup().addTo(map);
@@ -1356,6 +1364,32 @@ export const MapView: React.FC<MapViewProps> = ({
         .on('click', (event) => { L.DomEvent.stopPropagation(event); handleSelectParcelFromMap(parcel); });
     });
   }, [filteredParcels, showFarmerLocations, handleSelectParcelFromMap, registryPreferences.uppercaseNames]);
+
+  // Reports are read only when a layer is turned on, and again each time one is turned on.
+  useEffect(() => {
+    if (!incidentKinds.length) return;
+    let active = true;
+    loadIncidents().then((rows) => { if (active) { setIncidents(rows); setIncidentError(''); } }).catch((reason) => { if (active) setIncidentError(reason.message); });
+    return () => { active = false; };
+  }, [incidentKinds]);
+
+  useEffect(() => {
+    const group = incidentsGroupRef.current;
+    if (!group) return;
+    group.clearLayers();
+    const byTag = new Map(filteredParcels.map((parcel) => [parcel.tagNumber, parcel]));
+    for (const incident of incidents || []) {
+      const parcel = byTag.get(incident.parcel_id);
+      if (!parcel || !isActive(incident) || !incidentKinds.includes(incident.kind)) continue;
+      const { lat, lng } = sanitizeSilagoCoordinates(parcel.lat, parcel.lng, parcel.barangay, parcel.tagNumber);
+      if (lat === null || lng === null) continue;
+      const confirmed = incident.status === 'Confirmed';
+      // A dashed ring is a report that still waits for review.
+      L.circleMarker([lat, lng], { radius: 27, color: INCIDENT_COLORS[incident.kind], weight: 4, fillColor: INCIDENT_COLORS[incident.kind], fillOpacity: confirmed ? 0.45 : 0.1, dashArray: confirmed ? undefined : '4 6', className: 'incident-marker' }).addTo(group)
+        .bindTooltip(`<strong>${escapeHtml(incident.kind === 'Flood' ? 'Flood' : incident.problem)}</strong>, ${confirmed ? 'confirmed' : 'not confirmed yet'}<br/>${escapeHtml(incident.farmer_name)}<br/>${escapeHtml(incident.incident_date)}, ${Number(incident.affected_ha)} ha affected`, { sticky: true })
+        .on('click', (event) => { L.DomEvent.stopPropagation(event); handleSelectParcelFromMap(parcel); });
+    }
+  }, [incidents, incidentKinds, filteredParcels, handleSelectParcelFromMap]);
 
   // REQUIREMENT 1 & 2: CLEAN GPS LOCATION PINPOINT (MOCK RECTANGLES AND FLOATING PILLS REMOVED)
   useEffect(() => {
@@ -2314,6 +2348,12 @@ export const MapView: React.FC<MapViewProps> = ({
                           className="rounded text-emerald-600 focus:ring-emerald-500 h-4 w-4 border-slate-600 bg-slate-800 cursor-pointer"
                         />
                       </label>
+                      {currentUser && (['Flood', 'Pest', 'Disease'] as const).map((kind) => <label key={kind} className="flex items-center justify-between text-xs text-slate-300 cursor-pointer hover:text-white">
+                        <span className="flex items-center gap-2"><span aria-hidden="true" className="h-2.5 w-2.5 rounded-full" style={{ background: INCIDENT_COLORS[kind] }} />{kind} Incidents</span>
+                        <input type="checkbox" checked={incidentKinds.includes(kind)} onChange={(e) => setIncidentKinds((old) => e.target.checked ? [...old, kind] : old.filter((item) => item !== kind))}
+                          className="rounded text-emerald-600 focus:ring-emerald-500 h-4 w-4 border-slate-600 bg-slate-800 cursor-pointer" />
+                      </label>)}
+                      {incidentKinds.length > 0 && <p role="status" className="text-xs text-slate-400">{incidentError || 'Filled: confirmed. Dashed: waiting for review.'}</p>}
                       {canEditFacilities && <button type="button" className="text-xs font-semibold text-emerald-300" onClick={()=>openFacilities()}>Manage MAO facilities &amp; landmarks</button>}
                     </div>
 
@@ -2548,6 +2588,11 @@ export const MapView: React.FC<MapViewProps> = ({
                     <span className="w-3 h-3 rounded-full bg-amber-400 border border-white shrink-0 shadow" />
                     <span>Irrigation Dam &amp; Facility</span>
                   </div>
+
+                  {incidentKinds.length > 0 && <div className="flex items-center gap-2.5">
+                    <span className="w-3 h-3 rounded-full border-2 border-red-500 shrink-0" />
+                    <span>Reported Incident</span>
+                  </div>}
 
                   {mapDisplayMode !== 'markers' && (
                     <div className="pt-2 border-t border-slate-800/80 text-[10px] space-y-1">

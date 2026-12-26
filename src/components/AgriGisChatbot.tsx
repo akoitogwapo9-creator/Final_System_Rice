@@ -1628,7 +1628,7 @@ export const AgriGisChatbot: React.FC<AgriGisChatbotProps> = ({
         photos: 'Photo & Media Gallery',
         evaluation: 'ISO 25010 Quality Evaluation',
         settings: 'System Settings',
-        legal_decrees: 'Legal Decrees & Ordinances', harvest: 'Ready for Harvest', crop_health: 'Barangay Crop Health', crop_advisor: 'Crop Advisor', activity: 'Activity Log', messages: 'Messages',
+        legal_decrees: 'Legal Decrees & Ordinances', harvest: 'Ready for Harvest', crop_health: 'Barangay Crop Health', crop_advisor: 'Crop Advisor', activity: 'Activity Log', messages: 'Messages', incidents: 'Field Incidents', appeals: 'Complaints and Appeals',
         barangays: 'Manage Barangays',
         gis_measure: 'Measure GIS Boundary',
         account: 'My Account',

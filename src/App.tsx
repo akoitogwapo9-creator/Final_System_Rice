@@ -4,6 +4,8 @@ import { OfficeAuditView } from './views/OfficeAuditView';
 import { CropAdvisorView } from './views/CropAdvisorView';
 import { ActivityLogView, CropHealthView, HarvestReadyView } from './views/OfficeViews';
 import { MessagesView, useOfficeMessages } from './views/MessagesView';
+import { IncidentsView } from './views/IncidentsView';
+import { AppealsView } from './views/AppealsView';
 import { IMPORT_EVENT } from './components/ImportRecords';
 import { pageNames, useLivePage, VisitorPresence } from './components/LivePage';
 import { LandingPage } from './components/LandingPage';
@@ -463,6 +465,8 @@ const AppContent: React.FC = () => {
       case 'crop_advisor': return 'Crop Advisor';
       case 'activity': return 'Activity Log';
       case 'messages': return 'Messages';
+      case 'incidents': return 'Field Incidents';
+      case 'appeals': return 'Complaints and Appeals';
       default:
         return t('common.appTitle', 'Rice Farm Registry and Georeferencing');
     }
@@ -923,6 +927,8 @@ const AppContent: React.FC = () => {
               {activeTab === 'crop_health' && currentUser && <CropHealthView onOpenHarvest={() => setActiveTab('harvest')} />}
               {activeTab === 'crop_advisor' && currentUser && <CropAdvisorView key={currentUser.id || currentUser.username} farm={adviceFarm} />}
               {activeTab === 'activity' && currentUser && <div className="space-y-6"><ActivityLogView />{isCentralAdmin && <OfficeAuditView />}</div>}
+              {activeTab === 'incidents' && currentUser && <IncidentsView onOpenMap={(parcel) => { setFocusParcelForMap(parcel); setActiveTab('map'); }} />}
+              {activeTab === 'appeals' && currentUser && <AppealsView />}
               {activeTab === 'messages' && currentUser && <MessagesView box={messageBox} />}
 
               {AID_TABS.includes(activeTab) && currentUser && <AidTabs active={activeTab} isAdmin={isCentralAdmin} onOpen={handleNavigateToPortalTab} />}
