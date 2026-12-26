@@ -1151,7 +1151,7 @@ export const MapView: React.FC<MapViewProps> = ({
     const center = filteredParcels.find((parcel) => parcel.lat && parcel.lng);
     const empty: LayerData = { releases: [], reports: [], days: [] };
     (mapLayer === 'seed' || mapLayer === 'fertilizer' ? loadDistribution(true).then((releases) => ({ ...empty, releases })) :
-      mapLayer === 'pest' || mapLayer === 'flood' ? loadReports().then((reports) => { if (!reports) throw new Error('missing'); return { ...empty, reports }; }) :
+      mapLayer === 'pest' || mapLayer === 'disease' || mapLayer === 'flood' ? loadReports().then((reports) => { if (!reports) throw new Error('missing'); return { ...empty, reports }; }) :
       mapLayer === 'weather' ? (center ? outlook(center.lat, center.lng).then((days) => ({ ...empty, days })) : Promise.resolve(empty)) : Promise.resolve(empty))
       .then((data) => { if (active) setLayerData(data); }).catch((reason) => { if (active) setLayerError(reason?.message === 'missing' ? 'Not turned on yet. Run the newest SUPABASE_UPDATE.sql.' : 'These records could not be loaded.'); });
     return () => { active = false; };
@@ -1978,7 +1978,7 @@ export const MapView: React.FC<MapViewProps> = ({
         <div
           className={`w-full ${
             isFullscreen ? 'flex-1 min-h-0 h-full' : 'h-[calc(100dvh-155px)] min-h-[350px]'
-          } bg-slate-950 border border-slate-200/90 rounded-2xl overflow-hidden shadow-lg relative`}
+          } bg-slate-950 border border-slate-200/90 rounded-2xl overflow-hidden shadow-lg relative ${showAuthWarningModal ? "" : "z-0" /* keeps the map panels under the phone menu */}`}
         >
           {/* FLOATING TOP GIS BAR (Matching Picture 2 Sleek Glassmorphism Header) */}
           <div className="absolute top-3 left-3 right-3 z-400 flex flex-wrap lg:flex-nowrap items-center justify-between gap-2 pointer-events-none">

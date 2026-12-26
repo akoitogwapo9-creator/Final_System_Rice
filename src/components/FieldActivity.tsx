@@ -23,7 +23,7 @@ export function OfficeTasks({ parcels, programs, onNavigate }: { parcels: FarmPa
   const tasks = useMemo(() => {
     const active = parcels.filter((parcel) => !parcel.isArchived);
     return [
-      { count: new Set(active.filter((parcel) => parcel.farmerVerificationStatus !== 'Verified by MAO').map(farmerKey)).size, one: 'farmer to verify', many: 'farmers to verify', tab: 'eartags' },
+      { count: new Set(active.filter((parcel) => parcel.farmerVerificationStatus !== 'Verified by MAO' && parcel.farmerVerificationStatus !== 'Rejected').map(farmerKey)).size, one: 'farmer to verify', many: 'farmers to verify', tab: 'eartags' },
       { count: harvestBoard(active).filter((row) => row.status === 'Overdue').length, one: 'harvest past its date', many: 'harvests past their date', tab: 'eartags' },
       { count: active.filter((parcel) => landConflicts(parcel, active).length > 0).length, one: 'lot shared by two farmers', many: 'lots shared by more than one farmer', tab: 'map' },
       { count: desk.reports, one: 'new field report', many: 'new field reports', tab: 'field_reports' }, { count: desk.stock, one: 'stock item low or expiring', many: 'stock items low or expiring', tab: 'aid_stock' },

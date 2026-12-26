@@ -14,6 +14,10 @@ import { otherRegistrations } from '../data/samePerson';
 import { DeleteRecord, FarmerAidDialog } from '../components/AidRecords';
 import { DistributionBoard } from '../components/DistributionBoard';
 import { AidGuide } from '../components/AidGuide';
+import { programKind } from '../data/assistance';
+import { useAssistance } from '../utils/assistance';
+import { GiveAssistance } from '../components/assistance/GiveAssistance';
+import { StockBatches } from '../components/assistance/StockBatches';
 import type { FarmParcel, PortalTab } from '../types';
 import { stockAlerts } from '../data/stockAlerts';
 import { setLowStock } from '../utils/fieldService';
@@ -23,7 +27,7 @@ import { PageHead } from './OfficeViews';
 import { ACTIVE_SEASON, getParcelSeasonOptions } from '../data/seasonalProduction';
 import { supabaseClient } from '../utils/supabaseClient';
 import {
-  cancelDistribution, DISTRIBUTION_QUEUE_EVENT, distributionQueueKey, loadDistribution, printOfficeDocument,
+  cancelDistribution, reverseRelease, DISTRIBUTION_QUEUE_EVENT, distributionQueueKey, loadDistribution, printOfficeDocument,
   readDistributionQueue, submitDistribution, syncDistributionQueue
 } from '../utils/officeDistribution';
 import type { DistributionDraft, DistributionEntry, StockItem } from '../utils/officeDistribution';
@@ -34,9 +38,9 @@ const label = 'block text-sm font-semibold text-gov-ink';
 const reasons = ['On the approved beneficiary list', 'Lost a crop, with proof', 'Ready to plant now', 'Requested and not yet served', 'Other approved reason'];
 const noHistory: ReturnType<typeof useApp>['subsidyHistory'] = [];
 const noClaims: ReturnType<typeof useApp>['subsidyClaims'] = [];
-const units: StockItem['unit'][] = ['kg', 'bag', 'pack', 'L'];
+const units: StockItem['unit'][] = ['kg', 'bag', 'pack', 'L', 'bottle'];
 const stockKey = (item: StockItem) => JSON.stringify([item.item, item.category, item.unit]);
-const amountText = (quantity: number, unit: string) => `${quantity} ${unit === 'bag' || unit === 'pack' ? (quantity === 1 ? unit : unit + 's') : unit}`;
+const amountText = (quantity: number, unit: string) => `${quantity} ${unit === 'bag' || unit === 'pack' || unit === 'bottle' ? (quantity === 1 ? unit : unit + 's') : unit}`;
 
 function Step({ number, title, children }: { number: number; title: string; children: ReactNode }) {
   return <section className={card} aria-label={title}>
@@ -49,6 +53,10 @@ function Step({ number, title, children }: { number: number; title: string; chil
 export function OfficeDistributionView({ onOpen, target, section = 'release' }: { target?: { program: string; parcel: string }; onOpen: (tab: PortalTab) => void; section?: 'release' | 'stock' }) {
   const { parcels, currentUser, subsidyPrograms: adminPrograms, subsidyClaims, subsidyHistory, registryPreferences } = useApp();
   const isAdmin = currentUser?.role === 'Central Admin';
+  // The assistance module. Older screens stay until its SQL is installed.
+  const aid = useAssistance();
+  const managed = !!aid.data;
+  const [focus, setFocus] = useState(target?.parcel || '');
   const [staffPrograms, setStaffPrograms] = useState<typeof adminPrograms>([]);
   const subsidyPrograms = isAdmin ? adminPrograms : staffPrograms;
   const queueKey = distributionQueueKey(currentUser);
@@ -73,7 +81,11 @@ export function OfficeDistributionView({ onOpen, target, section = 'release' }: 
   const [query, setQuery] = useState('');
   const [historyOf, setHistoryOf] = useState<FarmParcel | null>(null);
   const movements = useRef<HTMLElement>(null);
-  const removeEntry = async (id: string, why: string) => { await cancelDistribution(id, why); await sync(); setStatus('Record deleted. The stock is corrected.'); };
+  const removeEntry = async (id: string, why: string, returned?: boolean) => {
+    const release = managed && log.some((entry) => entry.id === id && entry.entry_type === 'Release');
+    if (release) await reverseRelease(id, why, returned === true); else await cancelDistribution(id, why);
+    await sync(); setStatus(release ? 'Release reversed. The record stays, marked as reversed.' : 'Record deleted. The stock is corrected.');
+  };
   const [status, setStatus] = useState('');
   const [savedId, setSavedId] = useState('');
   const [error, setError] = useState('');
@@ -95,7 +107,7 @@ export function OfficeDistributionView({ onOpen, target, section = 'release' }: 
   const programs = subsidyPrograms.filter((item) => item.status === 'Active' && item.category !== 'Cash / Voucher' &&
     (item.targetBarangay === 'All Barangays' || item.targetBarangay === parcel?.barangay));
   const program = programs.find((item) => item.id === programId) || (programs.length === 1 ? programs[0] : undefined);
-  const fitting = stock.filter((item) => program && (program.category === 'Farm Input Pack' || (item.category === 'Seed' ? 'Seedlings / Seeds' : 'Fertilizer') === program.category));
+  const fitting = stock.filter((item) => program && (program.category === 'Farm Input Pack' || programKind(item.category) === program.category));
   const inStock = fitting.filter((item) => item.quantity > 0);
   const item = fitting.find((entry) => stockKey(entry) === itemKey) || (inStock.length === 1 ? inStock[0] : undefined);
   // The farmer's own line in the priority list: all lots together, the program's limits, and anything that must be settled first.
@@ -111,7 +123,7 @@ export function OfficeDistributionView({ onOpen, target, section = 'release' }: 
   const twins = people.get(farmer) || [];
   const twinTags = new Set(twins.flatMap((entry) => available.filter((other) => farmerKey(other) === farmerKey(entry)).map((other) => other.tagNumber)));
   const prior = log.filter((entry) => entry.entry_type === 'Release' && tags.has(entry.parcel_id || ''));
-  const category = item?.category || (program?.category === 'Fertilizer' ? 'Fertilizer' : program?.category === 'Seedlings / Seeds' ? 'Seed' : undefined);
+  const category = item?.category || (program?.category === 'Fertilizer' || program?.category === 'Pesticide' ? program.category : program?.category === 'Seedlings / Seeds' ? 'Seed' : undefined);
   const gotFrom = (id: string) => prior.some((entry) => entry.program_id === id && entry.category === category) ||
     isAdmin && subsidyClaims.some((claim) => claim.claimed && tags.has(claim.parcelTag) && claim.programId === id);
   const duplicate = !!program && gotFrom(program.id);
@@ -121,7 +133,7 @@ export function OfficeDistributionView({ onOpen, target, section = 'release' }: 
   const twinRelease = sameSeason.find((entry) => twinTags.has(entry.parcel_id || ''));
   // Manual records kept before the ledger. The same input within six months needs a second look.
   const earlier = isAdmin && category ? subsidyHistory.filter((entry) => (twinTags.has(entry.parcelTag) || (tags.has(entry.parcelTag) && entry.programId !== program?.id)) &&
-    (entry.inputType === 'Farm Input Pack' || entry.inputType === (category === 'Seed' ? 'Seedlings / Seeds' : 'Fertilizer')) &&
+    (entry.inputType === 'Farm Input Pack' || entry.inputType === programKind(category)) &&
     !(Date.now() - Date.parse(entry.dateGiven) > 183 * 86400000)) : [];
   // LFT officers cannot release the same input twice in a season. The Central Admin can, after confirming.
   const settle = release && !duplicate && line?.stop ? line.hold : '';
@@ -136,7 +148,7 @@ export function OfficeDistributionView({ onOpen, target, section = 'release' }: 
   const recent = received.filter((entry) => !entry.date || entry.date >= halfYear);
   const openPrograms = subsidyPrograms.filter((entry) => entry.status === 'Active' && entry.category !== 'Cash / Voucher');
   const boardProgram = openPrograms.find((entry) => entry.id === programId) || openPrograms[0];
-  const showBoard = section === 'release' && release && !chosen && (loading || !loaded || !!boardProgram);
+  const showBoard = !managed && section === 'release' && release && !chosen && (loading || !loaded || !!boardProgram);
   const servedLately = useMemo(() => {
     const keys = new Map(available.map((entry) => [entry.tagNumber, farmerKey(entry)]));
     const served = new Map<string, Set<string>>();
@@ -144,9 +156,9 @@ export function OfficeDistributionView({ onOpen, target, section = 'release' }: 
       const key = keys.get(tag || '');
       if (key && (!date || date >= halfYear)) served.set(key, (served.get(key) || new Set()).add(kind));
     };
-    log.filter((entry) => entry.entry_type === 'Release').forEach((entry) => add(entry.parcel_id, entry.category === 'Seed' ? 'seed' : 'fertilizer', releaseDate(entry.recorded_at)));
+    log.filter((entry) => entry.entry_type === 'Release').forEach((entry) => add(entry.parcel_id, entry.category.toLowerCase(), releaseDate(entry.recorded_at)));
     if (isAdmin) {
-      const kind = (type?: string) => type === 'Fertilizer' ? 'fertilizer' : type === 'Cash / Voucher' ? 'cash' : type === 'Farm Input Pack' ? 'input pack' : 'seed';
+      const kind = (type?: string) => type === 'Fertilizer' || type === 'Pesticide' ? type.toLowerCase() : type === 'Cash / Voucher' ? 'cash' : type === 'Farm Input Pack' ? 'input pack' : 'seed';
       subsidyHistory.forEach((entry) => add(entry.parcelTag, kind(entry.inputType), entry.dateGiven));
       subsidyClaims.filter((claim) => claim.claimed).forEach((claim) => add(claim.parcelTag, kind(claim.inputType), claim.claimedAt));
     }
@@ -154,12 +166,13 @@ export function OfficeDistributionView({ onOpen, target, section = 'release' }: 
   }, [parcels, log, subsidyHistory, subsidyClaims, isAdmin, halfYear]);
   const farmers = useMemo(() => groupFarmerParcels(available).sort((a, b) => a.raiserName.localeCompare(b.raiserName)), [parcels, currentUser]);
   const season = program?.season || registryPreferences?.activeSeason || ACTIVE_SEASON;
-  const thisSeason = (['Seed', 'Fertilizer'] as const).map((kind) => ({ kind, entry: [...prior, ...twinPrior].find((item) => item.category === kind && inSeason(item, season)) }));
+  const thisSeason = (['Seed', 'Fertilizer', ...(managed ? ['Pesticide'] : [])] as StockItem['category'][]).map((kind) => ({ kind, entry: [...prior, ...twinPrior].find((item) => item.category === kind && inSeason(item, season)) }));
   const requests = useMemo(() => openRequests(log, parcels.filter((entry) => isUserAuthorizedForBarangay(currentUser, entry.barangay))), [log, parcels, currentUser]);
   const asked = release ? undefined : requests.find((entry) => farmerKey(entry.parcel) === farmer && entry.entry.category === delivery.category);
-  const programFor = (kind: string, barangay: string) => openPrograms.find((entry) => (entry.category === 'Farm Input Pack' || entry.category === (kind === 'Seed' ? 'Seedlings / Seeds' : 'Fertilizer')) && (entry.targetBarangay === 'All Barangays' || entry.targetBarangay === barangay));
+  const programFor = (kind: string, barangay: string) => openPrograms.find((entry) => (entry.category === 'Farm Input Pack' || entry.category === programKind(kind)) && (entry.targetBarangay === 'All Barangays' || entry.targetBarangay === barangay));
   const matches = farmers.filter((entry) => matchesWords(`${entry.raiserName} ${entry.barangay} ${entry.swineNameOrId} ${entry.tagNumber}`, search));
 
+  const aidReload = aid.reload;
   const sync = useCallback(async () => {
     if (syncing.current) return;
     syncing.current = true;
@@ -180,13 +193,14 @@ export function OfficeDistributionView({ onOpen, target, section = 'release' }: 
       if (inventory.error) throw inventory.error;
       setStock(inventory.data);
       try { localStorage.setItem(queueKey + ':stock', JSON.stringify(inventory.data)); } catch {}
+      await aidReload();
     } catch (error) {
       setError(error?.message || 'The records could not be loaded. Check the connection and open this page again.');
     } finally {
       setLoading(false);
       syncing.current = false;
     }
-  }, [queueKey, isAdmin]);
+  }, [queueKey, isAdmin, aidReload]);
 
   useEffect(() => {
     const cached = localStorage.getItem(queueKey + ':stock');
@@ -313,8 +327,9 @@ export function OfficeDistributionView({ onOpen, target, section = 'release' }: 
   const alerts = (entry: StockItem) => stockAlerts(entry, log, new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Manila' }));
   const inventory = () => [['Item', 'Type', 'Unit', 'Delivered', 'Given out', 'Left', 'Note'], ...stock.map((entry) => [entry.item, entry.category, entry.unit, moved(entry, 'Restock'), moved(entry, 'Release'), entry.quantity, [alerts(entry).state, alerts(entry).expiring].filter(Boolean).join('. ')])];
   const changeLevel = async (entry: StockItem, value: string) => { setError(''); try { await setLowStock(entry, value === '' ? null : Number(value)); await sync(); } catch (reason) { setError((reason as Error).message); } };
+  const levelForm = (entry: StockItem) => <form className="mt-3 flex items-end gap-2" onSubmit={(event) => { event.preventDefault(); void changeLevel(entry, String(new FormData(event.currentTarget).get('level') || '')); }}><label className="text-sm">Warn me at {entry.unit}<input key={String(entry.low_at)} name="level" type="number" min="0" step="any" defaultValue={entry.low_at ?? ''} placeholder="Usual" aria-label={`Warn when this much ${entry.item} is left`} className="ml-2 w-20 rounded border border-gov-line-strong px-2 py-1" /></label><button className="cursor-pointer py-1 text-sm font-semibold text-gov-green underline">Save</button></form>;
   const printInventory = () => {
-    try { printOfficeDocument({ title: 'Seed and Fertilizer Inventory', sections: [{ title: `As of ${new Date().toLocaleDateString('en-PH', { dateStyle: 'long' })}`, rows: inventory() }], signatories: ['Counted by', 'Verified by', 'Noted by the Municipal Agriculturist'] }); }
+    try { printOfficeDocument({ title: 'Agricultural Assistance Inventory', sections: [{ title: `As of ${new Date().toLocaleDateString('en-PH', { dateStyle: 'long' })}`, rows: inventory() }], signatories: ['Counted by', 'Verified by', 'Noted by the Municipal Agriculturist'] }); }
     catch (error) { setError(error?.message || 'The inventory could not be printed.'); }
   };
   const visibleLog = log.filter((entry) => (section === 'stock' ? entry.entry_type !== 'Request' : entry.entry_type !== 'Restock') &&
@@ -332,10 +347,10 @@ export function OfficeDistributionView({ onOpen, target, section = 'release' }: 
   const itemFields = <>
     <label className={label}>Item or variety<input required list="stock-items" value={delivery.item} onChange={(event) => typeItem(event.target.value)} className={field} />
       <datalist id="stock-items">{stock.map((entry) => <option key={stockKey(entry)} value={entry.item} />)}</datalist></label>
-    <label className={label}>Type<select value={delivery.category} onChange={(event) => setDelivery({ ...delivery, category: event.target.value as StockItem['category'] })} className={field}><option>Seed</option><option>Fertilizer</option></select></label>
+    <label className={label}>Type<select value={delivery.category} onChange={(event) => setDelivery({ ...delivery, category: event.target.value as StockItem['category'] })} className={field}><option>Seed</option><option>Fertilizer</option>{managed && <option>Pesticide</option>}</select></label>
   </>;
   const quantityField = (max?: number) => <label className={label}>Quantity<input ref={quantityInput} required value={quantity} onChange={(event) => setAmount(event.target.value)} max={max} type="number" min="0.001" step="any" inputMode="decimal" className={field} /></label>;
-  const unitField = <label className={label}>Unit<select value={delivery.unit} onChange={(event) => setDelivery({ ...delivery, unit: event.target.value as StockItem['unit'] })} className={field}>{units.map((unit) => <option key={unit}>{unit}</option>)}</select></label>;
+  const unitField = <label className={label}>Unit<select value={delivery.unit} onChange={(event) => setDelivery({ ...delivery, unit: event.target.value as StockItem['unit'] })} className={field}>{units.filter((unit) => managed || unit !== 'bottle').map((unit) => <option key={unit}>{unit}</option>)}</select></label>;
 
   return <div className="mx-auto max-w-7xl space-y-6">
     {section === 'stock' ? <PageHead part title="What is left" text={isAdmin ? 'See what is left in the office and add each delivery. Saved releases are subtracted for you.' : 'See what is left in the office before you visit farmers.'}>
@@ -343,8 +358,9 @@ export function OfficeDistributionView({ onOpen, target, section = 'release' }: 
       <button className="gov-btn gov-btn-secondary" type="button" disabled={!loaded || !stock.length} onClick={printInventory}>Print inventory</button></PageHead> :
       <PageHead part title={release ? 'Give to a farmer' : 'Record a request'} text={release ? 'Find the farmer, click Give, then save after the farmer signs. The system stops anyone who already received.' : 'Note what a farmer is asking for. This does not take anything from the stock.'}>
         <button className="gov-btn gov-btn-secondary" type="button" onClick={() => { setEntryType(release ? 'Request' : 'Release'); setAmount(null); setItem(''); setError(''); setStatus(''); setSavedId(''); }}>{release ? 'Record a request instead' : 'Back to giving'}</button></PageHead>}
-    {(section === 'stock' || release) && !chosen && <AidGuide page={section === 'stock' ? 'aid_stock' : 'subsidies'} isAdmin={isAdmin} />}
+    {(section === 'stock' || release) && !chosen && <AidGuide managed={managed} page={section === 'stock' ? 'aid_stock' : 'subsidies'} isAdmin={isAdmin} />}
 
+    {aid.error && <p role="alert" className="rounded-lg border border-red-300 bg-red-50 p-4 text-sm font-semibold text-red-900">{aid.error} <button type="button" className="underline" onClick={() => void aid.reload()}>Try again</button></p>}
     {(status || error) && <div ref={notice} className="space-y-3">{status && <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-emerald-300 bg-emerald-50 p-4 text-emerald-950">
       <strong>{status}</strong>{savedEntry && <span className="flex flex-wrap gap-2"><button type="button" className="gov-btn gov-btn-secondary" onClick={() => receipt(savedEntry)}>Print receipt</button>
         {nextUp && <button type="button" className="gov-btn gov-btn-primary" onClick={() => { choose(nextUp.key); setProgram(boardProgram!.id); setParcelId(nextUp.parcel.tagNumber); }}>Next: {nextUp.parcel.raiserName}</button>}</span>}</div>}
@@ -358,19 +374,20 @@ export function OfficeDistributionView({ onOpen, target, section = 'release' }: 
       <ul className="max-h-96 divide-y divide-gov-line overflow-auto">{requests.map(({ entry, parcel: farm, received: got }) => { const open = programFor(entry.category, farm.barangay); return <li key={entry.id} className="flex flex-wrap items-center justify-between gap-3 p-4 text-sm">
         <span><strong className="text-base">{farm.raiserName}</strong><span className="block text-gov-muted">{farm.barangay}, asked on {releaseDate(entry.recorded_at)}</span><span className="mt-1 block">{entry.item}, {amountText(entry.quantity, entry.unit)}</span>
           {got ? <span className="block font-semibold text-amber-900">Already received {got.item} this season, on {releaseDate(got.recorded_at)}</span> : !open && <span className="block font-semibold text-amber-900">No open program for {entry.category.toLowerCase()} yet</span>}</span>
-        {open && <button type="button" className={`gov-btn ${got ? 'gov-btn-secondary' : 'gov-btn-primary'}`} onClick={() => { choose(farmerKey(farm)); setProgram(open.id); setParcelId(farm.tagNumber); setBasis(got ? '' : reasons[3]); }}>{got ? 'Check' : 'Give now'}</button>}
+        {open && <button type="button" className={`gov-btn ${got ? 'gov-btn-secondary' : 'gov-btn-primary'}`} onClick={() => { if (managed) { setProgram(open.id); setFocus(farm.tagNumber); return; } choose(farmerKey(farm)); setProgram(open.id); setParcelId(farm.tagNumber); setBasis(got ? '' : reasons[3]); }}>{got ? 'Check' : 'Give now'}</button>}
         {isAdmin && <DeleteRecord about={`the request of ${farm.raiserName}`} signed onDelete={(why) => removeEntry(entry.id, why)} />}</li>; })}</ul>
     </section>}
-    {section === 'release' && release && !chosen && loaded && isAdmin && (!openPrograms.length ? <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-300 bg-amber-50 p-4 text-amber-950">
+    {section === 'release' && release && managed && <GiveAssistance data={aid.data!} parcels={available} focus={focus} programId={programId} onProgram={setProgram} isAdmin={isAdmin} by={currentUser?.name || ''} onOpen={onOpen} onHistory={setHistoryOf} onChanged={sync} />}
+    {section === 'release' && release && !managed && !chosen && loaded && isAdmin && (!openPrograms.length ? <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-300 bg-amber-50 p-4 text-amber-950">
       <p><strong className="block">No program is open, so nothing can be given yet.</strong>Add a program, or open one that is coming soon.</p><button type="button" className="gov-btn gov-btn-primary" onClick={() => onOpen('aid_programs')}>Go to Programs</button></div> :
-      boardProgram && !stock.some((entry) => entry.quantity > 0 && (boardProgram.category === 'Farm Input Pack' || (entry.category === 'Seed' ? 'Seedlings / Seeds' : 'Fertilizer') === boardProgram.category)) && <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-300 bg-amber-50 p-4 text-amber-950">
+      boardProgram && !stock.some((entry) => entry.quantity > 0 && (boardProgram.category === 'Farm Input Pack' || programKind(entry.category) === boardProgram.category)) && <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-300 bg-amber-50 p-4 text-amber-950">
       <p><strong className="block">Nothing is in stock for {boardProgram.title}.</strong>Add the delivery first, then give it to farmers.</p><button type="button" className="gov-btn gov-btn-primary" onClick={() => onOpen('aid_stock')}>Add a delivery</button></div>)}
     {showBoard && (loading ? <p role="status" className={card}>Loading the distribution list…</p> : !loaded ? <p className={card}>Past releases could not be loaded, so the list would be wrong. <button type="button" className="font-semibold text-gov-green underline" onClick={() => void sync()}>Try again</button></p> :
       <DistributionBoard changes={changes} programs={openPrograms} program={boardProgram} onProgram={setProgram} parcels={available} stock={stock} isAdmin={isAdmin}
         sources={{ releases: log, history: isAdmin ? subsidyHistory : noHistory, claims: isAdmin ? subsidyClaims : noClaims }}
         onGive={(key, tag) => { choose(key); setProgram(boardProgram.id); setParcelId(tag); }} onReceipt={(id) => { const entry = log.find((other) => other.id === id); if (entry) receipt(entry); }} onHistory={setHistoryOf} />)}
-    <FarmerAidDialog parcel={historyOf} onClose={() => setHistoryOf(null)} onChanged={() => void sync()} onGive={section === 'release' ? (farm) => choose(farmerKey(farm)) : undefined} />
-    {section === 'release' && !showBoard && <Step number={1} title={chosen ? 'Farmer' : 'Choose the farmer'}>
+    <FarmerAidDialog parcel={historyOf} onClose={() => setHistoryOf(null)} onChanged={() => void sync()} onGive={section === 'release' ? (farm) => managed ? setFocus(farm.tagNumber) : choose(farmerKey(farm)) : undefined} />
+    {section === 'release' && !showBoard && !(managed && release) && <Step number={1} title={chosen ? 'Farmer' : 'Choose the farmer'}>
       {chosen ? <div className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <p><strong className="text-lg">{chosen.raiserName}</strong><span className="block text-sm text-gov-muted">{chosen.barangay}, {own.length} {own.length === 1 ? 'farm' : 'farms'}</span></p>
@@ -399,7 +416,7 @@ export function OfficeDistributionView({ onOpen, target, section = 'release' }: 
       </>}
     </Step>}
 
-    {section === 'release' && parcel && <form key={entryType + farmer} onSubmit={save} className="space-y-6">
+    {section === 'release' && parcel && !(managed && release) && <form key={entryType + farmer} onSubmit={save} className="space-y-6">
       {release ? <>
         <Step number={2} title="Choose what to give">
           {loading ? <p role="status">Loading programs and stock…</p> : !programs.length ? <p className="text-sm">No program is open for {parcel.barangay}. {isAdmin ? 'Open one in Programs.' : 'Ask the Central Admin to open one.'}</p> : <div className="space-y-4">
@@ -448,7 +465,9 @@ export function OfficeDistributionView({ onOpen, target, section = 'release' }: 
       </Step>}
     </form>}
 
-    {section === 'stock' && <section aria-label="What is left">
+    {section === 'stock' && managed && <StockBatches data={aid.data!} stock={stock} isAdmin={isAdmin} onChanged={sync} warn={(entry) => [alerts(entry).state, alerts(entry).expiring].filter((text): text is string => !!text)}
+      extra={(entry) => <div className="mt-1 space-y-2">{isAdmin && levelForm(entry)}<div className="flex flex-wrap gap-2">{isAdmin && <button type="button" className="gov-btn gov-btn-secondary" onClick={() => { setDelivery({ item: entry.item, category: entry.category, unit: entry.unit }); quantityInput.current?.focus(); }}>Add more</button>}<button type="button" className="gov-btn gov-btn-secondary" onClick={() => { setQuery(entry.item); movements.current?.scrollIntoView(); }}>See in and out</button></div></div>} />}
+    {section === 'stock' && !managed && <section aria-label="What is left">
       {loading && !stock.length ? <p role="status" className={card}>Loading stock…</p> : !stock.length ? <p className={card}>Nothing in stock yet. {isAdmin && 'Add the first delivery below.'}</p> :
         <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{stock.map((entry) => {
           const delivered = moved(entry, 'Restock');
@@ -461,21 +480,22 @@ export function OfficeDistributionView({ onOpen, target, section = 'release' }: 
             <p className="text-sm text-gov-muted">{entry.category}{delivered > 0 && `, left from ${amountText(delivered, entry.unit)} delivered`}{given > 0 && `, ${amountText(given, entry.unit)} given out`}</p>
             {delivered > 0 && <div aria-hidden="true" className="mt-3 h-2 rounded bg-slate-200"><div className={`h-2 rounded ${share <= 0.2 ? 'bg-amber-500' : 'bg-gov-green'}`} style={{ width: `${share * 100}%` }} /></div>}
             {expiring && <p className="mt-2 text-sm font-semibold text-amber-900">{expiring}</p>}
-            {isAdmin && <form className="mt-3 flex items-end gap-2" onSubmit={(event) => { event.preventDefault(); void changeLevel(entry, String(new FormData(event.currentTarget).get('level') || '')); }}><label className="text-sm">Warn me at {entry.unit}<input key={String(entry.low_at)} name="level" type="number" min="0" step="any" defaultValue={entry.low_at ?? ''} placeholder="Usual" aria-label={`Warn when this much ${entry.item} is left`} className="ml-2 w-20 rounded border border-gov-line-strong px-2 py-1" /></label><button className="cursor-pointer py-1 text-sm font-semibold text-gov-green underline">Save</button></form>}
+            {isAdmin && levelForm(entry)}
             <div className="mt-4 flex flex-wrap gap-2">{isAdmin && <button type="button" className="gov-btn gov-btn-secondary" onClick={() => { setDelivery({ item: entry.item, category: entry.category, unit: entry.unit }); quantityInput.current?.focus(); }}>Add more</button>}
               <button type="button" className="gov-btn gov-btn-secondary" onClick={() => { setQuery(entry.item); movements.current?.scrollIntoView(); }}>See in and out</button></div>
           </li>;
         })}</ul>}
     </section>}
-    {section === 'stock' && isAdmin && loaded && <SupplyPlan changes={changes} programs={openPrograms} parcels={available} stock={stock} sources={{ releases: log, history: subsidyHistory, claims: subsidyClaims }} />}
+    {section === 'stock' && isAdmin && loaded && !managed && <SupplyPlan changes={changes} programs={openPrograms} parcels={available} stock={stock} sources={{ releases: log, history: subsidyHistory, claims: subsidyClaims }} />}
     {section === 'stock' && isAdmin && <section className={card}>
       <h2 className="mb-4 text-lg font-bold">Add a delivery</h2>
       <form onSubmit={save}>
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">{itemFields}{quantityField()}{unitField}</div>
         <p className="mt-2 min-h-5 text-sm text-gov-muted">{known ? `Already in stock. This adds to the ${amountText(known.quantity, known.unit)} left.` : delivery.item.trim() && 'This will be saved as a new item.'}</p>
-        <details className="mb-3"><summary className="cursor-pointer text-sm font-semibold text-gov-green">Supplier, batch and expiry (optional)</summary><div className="mt-3 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          <label className={label}>Supplier<input name="supplier" maxLength={120} className={field} /></label><label className={label}>Batch or lot number<input name="batch_no" maxLength={80} className={field} /></label><label className={label}>{delivery.category === 'Seed' ? 'Good for planting until' : 'Expiry date'}<input name="expires_on" type="date" className={field} /></label>
-          {delivery.category === 'Fertilizer' && <><label className={label}>Brand<input name="brand" maxLength={80} className={field} /></label><label className={label}>Nutrients on the bag<input name="nutrients" maxLength={80} placeholder="For example 46-0-0" className={field} /></label></>}</div></details>
+        <details key={delivery.category} open={delivery.category === 'Pesticide' || undefined} className="mb-3"><summary className="cursor-pointer text-sm font-semibold text-gov-green">Supplier, batch and expiry {delivery.category === 'Pesticide' ? '(needed for pesticide)' : '(optional)'}</summary><div className="mt-3 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <label className={label}>Supplier<input name="supplier" maxLength={120} className={field} /></label><label className={label}>Batch or lot number<input name="batch_no" required={delivery.category === 'Pesticide'} maxLength={80} className={field} /></label><label className={label}>{delivery.category === 'Seed' ? 'Good for planting until' : 'Expiry date'}<input name="expires_on" type="date" required={delivery.category === 'Pesticide'} className={field} /></label>
+          {managed && <label className={label}>Delivery receipt number<input name="acknowledgment" maxLength={100} className={field} /></label>}
+          {delivery.category !== 'Seed' && <><label className={label}>Brand<input name="brand" maxLength={80} className={field} /></label><label className={label}>Nutrients on the bag<input name="nutrients" maxLength={80} placeholder="For example 46-0-0" className={field} /></label></>}</div></details>
         <button className="gov-btn gov-btn-primary mt-2 min-h-11" disabled={busy}>{busy ? 'Saving…' : 'Add to stock'}</button>
       </form>
     </section>}
@@ -491,12 +511,12 @@ export function OfficeDistributionView({ onOpen, target, section = 'release' }: 
           <tbody>{visibleLog.map((entry) => <tr key={entry.id} className="border-b border-gov-line align-top">
             <td className="whitespace-nowrap p-3">{new Date(entry.recorded_at).toLocaleDateString()}</td>
             {section === 'stock' ? <>
-              <td className="p-3">{entry.entry_type === 'Restock' ? 'Delivery added' : <>Given to {farmButton(entry)}</>}{entry.recorded_by && <span className="block text-gov-muted">Recorded by {entry.recorded_by}</span>}</td><td className="p-3">{entry.item}{entry.entry_type === 'Restock' && <span className="block text-gov-muted">{[entry.brand, entry.nutrients, entry.supplier && 'From ' + entry.supplier, entry.batch_no && 'Batch ' + entry.batch_no, entry.expires_on && 'Until ' + entry.expires_on].filter(Boolean).join(', ')}</span>}</td>
-              <td className={`p-3 font-semibold tabular-nums ${entry.entry_type === 'Restock' ? 'text-emerald-800' : ''}`}>{entry.entry_type === 'Restock' ? '+' : '−'}{amountText(entry.quantity, entry.unit)}</td>
-              {isAdmin && <td className="p-3"><DeleteRecord about={entry.entry_type === 'Restock' ? `the delivery of ${amountText(entry.quantity, entry.unit)}, ${entry.item}` : `the release to ${entry.farmer_name}`} signed onDelete={(why) => removeEntry(entry.id, why)} /></td>}
+              <td className="p-3">{entry.entry_type === 'Restock' ? 'Delivery added' : entry.entry_type === 'Reversed' ? <>Reversed release of {farmButton(entry)}<span className="block">{entry.reversed_reason}</span></> : <>Given to {farmButton(entry)}</>}{entry.recorded_by && <span className="block text-gov-muted">Recorded by {entry.recorded_by}</span>}</td><td className="p-3">{entry.item}{entry.entry_type === 'Restock' && <span className="block text-gov-muted">{[entry.brand, entry.nutrients, entry.supplier && 'From ' + entry.supplier, entry.batch_no && 'Batch ' + entry.batch_no, entry.expires_on && 'Until ' + entry.expires_on].filter(Boolean).join(', ')}</span>}</td>
+              <td className={`p-3 font-semibold tabular-nums ${entry.entry_type === 'Restock' ? 'text-emerald-800' : ''}`}>{entry.entry_type === 'Restock' ? '+' : entry.entry_type === 'Reversed' ? 'Was ' : '−'}{amountText(entry.quantity, entry.unit)}</td>
+              {isAdmin && <td className="p-3">{entry.entry_type !== 'Reversed' && <DeleteRecord reverse={managed && entry.entry_type === 'Release'} about={entry.entry_type === 'Restock' ? `the delivery of ${amountText(entry.quantity, entry.unit)}, ${entry.item}` : `the release to ${entry.farmer_name}`} signed onDelete={(why, returned) => removeEntry(entry.id, why, returned)} />}</td>}
             </> : <>
               <td className="p-3">{farmButton(entry)}<span className="block text-gov-muted">{entry.barangay}</span></td>
-              <td className="p-3">{entry.item}, {amountText(entry.quantity, entry.unit)}<span className="block text-gov-muted">{entry.entry_type === 'Request' && 'Request only, '}{entry.season}</span></td>
+              <td className="p-3">{entry.item}, {amountText(entry.quantity, entry.unit)}<span className="block text-gov-muted">{entry.entry_type === 'Request' && 'Request only, '}{entry.entry_type === 'Reversed' && 'Reversed, '}{entry.season}</span></td>
               <td className="p-3">{entry.entry_type === 'Release' && <>{entry.acknowledgment}{entry.recorded_by && <span className="block text-gov-muted">Recorded by {entry.recorded_by}</span>}<button type="button" className="mt-1 block cursor-pointer font-semibold text-gov-green underline" onClick={() => receipt(entry)}>Print receipt</button></>}</td>
             </>}
           </tr>)}</tbody>

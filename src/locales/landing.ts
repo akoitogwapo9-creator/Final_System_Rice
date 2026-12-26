@@ -171,6 +171,9 @@ export const CEBUANO: Record<string, string> = {
   'Rain · check drainage': 'Ulan · susiha ang kanal',
   'Heat · check water supply': 'Init · susiha ang tubig',
   'Wind · inspect standing crop': 'Hangin · susiha ang tanom',
+  'Thunderstorm · stay off open fields': 'Dalugdog ug kilat · ayaw pagpabilin sa hawan nga uma',
+  'Wind from': 'Hangin gikan sa',
+  'North': 'amihanan', 'Northeast': 'amihanang-sidlakan', 'East': 'sidlakan', 'Southeast': 'habagatang-sidlakan', 'South': 'habagatan', 'Southwest': 'habagatang-kasadpan', 'West': 'kasadpan', 'Northwest': 'amihanang-kasadpan',
   'Who can receive seed and fertilizer?': 'Kinsa ang makadawat sa binhi ug abono?',
   'Ask your LFT or the MAO about active programs in your barangay. If supplies are short, have your need, planting date and earlier assistance checked against the program rules. Registration is not a guarantee. Ask for a receipt, and have the MAO check any record that is wrong.':
     'Pangutana sa LFT o MAO bahin sa aktibong programa sa inyong barangay. Kung kulang ang suplay, ipasusi ang panginahanglan, petsa sa pagtanom ug naunang nadawat base sa lagda sa programa. Dili garantiya ang pagparehistro. Pangayo ug resibo ug ipasusi sa MAO kung sayop ang rekord.',

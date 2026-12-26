@@ -1,3 +1,9 @@
+import { emptyItem, itemDraft, itemPayload, itemProblem, programKind } from '../data/assistance';
+import { saveExcel, useAssistance } from '../utils/assistance';
+import { ProgramPanel, ProgramSetupFields } from '../components/assistance/ProgramItems';
+import type { ProgramSetup } from '../components/assistance/ProgramItems';
+import { WaitingList } from '../components/assistance/WaitingList';
+import { AssistanceLog } from '../components/assistance/AssistanceLog';
 import { ApprovedAdvice } from '../components/CropAnalysis';
 import { farmerKey, rsbsaReference } from '../data/officeRegistry';
 import { AidFarmersTable, DeletedRecords, DeleteRecord, FarmerAidDialog } from '../components/AidRecords';
@@ -14,7 +20,7 @@ import { findDuplicateAid, matchesWords, releaseDate, seasonKey } from '../data/
 import { personKeys } from '../data/samePerson';
 import { PageHead } from './OfficeViews';
 import { ImportRecords } from '../components/ImportRecords';
-import { cancelDistribution, loadDistribution, printOfficeDocument } from '../utils/officeDistribution';
+import { cancelDistribution, reverseRelease, loadDistribution, printOfficeDocument } from '../utils/officeDistribution';
 import { formatRegistryName } from '../data/registryPreferences';
 import React, { useEffect, useMemo, useState } from 'react';
 import { useApp } from '../context/AppContext';
@@ -159,6 +165,7 @@ interface PreviousGiveawayDraft {
 const CATEGORY_BADGE_STYLES: Record<SubsidyCategory, string> = {
   'Seedlings / Seeds': 'bg-emerald-50 text-emerald-800 border-emerald-200',
   Fertilizer: 'bg-amber-50 text-amber-800 border-amber-200',
+  Pesticide: 'bg-red-50 text-red-800 border-red-200',
   'Farm Input Pack': 'bg-blue-50 text-blue-800 border-blue-200',
   'Cash / Voucher': 'bg-violet-50 text-violet-800 border-violet-200'
 };
@@ -176,6 +183,8 @@ function ProgramSummary({ programs, served }: { programs: GovernmentSubsidyProgr
   return <dl className="grid grid-cols-2 gap-x-6 gap-y-4 rounded-lg border border-gov-line bg-white p-4 sm:p-5 lg:grid-cols-4">{cells.map(([name, value]) =>
     <div key={name}><dt className="text-sm text-gov-muted">{name}</dt><dd className="mt-0.5 text-2xl font-extrabold tabular-nums">{value}</dd></div>)}</dl>;
 }
+
+const newSetup = (): ProgramSetup => ({ items: [emptyItem()], aidStatus: 'Draft', approvalRef: '', startsOn: '', endsOn: '', repeatNote: '' });
 
 const csvCell = (val: unknown) => `"${String(val ?? '').replace(/"/g, '""')}"`;
 
@@ -216,7 +225,7 @@ export const SubsidiesView: React.FC<{section:SubsidiesViewMode;onOpen:(tab:Port
         id:e.id,programId:e.program_id!,parcelTag:e.parcel_id!,rsbsaNo:'',ownerName:e.farmer_name||'',
         barangay:e.barangay||'',claimed:true,claimedAt:releaseDate(e.recorded_at),quantityReceived:e.quantity+' '+e.unit,
         recipientName:e.recipient,slipOrVoucherNo:e.acknowledgment,releasedBy:e.recorded_by,
-        itemGiven:e.item,inputType:e.category==='Seed'?'Seedlings / Seeds' as const:'Fertilizer' as const,remarks:e.allocation_reason||'',updatedAt:e.recorded_at
+        itemGiven:e.item,inputType:programKind(e.category),remarks:e.allocation_reason||'',updatedAt:e.recorded_at
       })));
     }).catch(()=>{if(active)setLedgerError(true)});
     return ()=>{active=false};
@@ -232,7 +241,12 @@ export const SubsidiesView: React.FC<{section:SubsidiesViewMode;onOpen:(tab:Port
   );
 
   const viewMode = section;
-  const [historyTable, setHistoryTable] = useState<'farmers' | 'releases'>('farmers');
+  // The assistance module: every item counted on its own. Older screens stay until its SQL is installed.
+  const aid = useAssistance();
+  const [setup, setSetup] = useState<ProgramSetup>(newSetup);
+  const [programError, setProgramError] = useState('');
+  const [savingProgram, setSavingProgram] = useState(false);
+  const [historyTable, setHistoryTable] = useState<'farmers' | 'releases' | 'log'>('farmers');
   const [repeatOk, setRepeatOk] = useState('');
   const [selectedProgramId, setSelectedProgramId] = useState<string>(
     () => {
@@ -421,11 +435,15 @@ export const SubsidiesView: React.FC<{section:SubsidiesViewMode;onOpen:(tab:Port
     showNotice(`${parcel.raiserName} received ${earlier.itemGiven} on ${earlier.dateGiven} from ${earlier.programTitle}. Click again only if the MAO approved another release.`);
     return true;
   };
-  const removeButton = (entry: SubsidyHistoryEntry) => <DeleteRecord about={`${entry.itemGiven}, ${entry.ownerName}`} signed={ledgerIds.has(entry.id)} onDelete={async (why) => {
+  const removeButton = (entry: SubsidyHistoryEntry) => <DeleteRecord about={`${entry.itemGiven}, ${entry.ownerName}`} signed={ledgerIds.has(entry.id)} reverse={aid.ready && ledgerIds.has(entry.id)} onDelete={async (why, returned) => {
+    if (aid.ready && ledgerIds.has(entry.id)) { await reverseRelease(entry.id.slice(6), why, returned); setVersion((value) => value + 1); await aid.reload(); showNotice('Release reversed. The record stays in the history.'); return; }
     if (ledgerIds.has(entry.id)) { await cancelDistribution(entry.id.slice(6), why); setVersion((value) => value + 1); }
     else deleteSubsidyHistoryEntry(entry.id);
     showNotice('Record deleted.');
   }} />;
+
+  /** The chosen program in the assistance module. Cash programs keep their own list. */
+  const managed = aid.data?.programs.find((item) => item.id === selectedProgram?.id && !item.cash);
 
   const historyByParcel = useMemo(() => {
     const grouped = new Map<string, SubsidyHistoryEntry[]>();
@@ -543,6 +561,7 @@ export const SubsidiesView: React.FC<{section:SubsidiesViewMode;onOpen:(tab:Port
       showPublic: true,
       status: 'Active'
     });
+    setSetup(newSetup()); setProgramError('');
     setProgramModalOpen(true);
   };
 
@@ -562,6 +581,9 @@ export const SubsidiesView: React.FC<{section:SubsidiesViewMode;onOpen:(tab:Port
       showPublic: program.showPublic === true,
       status: program.status
     });
+    const known = aid.data?.programs.find((item) => item.id === program.id);
+    setSetup(known ? { items: known.items.length ? known.items.map(itemDraft) : [emptyItem(program.category === 'Fertilizer' ? 'Fertilizer' : program.category === 'Pesticide' ? 'Pesticide' : 'Seed')], aidStatus: known.status, approvalRef: known.approval_ref, startsOn: known.starts_on || '', endsOn: known.ends_on || '', repeatNote: known.repeat_note } : newSetup());
+    setProgramError('');
     setProgramModalOpen(true);
   };
 
@@ -569,14 +591,19 @@ export const SubsidiesView: React.FC<{section:SubsidiesViewMode;onOpen:(tab:Port
   const copyProgram = (program: GovernmentSubsidyProgram) => {
     openEditProgram(program);
     setProgramDraft((draft) => ({ ...draft, id: undefined, season: seasons[0] || draft.season, distributionDate: '', status: 'Upcoming' }));
+    setSetup((old) => ({ ...old, items: old.items.map((item) => ({ ...item, listed: 0 })), aidStatus: 'Draft', approvalRef: '', startsOn: '', endsOn: '', repeatNote: '' }));
   };
 
-  const similarProgram = programModalOpen && subsidyPrograms.find((program) => program.id !== programDraft.id && program.status !== 'Completed' && program.category === programDraft.category &&
+  const managedDraft = aid.ready && programDraft.category !== 'Cash / Voucher';
+  const similarProgram = programModalOpen && !managedDraft && subsidyPrograms.find((program) => program.id !== programDraft.id && program.status !== 'Completed' && program.category === programDraft.category &&
     seasonKey(program.season) === seasonKey(programDraft.season) && (program.targetBarangay === programDraft.targetBarangay || [program.targetBarangay, programDraft.targetBarangay].includes('All Barangays')));
 
-  const handleSaveProgram = (e: React.FormEvent) => {
+  const handleSaveProgram = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!programDraft.title.trim()) return;
+    if (!programDraft.title.trim() || savingProgram) return;
+    const missing = managedDraft ? setup.items.map(itemProblem).find(Boolean) : '';
+    if (missing) { setProgramError(missing); return; }
+    setProgramError('');
     const payload = {
       title: programDraft.title.trim(),
       category: programDraft.category,
@@ -591,15 +618,25 @@ export const SubsidiesView: React.FC<{section:SubsidiesViewMode;onOpen:(tab:Port
       showPublic: programDraft.showPublic,
       status: programDraft.status
     };
+    if (managedDraft) {
+      payload.itemDescription = setup.items.map((item) => item.generic.trim()).join(', ');
+      payload.defaultQuantity = setup.items.map((item) => item.basis === 'Assessment' ? 'After a field check' : `${item.rate} ${item.unit}${item.basis === 'Per hectare' ? ' / ha' : ''}`).join(', ');
+    }
+    const extra = managedDraft ? { aidStatus: setup.aidStatus, approvalRef: setup.approvalRef, startsOn: setup.startsOn, endsOn: setup.endsOn, repeatNote: setup.repeatNote, items: setup.items.map(itemPayload) } : undefined;
+    setSavingProgram(true);
     if (programDraft.id) {
-      updateSubsidyProgram(programDraft.id, payload);
+      const problem = await updateSubsidyProgram(programDraft.id, payload, extra);
+      if (problem) { setProgramError(problem); setSavingProgram(false); return; }
       showNotice(`Updated "${payload.title}".`);
     } else {
-      const created = addSubsidyProgram(payload);
-      if (created?.id) setSelectedProgramId(created.id);
+      const created = await addSubsidyProgram(payload, extra);
+      if (created.error) { setProgramError(created.error); setSavingProgram(false); return; }
+      setSelectedProgramId(created.id);
       showNotice(`Added assistance program: "${payload.title}".`);
     }
+    setSavingProgram(false);
     setProgramModalOpen(false);
+    await aid.reload();
   };
 
   /** Marking as received always asks for the signed receipt. Undo clears the mark. */
@@ -913,19 +950,23 @@ export const SubsidiesView: React.FC<{section:SubsidiesViewMode;onOpen:(tab:Port
 
       {viewMode === 'checklist' ? <PageHead part title="Programs" text="Plan each giveaway here: what, how much, when and where. Click a program to see who has received.">
         <button type="button" onClick={openCreateProgram} className="gov-btn gov-btn-primary"><Plus className="h-4 w-4" /> Add program</button></PageHead> :
-      viewMode === 'priority' ? <PageHead part title="Who should receive first" text="The same rules score every farmer, and the MAO approves the list.">
+      viewMode === 'priority' ? <PageHead part title="Who should receive first" text={managed ? 'Farmers with nothing yet come first. The MAO approves the list.' : 'The same rules score every farmer, and the MAO approves the list.'}>
         <button type="button" onClick={() => onOpen('aid_programs')} className="gov-btn gov-btn-secondary">Back to programs</button></PageHead> :
       <PageHead part title="Who already received" text="See every farmer, what each one received, and who recorded it. Click a farmer to open the history.">
         <button type="button" onClick={handleExportCsv} className="gov-btn gov-btn-secondary"><Download className="h-4 w-4" /> Export CSV</button>
+        <button type="button" onClick={() => void saveExcel('assistance-history', [['Date', 'Farmer', 'Barangay', 'Kind', 'Item', 'Quantity', 'Program', 'Receipt', 'Received by', 'Released by'], ...filteredHistoryEntries.map((entry) => [entry.dateGiven || '', entry.ownerName, entry.barangay, entry.inputType, entry.itemGiven, entry.quantityGiven, entry.programTitle, entry.slipOrVoucherNo || '', entry.recipientName || '', entry.releasedBy])]).catch((reason) => showNotice(reason.message))} disabled={!filteredHistoryEntries.length} className="gov-btn gov-btn-secondary">Export Excel</button>
         <button type="button" onClick={printHistory} disabled={!filteredHistoryEntries.length} className="gov-btn gov-btn-secondary"><Printer className="h-4 w-4" /> Print report</button>
         <button type="button" onClick={() => setImportOpen(true)} className="gov-btn gov-btn-secondary">Import past assistance</button>
         <button type="button" onClick={() => openLogPreviousGiveaway()} className="gov-btn gov-btn-primary"><Plus className="h-4 w-4" /> Add past release</button></PageHead>}
-      <AidGuide page={viewMode === 'checklist' ? 'aid_programs' : viewMode === 'priority' ? 'aid_priority' : 'aid_history'} isAdmin={permissions.isCentralAdmin} />
+      <AidGuide managed={aid.ready} page={viewMode === 'checklist' ? 'aid_programs' : viewMode === 'priority' ? 'aid_priority' : 'aid_history'} isAdmin={permissions.isCentralAdmin} />
 
       {viewMode !== 'history' ? (
         <>
-          {viewMode === 'priority' ? (!allocation.loaded ? <p role="status" className="text-sm">Loading the stock and the list…</p> : selectedProgram ? <AidPriority key={selectedProgram.id} program={selectedProgram} parcels={parcels} sources={aidSources} stock={allocation.stock} changes={allocation.changes} ready={allocation.ready} onChanged={allocation.reload} ledgerError={ledgerError || allocation.failed}
-            onRules={(rules) => { updateSubsidyProgram(selectedProgram.id, { rules }); showNotice('Rules saved. The list now follows them.'); }} onRelease={onRelease} onHistory={setHistoryOwnerParcel}
+          {viewMode === 'priority' ? (managed ? <><label className="block max-w-md text-sm font-semibold">Program
+              <select value={managed.id} onChange={(event) => setSelectedProgramId(event.target.value)} className={`${OFFICE_SELECT_CLASS} mt-1 block !py-2.5 !text-base`}>{subsidyPrograms.map((program) => <option key={program.id} value={program.id}>{program.title}, {program.season}</option>)}</select></label>
+            <WaitingList key={managed.id} program={managed} plantingFirst={(selectedProgram?.rules as { plantingFirst?: boolean } | undefined)?.plantingFirst === true} onChanged={aid.reload}
+              onPlantingFirst={async (on) => { const problem = await updateSubsidyProgram(managed.id, { rules: { ...selectedProgram?.rules, plantingFirst: on } as GovernmentSubsidyProgram['rules'] }); if (problem) throw new Error(problem); }} /></> : !allocation.loaded || !aid.loaded ? <p role="status" className="text-sm">Loading the stock and the list…</p> : selectedProgram ? <AidPriority key={selectedProgram.id} program={selectedProgram} parcels={parcels} sources={aidSources} stock={allocation.stock} changes={allocation.changes} ready={allocation.ready} onChanged={allocation.reload} ledgerError={ledgerError || allocation.failed}
+            onRules={(rules) => { void updateSubsidyProgram(selectedProgram.id, { rules }).then((problem) => problem && showNotice(problem)); showNotice('Rules saved. The list now follows them.'); }} onRelease={onRelease} onHistory={setHistoryOwnerParcel}
             picker={<label className="block text-sm font-semibold">Program
               <select value={selectedProgram.id} onChange={(event) => setSelectedProgramId(event.target.value)} className={`${OFFICE_SELECT_CLASS} mt-1 block !py-2.5 !text-base`}>
                 {subsidyPrograms.map((program) => <option key={program.id} value={program.id}>{program.title}, {program.season}{program.status === 'Active' ? '' : ` (${program.status === 'Completed' ? 'finished' : 'coming soon'})`}</option>)}</select></label>} /> :
@@ -944,38 +985,42 @@ export const SubsidiesView: React.FC<{section:SubsidiesViewMode;onOpen:(tab:Port
             <tbody>{shownPrograms.map((program) => {
             const selected = selectedProgram?.id === program.id;
             const { served, eligible: total, verify } = boards.get(program.id)!.totals;
-            const warnings = programWarnings(program, todayIso());
+            const known = aid.data?.programs.find((item) => item.id === program.id), given = known?.items.length ? known.served : served, all = known?.items.length ? known.people : total;
+            const warnings = known && !known.cash ? known.items.length ? [] : ['Add the approved items and rates before giving again'] : programWarnings(program, todayIso());
             const pick = () => { setSelectedProgramId(program.id); setSelectedTags([]); setConfirmDeleteProgramId(null); };
             return <tr key={program.id} onClick={pick} className={`cursor-pointer border-t border-gov-line align-top ${selected ? 'bg-gov-green-soft' : 'hover:bg-slate-50'}`}>
               <td className="p-3"><button type="button" aria-pressed={selected} className="cursor-pointer text-left text-base font-bold text-gov-green underline">{program.title}</button><span className="block text-gov-muted">{program.itemDescription}{program.defaultQuantity && `, ${program.defaultQuantity}`}</span>
                 {program.showPublic && program.status !== 'Completed' && <span className="block font-semibold text-gov-green">Shown on the landing page</span>}{warnings.map((note) => <span key={note} className="mt-1 block text-amber-900">{note}</span>)}</td>
               <td className="p-3">{program.season}<span className="block text-gov-muted">{program.targetBarangay}</span></td>
               <td className="p-3">{program.distributionDate ? releaseDay(program.distributionDate) : 'Not set'}{program.venue && <span className="block text-gov-muted">{program.venue}</span>}</td>
-              <td className="p-3"><strong className="tabular-nums">{served} of {total}</strong>{verify > 0 && <span className="block text-amber-900">{verify} to check first</span>}<span aria-hidden="true" className="mt-2 block h-2 w-28 rounded bg-slate-200"><span className="block h-2 rounded bg-gov-green" style={{ width: `${total ? Math.min(100, served / total * 100) : 0}%` }} /></span></td>
-              <td className="p-3"><span className={`rounded px-2 py-1 font-semibold ${program.status === 'Active' ? 'bg-emerald-100 text-emerald-950' : 'bg-slate-100 text-slate-800'}`}>{program.status === 'Active' ? 'Open' : program.status === 'Completed' ? 'Finished' : 'Coming soon'}</span></td>
+              <td className="p-3"><strong className="tabular-nums">{given} of {all}</strong>{!known?.items.length && verify > 0 && <span className="block text-amber-900">{verify} to check first</span>}<span aria-hidden="true" className="mt-2 block h-2 w-28 rounded bg-slate-200"><span className="block h-2 rounded bg-gov-green" style={{ width: `${all ? Math.min(100, given / all * 100) : 0}%` }} /></span></td>
+              <td className="p-3"><span className={`rounded px-2 py-1 font-semibold ${program.status === 'Active' ? 'bg-emerald-100 text-emerald-950' : 'bg-slate-100 text-slate-800'}`}>{known && ['Draft', 'Temporarily Out of Stock', 'Closed'].includes(known.status) ? known.status : program.status === 'Active' ? 'Open' : program.status === 'Completed' ? 'Finished' : 'Coming soon'}</span></td>
               <td className="p-3 text-right"><button type="button" className="gov-btn gov-btn-primary" aria-label={`Prioritize farmers for ${program.title}`} onClick={(event) => { event.stopPropagation(); prioritize(program.id); }}>Prioritize</button></td></tr>;
           })}</tbody></table></div>}
           {selectedProgram && <div className="flex flex-wrap items-center gap-2.5">
             <h2 className="mr-2 text-lg font-bold">{selectedProgram.title}</h2>
-            {selectedProgram.status === 'Active' && selectedProgram.category !== 'Cash / Voucher' && <button type="button" onClick={() => onOpen('subsidies')} className="gov-btn gov-btn-primary">Give to farmers</button>}
+            {!managed && selectedProgram.status === 'Active' && selectedProgram.category !== 'Cash / Voucher' && <button type="button" onClick={() => onOpen('subsidies')} className="gov-btn gov-btn-primary">Give to farmers</button>}
             <span aria-hidden="true" className="hidden h-8 w-px bg-gov-line-strong lg:block" />
             <button type="button" onClick={() => setPrintModalOpen(true)} className="gov-btn gov-btn-secondary"><Printer className="h-4 w-4" /> Print official list</button>
             <button type="button" onClick={handleExportCsv} className="gov-btn gov-btn-secondary"><Download className="h-4 w-4" /> Export CSV</button>
             {permissions.isCentralAdmin && <button type="button" onClick={() => openEditProgram(selectedProgram)} className="gov-btn gov-btn-secondary"><Pencil className="h-4 w-4" /> Edit program</button>}
             {permissions.isCentralAdmin && <button type="button" onClick={() => copyProgram(selectedProgram)} className="gov-btn gov-btn-secondary"><Copy className="h-4 w-4" /> Copy for a new season</button>}
-            {permissions.isCentralAdmin && <button type="button" onClick={() => { const next = selectedProgram.status === 'Active' ? 'Completed' : 'Active'; updateSubsidyProgram(selectedProgram.id, { status: next }); showNotice(next === 'Active' ? `${selectedProgram.title} is open. Farmers can receive now.` : `${selectedProgram.title} is finished. No one can receive from it until you open it again.`); }} className="gov-btn gov-btn-secondary"><CheckCircle2 className="h-4 w-4" /> {selectedProgram.status === 'Active' ? 'Mark as finished' : 'Open this program'}</button>}
+            {permissions.isCentralAdmin && <button type="button" onClick={() => { const next = selectedProgram.status === 'Active' ? 'Completed' : 'Active'; void updateSubsidyProgram(selectedProgram.id, { status: next }).then((problem) => { showNotice(problem || (next === 'Active' ? `${selectedProgram.title} is open. Farmers can receive now.` : `${selectedProgram.title} is finished. No one can receive from it until you open it again.`)); return aid.reload(); }); }} className="gov-btn gov-btn-secondary"><CheckCircle2 className="h-4 w-4" /> {selectedProgram.status === 'Active' ? 'Mark as finished' : 'Open this program'}</button>}
             {permissions.isCentralAdmin && subsidyPrograms.length > 1 && claimedFarmers(selectedProgram.id) === 0 && (confirmDeleteProgramId === selectedProgram.id ?
               <span className="inline-flex flex-wrap items-center gap-2 text-sm">Delete {selectedProgram.title}?
-                <button type="button" className="gov-btn gov-btn-danger" onClick={() => { deleteSubsidyProgram(selectedProgram.id); setConfirmDeleteProgramId(null); showNotice(`Removed "${selectedProgram.title}".`); }}>Yes, delete</button>
+                <button type="button" className="gov-btn gov-btn-danger" onClick={() => { setConfirmDeleteProgramId(null); void deleteSubsidyProgram(selectedProgram.id).then((problem) => { showNotice(problem || `Removed "${selectedProgram.title}".`); return aid.reload(); }); }}>Yes, delete</button>
                 <button type="button" className="gov-btn gov-btn-secondary" onClick={() => setConfirmDeleteProgramId(null)}>Keep it</button></span> :
               <button type="button" onClick={() => setConfirmDeleteProgramId(selectedProgram.id)} className="gov-btn gov-btn-danger"><Trash2 className="h-4 w-4" /> Delete program</button>)}
             {permissions.isCentralAdmin && claimedFarmers(selectedProgram.id) > 0 && <span className="text-sm text-gov-muted">Farmers already received from it, so it cannot be deleted. Mark it as finished instead.</span>}
           </div>}
 
-          {selectedProgram && <DistributionSummary board={boards.get(selectedProgram.id)!} />}
+          {selectedProgram && !managed && aid.loaded && <DistributionSummary board={boards.get(selectedProgram.id)!} />}
+          {managed && <ProgramPanel key={managed.id} program={managed} onEdit={() => openEditProgram(selectedProgram!)} onQueue={() => prioritize(managed.id)} onGive={() => onRelease(managed.id, '')} onStock={() => onOpen('aid_stock')}
+            onFinish={() => void updateSubsidyProgram(managed.id, { status: 'Completed' }).then((problem) => { showNotice(problem || `${managed.title} is finished.`); return aid.reload(); })} onChanged={aid.reload} />}
+          {aid.error && <p role="alert" className="text-sm font-semibold text-red-800">{aid.error} <button type="button" className="underline" onClick={() => void aid.reload()}>Try again</button></p>}
 
           {/* STEP 2. OFFICIAL RICELAND OWNER DISTRIBUTION TALAAN */}
-          <OfficePanel
+          {!managed && <OfficePanel
             title={selectedProgram ? 'Who has received: ' + selectedProgram.title : 'Farmers'}
             subtitle={(!selectedProgram ? '' : selectedProgram.category === 'Cash / Voucher' ? 'Record cash here after the farmer signs. ' : 'This list is for checking. To record a release, open Give. ') + `${filteredParcels.length} ${filteredParcels.length === 1 ? 'farmer' : 'farmers'} listed`}
             noPadding
@@ -1178,7 +1223,7 @@ export const SubsidiesView: React.FC<{section:SubsidiesViewMode;onOpen:(tab:Port
                 </tbody>
               </table>
             </div>
-          </OfficePanel>
+          </OfficePanel>}
           </>}
         </>
       ) : (
@@ -1186,11 +1231,12 @@ export const SubsidiesView: React.FC<{section:SubsidiesViewMode;onOpen:(tab:Port
         <>
           <DuplicateAid groups={duplicates} action={removeButton} />
 
-          <div className="flex flex-wrap gap-2" role="group" aria-label="Choose the table">{([['farmers', 'By farmer'], ['releases', 'Every release']] as const).map(([value, name]) =>
+          <div className="flex flex-wrap gap-2" role="group" aria-label="Choose the table">{([['farmers', 'By farmer'], ['releases', 'Every release'], ...(aid.ready ? [['log', 'Blocked claims and changes'] as const] : [])] as const).map(([value, name]) =>
             <button key={value} type="button" aria-pressed={historyTable === value} onClick={() => setHistoryTable(value)} className={`gov-btn ${historyTable === value ? 'gov-btn-primary' : 'gov-btn-secondary'}`}>{name}</button>)}</div>
           {historyTable === 'farmers' && (ledgerError ? <p role="alert" className="text-sm text-red-800">The signed releases could not be loaded, so the table would be wrong. Check the connection and open this page again.</p> :
             <AidFarmersTable parcels={parcels} lines={unifiedHistoryEntries} onOpen={setHistoryOwnerParcel} />)}
 
+          {historyTable === 'log' && aid.data && <AssistanceLog data={aid.data} version={version} />}
           {historyTable === 'releases' && <OfficePanel title="All releases" subtitle={`${filteredHistoryEntries.length} of ${unifiedHistoryEntries.length} records`} noPadding>
             {/* History Filters */}
             <div className="flex flex-wrap items-end gap-3 px-4 pt-3 text-sm">
@@ -1220,9 +1266,9 @@ export const SubsidiesView: React.FC<{section:SubsidiesViewMode;onOpen:(tab:Port
                     aria-label="Filter by give-away type"
                   >
                     <option value="All">All types</option>
-                    {SUBSIDY_CATEGORIES.map((cat) => (
+                    {(aid.ready ? [managedDraft ? programDraft.category : 'Seedlings / Seeds' as const, 'Cash / Voucher' as const] : SUBSIDY_CATEGORIES.filter((cat) => cat !== 'Pesticide')).map((cat) => (
                       <option key={cat} value={cat}>
-                        {cat}
+                        {aid.ready && cat !== 'Cash / Voucher' ? 'Seed, fertilizer or pesticide' : cat}
                       </option>
                     ))}
                   </select>
@@ -1315,7 +1361,7 @@ export const SubsidiesView: React.FC<{section:SubsidiesViewMode;onOpen:(tab:Port
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className={OFFICE_LABEL_CLASS}>Give-away Type (Seeds / Fertilizer) *</label>
+                  <label className={OFFICE_LABEL_CLASS}>What kind of program? *</label>
                   <select
                     value={programDraft.category}
                     onChange={(e) =>
@@ -1331,7 +1377,7 @@ export const SubsidiesView: React.FC<{section:SubsidiesViewMode;onOpen:(tab:Port
                   </select>
                 </div>
 
-                <div>
+                {!managedDraft && <div>
                   <label className={OFFICE_LABEL_CLASS}>How much per farmer? *</label>
                   <input
                     type="text"
@@ -1343,10 +1389,10 @@ export const SubsidiesView: React.FC<{section:SubsidiesViewMode;onOpen:(tab:Port
                     placeholder="e.g. 2 bags / ha"
                     className={`${OFFICE_INPUT_CLASS} mt-1`}
                   />
-                </div>
+                </div>}
               </div>
 
-              <div>
+              {!managedDraft && <div>
                 <label className={OFFICE_LABEL_CLASS}>Variety or fertilizer name</label>
                 <input
                   type="text"
@@ -1357,7 +1403,8 @@ export const SubsidiesView: React.FC<{section:SubsidiesViewMode;onOpen:(tab:Port
                   placeholder="e.g. NSIC Rc 222 Seeds (20kg) or Complete 14-14-14 Fertilizer"
                   className={`${OFFICE_INPUT_CLASS} mt-1`}
                 />
-              </div>
+              </div>}
+              {managedDraft && <ProgramSetupFields setup={setup} products={aid.data!.products} onChange={setSetup} />}
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
@@ -1420,7 +1467,7 @@ export const SubsidiesView: React.FC<{section:SubsidiesViewMode;onOpen:(tab:Port
                   />
                 </div>
 
-                <div>
+                {!managedDraft && <div>
                   <label className={OFFICE_LABEL_CLASS}>Status</label>
                   <select
                     value={programDraft.status}
@@ -1436,7 +1483,7 @@ export const SubsidiesView: React.FC<{section:SubsidiesViewMode;onOpen:(tab:Port
                     <option value="Upcoming">Coming soon</option>
                     <option value="Completed">Finished</option>
                   </select>
-                </div>
+                </div>}
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -1447,6 +1494,7 @@ export const SubsidiesView: React.FC<{section:SubsidiesViewMode;onOpen:(tab:Port
 
               {similarProgram && <p role="status" className="rounded bg-amber-100 p-3 text-sm text-amber-950">{similarProgram.title} already gives {similarProgram.category === 'Fertilizer' ? 'fertilizer' : similarProgram.category === 'Seedlings / Seeds' ? 'seeds' : similarProgram.category.toLowerCase()} this season. A farmer served there cannot receive it again from this one unless you approve it.</p>}
 
+              {programError && <p role="alert" className="rounded bg-red-50 p-3 text-sm font-semibold text-red-900">{programError}</p>}
               <div className="pt-2 border-t border-slate-200 flex items-center justify-end gap-2">
                 <button
                   type="button"
@@ -1459,7 +1507,7 @@ export const SubsidiesView: React.FC<{section:SubsidiesViewMode;onOpen:(tab:Port
                   type="submit"
                   className="px-4 py-2 rounded-md bg-emerald-800 hover:bg-emerald-900 text-white font-semibold cursor-pointer"
                 >
-                  {programDraft.id ? 'Save Changes' : 'Create Program'}
+                  {savingProgram ? 'Saving…' : programDraft.id ? 'Save Changes' : 'Create Program'}
                 </button>
               </div>
             </form>

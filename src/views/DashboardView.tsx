@@ -1,3 +1,4 @@
+import { Fold } from '../components/Fold';
 import { formatRegistryName } from '../data/registryPreferences';
 import { SeasonProductionPanel } from '../components/SeasonProductionPanel';
 import { CropAnalysis } from '../components/CropAnalysis';
@@ -447,8 +448,11 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           </table>
         </div>
       </OfficePanel>
+      <Fold title="Harvest forecast and crop analysis" hint="Estimated harvest, checking one farm, and saved analyses">
       <CropAnalysis barangay={selectedBarangay} onBarangay={setSelectedBarangay} onNavigate={onNavigateToTab} onGive={onGive} />
 
+      </Fold>
+      <Fold title="Charts and production" hint="Charts, crop stages, barangay ranking, harvests by season and seed results">
       {/* Registry Analytics & Distribution Panel */}
       <OfficePanel
         title="Rice Farm Visual Analytics & Charts"
@@ -650,6 +654,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       </section>
 
       <SeasonProductionPanel parcels={visibleParcels} onSelectParcel={onSelectParcel} />
+      </Fold>
       <LatestUpdates parcels={visibleParcels} onSelectParcel={onSelectParcel} />
     </div>
   );

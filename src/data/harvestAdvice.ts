@@ -26,6 +26,11 @@ export function harvestAdvice(daysLeft: number, days: Day[], language: 'EN' | 'C
   if (ripe) return { level: 'High', bad, text: `${sign} Check the grain today. If 80 to 85 out of 100 grains are golden, harvest ${bad[0] > days[0].date ? `before ${long(bad[0])}` : 'on the next dry day'} and prepare a covered place to dry it. If many grains are still green, do not harvest yet. Drain the field instead.` };
   return { level: 'Watch', bad, text: `${sign} The rice is not ripe yet, about ${daysLeft} days left, so do not harvest because of the rain. Open the drainage and check for rice that has fallen over.` };
 }
+/** The strongest wind of the week and the days with thunder. Facts of the forecast only, no advice to harvest. */
+export function skyNote(days: Day[]) {
+  const top = [...days].sort((a, b) => b.wind - a.wind)[0], thunder = days.filter((day) => day.thunder).map((day) => long(day.date));
+  return [top?.from ? `Strongest wind: ${Math.round(top.wind)} km/h from the ${top.from.toLowerCase()} on ${long(top.date)}.` : '', thunder.length ? `Thunderstorm possible on ${thunder.join(', ')}. Stay off open fields.` : ''].filter(Boolean).join(' ');
+}
 /** Open-Meteo answers for an area several kilometres wide, so farms close together share one request. */
 export const weatherCell = (lat: number, lng: number) => `${lat.toFixed(1)},${lng.toFixed(1)}`;
 

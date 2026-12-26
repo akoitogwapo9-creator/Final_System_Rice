@@ -50,10 +50,10 @@ export const SignInToast: React.FC<SignInToastProps> = ({
     <div
       role="status"
       aria-live="polite"
-      className={`fixed top-5 left-1/2 -translate-x-1/2 z-[100] transition-all duration-300 pointer-events-auto ${
+      className={`fixed top-5 left-1/2 -translate-x-1/2 z-[100] transition-all duration-300 ${
         isExiting
-          ? 'opacity-0 -translate-y-4 scale-95'
-          : 'opacity-100 translate-y-0 scale-100 animate-in fade-in slide-in-from-top-4 duration-300'
+          ? "pointer-events-none opacity-0 -translate-y-4 scale-95"
+          : 'pointer-events-auto opacity-100 translate-y-0 scale-100 animate-in fade-in slide-in-from-top-4 duration-300'
       }`}
     >
       <div className="bg-slate-900/95 text-white border border-emerald-500/40 shadow-2xl rounded-xl px-5 py-3 flex items-center gap-3 backdrop-blur-md min-w-[320px] max-w-[90vw] ring-1 ring-white/10 select-none">

@@ -1,3 +1,4 @@
+import { programKind } from './assistance.ts';
 import type { FarmParcel } from '../types';
 import { allocate, programUnit } from './allocation.ts';
 import { rankBeneficiaries, releaseDate, suggestedAmount } from './aidPriority.ts';
@@ -26,7 +27,7 @@ export function distributionBoard({ program, parcels, releases, history, claims,
   const logged = new Set(history.map((entry) => entry.id));
   const records = [
     ...releases.filter((entry) => entry.entry_type === 'Release').map((entry) => ({ id: entry.id, tag: entry.parcel_id || '', name: entry.farmer_name || '', barangay: entry.barangay || '', programId: entry.program_id,
-      category: entry.category === 'Seed' ? 'Seedlings / Seeds' : 'Fertilizer', date: releaseDate(entry.recorded_at), text: `${entry.item}, ${entry.quantity} ${entry.unit}`, receipt: entry.acknowledgment || '', ledger: true, rsbsa: '', units: entry.unit === unit ? Number(entry.quantity) : 0 })),
+      category: programKind(entry.category), date: releaseDate(entry.recorded_at), text: `${entry.item}, ${entry.quantity} ${entry.unit}`, receipt: entry.acknowledgment || '', ledger: true, rsbsa: '', units: entry.unit === unit ? Number(entry.quantity) : 0 })),
     ...history.map((entry) => ({ id: entry.id, tag: entry.parcelTag, name: entry.ownerName, barangay: entry.barangay, programId: entry.programId, category: entry.inputType as string, date: entry.dateGiven || '',
       text: [entry.itemGiven, entry.quantityGiven].filter(Boolean).join(', '), receipt: entry.slipOrVoucherNo || '', ledger: false, rsbsa: entry.rsbsaNo, units: units(entry.quantityGiven) })),
     ...claims.filter((claim) => claim.claimed && !logged.has(`hist::${claim.id}`)).map((claim) => ({ id: claim.id, tag: claim.parcelTag, name: claim.ownerName, barangay: claim.barangay, programId: claim.programId,

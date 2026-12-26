@@ -1,3 +1,4 @@
+import { gpsAccuracyText } from './gpsCheck.ts';
 import type { FarmParcel } from '../types';
 import { hasFarmPoint } from './landOverlap.ts';
 import { calculateCropGrowthStage } from './riceVarieties.ts';
@@ -49,18 +50,21 @@ export function recordColumns({ parcels, crop, date, precision = 2, now = new Da
     { id: 'ecosystem', label: 'Ecosystem', value: (parcel) => crop(parcel).ecosystem },
     { id: 'scale', label: 'Farm Scale', value: (parcel) => { const area = farmArea(parcel); return !area ? '' : area < 2 ? 'Smallholder' : area <= 5 ? 'Medium' : 'Commercial'; }, sort: farmArea },
     { id: 'map', label: 'GIS Status', value: mapStatus },
-    { id: 'verification', label: 'Verification', value: (parcel) => parcel.parcelVerificationStatus || 'Pending Verification' },
+    { id: 'verification', label: 'Verification', value: (parcel) => parcel.farmerVerificationStatus === 'Rejected' ? 'Rejected' : parcel.parcelVerificationStatus || 'Pending Verification' },
     { id: 'status', label: 'Status', value: (parcel) => crop(parcel).status || (recorded(parcel.plantingDate) ? growth(parcel).stage : 'No crop recorded') },
     { id: 'purok', label: 'Purok', value: (parcel) => recorded(parcel.purok) },
     { id: 'address', label: 'Residential Address', value: (parcel) => recorded(parcel.residential_address || parcel.address) },
     { id: 'birthday', label: 'Farmer Birthday', value: (parcel) => day(parcel.birthday), sort: (parcel) => time(parcel.birthday) },
+    { id: 'farmerSex', label: 'Sex', value: (parcel) => recorded(parcel.farmerSex) },
     { id: 'contact', label: 'Contact Number', value: (parcel) => recorded(parcel.contactNumber) },
+    { id: 'email', label: 'Email', value: (parcel) => recorded(parcel.farmerEmail) },
     { id: 'rsbsa', label: 'RSBSA Number', value: (parcel) => recorded(parcel.swineNameOrId || parcel.rsbsa_no) },
     { id: 'harvest', label: 'Estimated Harvest', value: (parcel) => cropDays(parcel, crop(parcel), now) === null ? '' : date(growth(parcel).estimatedHarvestDate), sort: (parcel) => cropDays(parcel, crop(parcel), now) === null ? 0 : time(growth(parcel).estimatedHarvestDate) },
     { id: 'season', label: 'Cropping Season', value: (parcel) => crop(parcel).season },
     { id: 'irrigation', label: 'Irrigators Association', value: (parcel) => recorded(parcel.irrigationAssociation) },
     { id: 'officer', label: 'Assigned LFT', value: (parcel) => recorded(parcel.focalPerson) },
     { id: 'gps', label: 'GPS Coordinates (Farm Location)', value: (parcel) => hasFarmPoint(parcel) ? `${parcel.lat.toFixed(6)}, ${parcel.lng.toFixed(6)}` : '' },
+    { id: 'gpsAccuracy', label: 'GPS Accuracy', value: gpsAccuracyText, sort: (parcel) => parcel.gpsAccuracyMeters ?? Infinity },
     { id: 'registered', label: 'Date Registered', value: (parcel) => day(parcel.registrationDate), sort: (parcel) => time(parcel.registrationDate) },
     ...custom.map((name): RecordColumn => ({ id: 'custom:' + name, label: name, value: (parcel) => recorded(parcel.customFields?.[name]) }))
   ];

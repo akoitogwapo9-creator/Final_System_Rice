@@ -1,15 +1,16 @@
 import type { FarmParcel } from '../types';
 import { calculateCropGrowthStage } from './riceVarieties.ts';
 import { farmerKey } from './officeRegistry.ts';
+import { isDisease, isPest } from './fieldReports.ts';
 import type { FieldReport } from './fieldReports.ts';
 import { harvestAdvice } from './harvestAdvice.ts';
 import type { Day } from './outlook.ts';
 
-export const MAP_LAYERS = { '': 'Farm locations', verified: 'Checked by the MAO', planting: 'Crop stage', harvest: 'Harvest schedule', seed: 'Received seed', fertilizer: 'Received fertilizer', weather: 'Rain near harvest', pest: 'Pest and disease reports', flood: 'Flood reports' } as const;
+export const MAP_LAYERS = { '': 'Farm locations', verified: 'Checked by the MAO', planting: 'Crop stage', harvest: 'Harvest schedule', seed: 'Received seed', fertilizer: 'Received fertilizer', weather: 'Rain near harvest', pest: 'Pest reports', disease: 'Crop disease reports', flood: 'Flood reports' } as const;
 export type MapLayer = keyof typeof MAP_LAYERS;
 export interface LayerData { releases: { entry_type: string; parcel_id: string | null; category: string }[]; reports: FieldReport[]; days: Day[] }
 export const LAYER_NOTE: Partial<Record<MapLayer, string>> = {
-  flood: 'Farms with a real flood report. This is not a hazard map or a flood forecast.', pest: 'Real reports only.',
+  flood: 'Farms with a real flood report. This is not a hazard map or a flood forecast.', pest: 'Real reports only. Reports marked "Other or not sure" are on both the pest and the disease map.', disease: 'Real reports only. Reports marked "Other or not sure" are on both the pest and the disease map.',
   weather: 'Open-Meteo forecast for the next 7 days, together with the estimated harvest.', seed: 'Signed releases in this system.', fertilizer: 'Signed releases in this system.'
 };
 const GREEN = '#15803d', BLUE = '#2563eb', GOLD = '#d97706', RED = '#dc2626', GREY = '#64748b', PURPLE = '#7c3aed';
@@ -18,14 +19,14 @@ const GREEN = '#15803d', BLUE = '#2563eb', GOLD = '#d97706', RED = '#dc2626', GR
 export function layerValues(layer: MapLayer, parcels: FarmParcel[], data: LayerData, now = new Date()) {
   const keys = new Map(parcels.map((parcel) => [parcel.tagNumber, farmerKey(parcel)]));
   const given = new Set(data.releases.filter((entry) => entry.entry_type === 'Release' && entry.category === (layer === 'seed' ? 'Seed' : 'Fertilizer')).map((entry) => keys.get(entry.parcel_id || '')));
-  const kind = layer === 'flood' ? 'Flood' : 'Pest or disease', reports = new Map<string, FieldReport[]>();
-  for (const report of data.reports) if (report.kind === kind && report.parcel_id) reports.set(report.parcel_id, [...(reports.get(report.parcel_id) || []), report]);
+  const wanted = (report: FieldReport) => layer === 'flood' ? report.kind === 'Flood' : layer === 'disease' ? isDisease(report) : isPest(report), reports = new Map<string, FieldReport[]>();
+  for (const report of data.reports) if (wanted(report) && report.parcel_id) reports.set(report.parcel_id, [...(reports.get(report.parcel_id) || []), report]);
   const today = new Date(now.getTime() + 28800000).toISOString().slice(0, 10);
   return new Map(parcels.map((parcel): [string, { label: string; color: string }] => {
     const value = (): [string, string] => {
       if (layer === 'verified') return parcel.parcelVerificationStatus === 'Verified by MAO' ? ['Farm verified', GREEN] : ['Waiting for the MAO', GOLD];
       if (layer === 'seed' || layer === 'fertilizer') return given.has(farmerKey(parcel)) ? ['Received', GREEN] : ['Not yet received', GOLD];
-      if (layer === 'pest' || layer === 'flood') {
+      if (layer === 'pest' || layer === 'disease' || layer === 'flood') {
         const own = reports.get(parcel.tagNumber) || [];
         if (own.some((report) => report.status === 'Confirmed')) return ['Confirmed', RED];
         if (own.some((report) => report.status === 'New' || report.status === 'Being checked')) return ['Reported, not yet checked', GOLD];

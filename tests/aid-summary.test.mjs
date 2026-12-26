@@ -31,7 +31,7 @@ test('cash and packs have no single stock to compare', () => {
 test('a farmer with several releases counts once in a barangay', () => {
   const entry = (farmer, category, barangay = 'Tubod') => ({ farmer, category, barangay });
   assert.deepEqual(barangayTotals([entry('A', 'Fertilizer'), entry('A', 'Fertilizer'), entry('A', 'Seedlings / Seeds'), entry('B', 'Fertilizer'), entry('C', 'Fertilizer', 'Catmon')]),
-    [{ name: 'Tubod', farmers: 2, kinds: [1, 2, 0, 0] }, { name: 'Catmon', farmers: 1, kinds: [0, 1, 0, 0] }]);
+    [{ name: 'Tubod', farmers: 2, kinds: [1, 2, 0, 0, 0] }, { name: 'Catmon', farmers: 1, kinds: [0, 1, 0, 0, 0] }]);
 });
 
 test('an early morning release keeps its date in the Philippines', () => {

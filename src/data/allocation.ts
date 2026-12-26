@@ -14,7 +14,7 @@ export interface StockCount { category: string; unit: string; quantity: number }
 
 const UNITS = ['bag', 'kg', 'pack', 'L'];
 export const programUnit = (rate: string) => UNITS.find((unit) => suggestedAmount(rate, 1, unit) !== null) || '';
-export const stockCategory = (category: string) => category === 'Fertilizer' ? 'Fertilizer' : category === 'Seedlings / Seeds' ? 'Seed' : '';
+export const stockCategory = (category: string) => category === 'Fertilizer' || category === 'Pesticide' ? category : category === 'Seedlings / Seeds' ? 'Seed' : '';
 
 const tidy = (value: number) => Math.round(value * 100) / 100;
 

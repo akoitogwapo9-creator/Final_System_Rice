@@ -1,3 +1,4 @@
+import { programKind } from '../data/assistance';
 import { useMemo, useState } from 'react';
 import { matchesWords } from '../data/aidPriority';
 import type { AidSources } from '../data/aidPriority';
@@ -42,7 +43,7 @@ export function DistributionBoard({ programs, program, onProgram, parcels, stock
   const required = aidRules(program.rules).needApproval, approval = useListApproval(required ? program.id : '');
   const signed = new Set(approval.approval?.decision === 'Approved' ? approval.approval.farmers.map((line) => line.key) : []);
   const blocked = (key: string) => required && !signed.has(key);
-  const kinds = stock.filter((item) => program.category === 'Farm Input Pack' || (item.category === 'Seed' ? 'Seedlings / Seeds' : 'Fertilizer') === program.category);
+  const kinds = stock.filter((item) => program.category === 'Farm Input Pack' || programKind(item.category) === program.category);
   const percent = board.farmers ? Math.round(board.served / board.farmers * 100) : 0;
   const waiting = board.next.filter((row) => row.status === 'Waiting' || row.status === 'Suggested').length;
   const checks = board.next.filter((row) => row.level === 'For verification').length;

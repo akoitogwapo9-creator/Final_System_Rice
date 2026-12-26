@@ -3,6 +3,8 @@ import type { FarmParcel } from '../types';
 export const VERIFICATION_STATUSES = [
   'Pending Verification', 'Verified by MAO', 'Flagged / Needs Revision'
 ] as const;
+/** A farmer registration can also be rejected, with a reason. A farm lot cannot. */
+export const FARMER_STATUSES = [...VERIFICATION_STATUSES, 'Rejected'] as const;
 
 export const rsbsaReference = (value?: string) =>
   (value || '').trim().toUpperCase().replace(/^RSBSA[ -]+/, '').replace(/\s*-\s*/g, '-');

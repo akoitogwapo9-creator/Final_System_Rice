@@ -55,7 +55,8 @@ export interface FarmParcel {
   farmLabel?: string;
   farmerGroupId?: string;
   parcelVerificationStatus?: typeof import('./data/officeRegistry').VERIFICATION_STATUSES[number];
-  farmerVerificationStatus?: FarmParcel['parcelVerificationStatus'];
+  farmerVerificationStatus?: FarmParcel['parcelVerificationStatus'] | 'Rejected';
+  farmerReviewNote?: string; // Why the registration was rejected
   parcelVerifiedBy?: string;
   parcelVerifiedAt?: string;
   farmerVerifiedBy?: string;
@@ -76,7 +77,7 @@ export interface FarmParcel {
   standingCropStage?: string;
   harvestDate?: string;
   waterSource?: string;
-  gpsAccuracyMeters?: number;
+  gpsAccuracyMeters?: number | null; // Empty when nobody measured it
   polygonCoords?: any;
   sex: string; // Tenurial Status: Owner-Cultivator, Tenant, ARB Beneficiary, Leaseholder
   ageMonths: number; // Cropping Days / Days after Sowing
@@ -102,6 +103,8 @@ export interface FarmParcel {
   farmerSuffix?: string;
   farmerMiddleName?: string; // e.g. CABUG-OS
   birthday?: string; // e.g. 1949-05-16
+  farmerSex?: string; // Female or Male. The older "sex" field below holds the tenure.
+  farmerEmail?: string;
   farmLocation?: string; // e.g. BALAGAWAN or HINUNDAYAN
   seedType?: string; // INBRED / HYBRID / UNKNOWN
   commodity?: string; // Rice
@@ -188,7 +191,7 @@ export type Language = 'EN' | 'CEB';
 export type SettingsTab = 'municipal' | 'appearance' | 'media' | 'gis' | 'check' | 'maintenance';
 export type PortalTab = 'dashboard' | 'lft_dashboard' | 'brgy_dashboard' | 'map' | 'gis_measure' | 'eartags' | 'subsidies' | 'reports' | 'accounts' | 'photos' | 'evaluation' | 'settings' | 'legal_decrees' | 'barangays' | 'account' | 'registry_form' | 'harvest' | 'crop_health' | 'crop_advisor' | 'activity' | 'messages' | 'aid_programs' | 'aid_priority' | 'aid_stock' | 'aid_history' | 'landing_cms' | 'field_reports' | 'notices';
 
-export type SubsidyCategory = 'Seedlings / Seeds' | 'Fertilizer' | 'Farm Input Pack' | 'Cash / Voucher';
+export type SubsidyCategory = 'Seedlings / Seeds' | 'Fertilizer' | 'Pesticide' | 'Farm Input Pack' | 'Cash / Voucher';
 
 export interface GovernmentSubsidyProgram {
   id: string;

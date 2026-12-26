@@ -24,7 +24,7 @@ export function supplyPlan({ programs, parcels, stock, changes, ...sources }: Ai
   });
 }
 
-export const AID_KINDS = ['Seedlings / Seeds', 'Fertilizer', 'Farm Input Pack', 'Cash / Voucher'] as const;
+export const AID_KINDS = ['Seedlings / Seeds', 'Fertilizer', 'Pesticide', 'Farm Input Pack', 'Cash / Voucher'] as const;
 
 /** Different farmers served in each barangay, by type of assistance. */
 export function barangayTotals(entries: { farmer: string; barangay: string; category: string }[]) {

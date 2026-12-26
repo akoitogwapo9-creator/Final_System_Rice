@@ -9,13 +9,14 @@ const TABS = [
   { tab: 'aid_history', name: 'History', text: 'Who already received', icon: History, admin: true }
 ] as const;
 
-/** One page for all seed and fertilizer work. The priority list belongs to its program. */
+/** One page for all seed, fertilizer and pesticide work. The priority list belongs to its program. */
 export function AidTabs({ active, isAdmin, onOpen }: { active: PortalTab; isAdmin: boolean; onOpen: (tab: PortalTab) => void }) {
   const current = active === 'aid_priority' ? 'aid_programs' : active;
   const tabs = TABS.filter((item) => isAdmin || !item.admin);
   return <header className="mx-auto mb-6 max-w-7xl">
-    <h1 className="text-3xl font-extrabold leading-tight tracking-tight text-gov-ink">Seed & Fertilizer</h1>
-    <nav aria-label="Seed and fertilizer" className={`mt-4 grid grid-cols-2 gap-2 ${tabs.length > 2 ? 'lg:grid-cols-4' : ''}`}>{tabs.map(({ tab, name, text, icon: Icon }) => {
+    <h1 className="text-3xl font-extrabold leading-tight tracking-tight text-gov-ink">Agricultural Assistance</h1>
+    <p className="mt-1 text-gov-muted">Seed, Fertilizer & Pesticide Distribution</p>
+    <nav aria-label="Agricultural assistance" className={`mt-4 grid grid-cols-2 gap-2 ${tabs.length > 2 ? 'lg:grid-cols-4' : ''}`}>{tabs.map(({ tab, name, text, icon: Icon }) => {
       const on = current === tab;
       return <button key={tab} type="button" aria-current={on ? 'page' : undefined} onClick={() => onOpen(tab)}
         className={`flex cursor-pointer items-start gap-3 rounded-lg border p-3 text-left sm:p-4 ${on ? 'border-gov-forest bg-gov-forest text-white' : 'border-gov-line bg-white text-gov-ink hover:border-gov-green'}`}>

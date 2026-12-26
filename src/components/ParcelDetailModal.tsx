@@ -1,5 +1,5 @@
 import { OfficeRegistryVerification } from './OfficeRegistryVerification';
-import { displayFarmerReference, farmLabel } from '../data/officeRegistry';
+import { displayFarmerReference, farmerKey, farmLabel } from '../data/officeRegistry';
 import { formatRegistryDate, formatRegistryName } from '../data/registryPreferences';
 import React, { useState } from 'react';
 import { useApp } from '../context/AppContext';
@@ -25,6 +25,8 @@ import { SeasonalProductionModal } from './SeasonalProductionModal';
 import { FarmPlan } from './FarmPlan';
 import { FarmerCardButton } from './FarmerCard';
 import { FarmReports } from './FarmReports';
+import { FarmerDocuments } from './FarmerDocuments';
+import { gpsAccuracyText } from '../data/gpsCheck';
 import { AidHistory } from './AidPriority';
 import { getParcelCustomFields, useRegistryFormSchema } from '../data/formSchema';
 
@@ -92,11 +94,14 @@ export const ParcelDetailModal: React.FC<ParcelDetailModalProps> = ({
     ['Registration Parcel ID', parcel.tagNumber],
     ['RSBSA No. / Reference', displayFarmerReference(parcel)],
     ['Date of Birth', formatRegistryDate(parcel.birthday, registryPreferences.dateFormat)],
+    ['Sex', parcel.farmerSex],
     ['Contact Number', parcel.contactNumber],
+    ['Email', parcel.farmerEmail],
     ['Farm Barangay', parcel.barangay],
     ['Purok / Sitio', parcel.purok],
     ['Farm Area', areaHa ? `${areaHa.toFixed(registryPreferences.areaPrecision)} ha` : ''],
     ['GPS Coordinates', `${formatCoords(latVal)}, ${formatCoords(lngVal)}`],
+    ['GPS Accuracy', gpsAccuracyText(parcel)],
     ['Rice Variety', getRecordedCropValue(parcel.breed)],
     ['Seed Type', getRecordedCropValue(parcel.seedType)],
     ['Tenure', getRecordedCropValue(parcel.sex || parcel.tenure)],
@@ -110,6 +115,8 @@ export const ParcelDetailModal: React.FC<ParcelDetailModalProps> = ({
     ['Estimated Harvest Date', cropStage?.estimatedHarvestDate],
     ...customFieldEntries.map(({ label, value }) => [label, value])
   ];
+
+  const known = profileDetails.filter(([, value]) => value && value !== 'N/A'), blank = profileDetails.filter(([, value]) => !value || value === 'N/A');
 
   return (
     <div className="fixed inset-0 z-100 flex justify-end bg-black/40 backdrop-blur-xs animate-in fade-in duration-200" onClick={(event) => {
@@ -284,13 +291,14 @@ export const ParcelDetailModal: React.FC<ParcelDetailModalProps> = ({
               <section className="p-4 sm:p-5" aria-label="Farmer profile and land details">
                 <h4 className="mb-3 text-sm font-semibold text-blue-950">Farmer Profile &amp; Land Details</h4>
                 <dl className="grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-3">
-                  {profileDetails.map(([label, value], index) => (
+                  {known.map(([label, value], index) => (
                     <div key={`${label}-${index}`} className="min-w-0 border-t border-slate-100 pt-2">
                       <dt className="text-[10px] font-semibold uppercase text-slate-600">{label}</dt>
                       <dd className="mt-0.5 break-words text-xs font-medium text-slate-900">{value || 'N/A'}</dd>
                     </div>
                   ))}
                 </dl>
+                {blank.length > 0 && <details className="mt-4 text-sm"><summary className="cursor-pointer font-semibold text-gov-green">{blank.length} not filled in yet</summary><p className="mt-1 text-slate-700">{blank.map(([label]) => label).join(', ')}</p></details>}
               </section>
 
               <section className="border-t border-blue-200" aria-label="Seasonal harvest history">
@@ -370,6 +378,7 @@ export const ParcelDetailModal: React.FC<ParcelDetailModalProps> = ({
                 )}
               </section>
               {currentUser && <AidHistory parcel={parcel} />}
+              {currentUser && <FarmerDocuments parcel={parcel.tagNumber} farms={[...new Set([parcel.tagNumber, ...parcels.filter((item) => farmerKey(item) === farmerKey(parcel)).map((item) => item.tagNumber)])].sort()} isAdmin={permissions.isCentralAdmin} />}
               {currentUser && <FarmReports parcel={parcel.tagNumber} />}
               {permissions.isCentralAdmin && <ChangeHistory tag={parcel.tagNumber} />}
               <FarmPlan parcel={parcel} />

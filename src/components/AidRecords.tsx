@@ -15,25 +15,25 @@ const field = 'mt-1 block w-full rounded border border-gov-line-strong bg-white 
 const PAGE = 50;
 
 /** Delete with a second step. Signed records also need a reason, which is kept with the copy. */
-export function DeleteRecord({ about, signed, onDelete }: { about: string; signed: boolean; onDelete: (why: string) => Promise<void> | void }) {
+export function DeleteRecord({ about, signed, onDelete, reverse }: { about: string; signed: boolean; onDelete: (why: string, returned: boolean) => Promise<void> | void; /** A release stays in the history, marked as reversed. */ reverse?: boolean }) {
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  if (!asking) return <button type="button" className="gov-btn gov-btn-danger" aria-label={`Delete ${about}`} onClick={() => setAsking(true)}>Delete</button>;
+  if (!asking) return <button type="button" className="gov-btn gov-btn-danger" aria-label={`${reverse ? 'Reverse' : 'Delete'} ${about}`} onClick={() => setAsking(true)}>{reverse ? 'Reverse' : 'Delete'}</button>;
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const why = String(new FormData(event.currentTarget).get('why') || '').trim();
+    const form = new FormData(event.currentTarget), why = String(form.get('why') || '').trim();
     setBusy(true); setError('');
-    try { await onDelete(why); setAsking(false); }
+    try { await onDelete(why, !reverse || form.has('returned')); setAsking(false); }
     catch (reason) { setError(reason instanceof Error ? reason.message : 'The record was not deleted.'); }
     finally { setBusy(false); }
   };
   return <form onSubmit={submit} className="w-full min-w-56 max-w-sm space-y-2 rounded-md bg-red-50 p-3 text-left text-sm text-red-950">
-    <p className="font-semibold">Delete {about}?</p>
-    {signed && <><p>The stock is corrected, and a copy stays in Deleted records.</p>
+    <p className="font-semibold">{reverse ? 'Reverse' : 'Delete'} {about}?</p>
+    {signed && <><p>{reverse ? 'The record stays, marked as reversed, and the farmer can receive this amount again.' : 'The stock is corrected, and a copy stays in Deleted records.'}</p>{reverse && <label className="flex gap-2 font-semibold"><input name="returned" type="checkbox" /> The item was brought back to the office</label>}
       <label className="block font-semibold">Why is it wrong?<input name="why" required minLength={5} maxLength={300} autoFocus className={field} /></label></>}
     {error && <p role="alert" className="font-semibold">{error}</p>}
-    <div className="flex flex-wrap gap-2"><button className="gov-btn gov-btn-danger" disabled={busy}>{busy ? 'Deleting…' : 'Yes, delete'}</button>
+    <div className="flex flex-wrap gap-2"><button className="gov-btn gov-btn-danger" disabled={busy}>{busy ? 'Saving…' : reverse ? 'Yes, reverse' : 'Yes, delete'}</button>
       <button type="button" className="gov-btn gov-btn-secondary" disabled={busy} onClick={() => { setAsking(false); setError(''); }}>Keep it</button></div>
   </form>;
 }
@@ -110,10 +110,10 @@ export function AidFarmersTable({ parcels, lines, onOpen }: { parcels: FarmParce
         <label className="block text-sm font-semibold">Barangay<select value={barangay} onChange={(event) => { setBarangay(event.target.value); setShown(PAGE); }} className={field}><option value="">All barangays</option>{places.map((name) => <option key={name}>{name}</option>)}</select></label></div>
     </div>
     {!visible.length ? <p className="p-4 text-sm">No farmer matches. Clear the search or choose Everyone.</p> : <div className="overflow-x-auto"><table className="w-full min-w-[680px] text-left text-sm">
-      <thead className="bg-slate-100"><tr>{['Farmer', 'Seed', 'Fertilizer', 'Input pack or cash', 'Times'].map((name) => <th key={name} scope="col" className="p-3">{name}</th>)}</tr></thead>
+      <thead className="bg-slate-100"><tr>{['Farmer', 'Seed', 'Fertilizer', 'Pesticide', 'Input pack or cash', 'Times'].map((name) => <th key={name} scope="col" className="p-3">{name}</th>)}</tr></thead>
       <tbody>{visible.slice(0, shown).map((row) => <tr key={row.key} onClick={() => row.parcel && onOpen(row.parcel)} className={`border-t border-gov-line align-top ${row.parcel ? 'cursor-pointer hover:bg-gov-green-soft' : ''}`}>
         <td className="p-3">{row.parcel ? <button type="button" className="cursor-pointer text-left font-bold text-gov-green underline">{row.name}</button> : <strong>{row.name}</strong>}<span className="block text-gov-muted">{row.barangay}{!row.listed && ', no longer in the active list'}</span></td>
-        <td className="p-3"><Got line={row.seed} /></td><td className="p-3"><Got line={row.fertilizer} /></td><td className="p-3">{row.other ? <Got line={row.other} /> : <span className="text-gov-muted">None</span>}</td>
+        <td className="p-3"><Got line={row.seed} /></td><td className="p-3"><Got line={row.fertilizer} /></td><td className="p-3">{row.pesticide ? <Got line={row.pesticide} /> : <span className="text-gov-muted">None</span>}</td><td className="p-3">{row.other ? <Got line={row.other} /> : <span className="text-gov-muted">None</span>}</td>
         <td className="p-3 text-lg font-bold tabular-nums">{row.count}</td></tr>)}</tbody></table></div>}
     {visible.length > shown && <button type="button" className="gov-btn gov-btn-secondary m-4" onClick={() => setShown(shown + PAGE)}>Show more ({visible.length - shown} left)</button>}
   </section>;

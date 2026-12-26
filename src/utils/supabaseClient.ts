@@ -231,7 +231,10 @@ export function mapFarmerRowToParcel(row: any): FarmParcel {
     photo_url: photoUrl,
     fieldPhotoUrl,
     field_photo_url: fieldPhotoUrl,
-    gpsAccuracyMeters: Number(row.gpsAccuracyMeters || row.gps_accuracy_meters || 3.5),
+    gpsAccuracyMeters: row.gpsAccuracyMeters !== undefined ? row.gpsAccuracyMeters : (row.gps_accuracy_m == null ? row.gps_accuracy_m : Number(row.gps_accuracy_m)),
+    farmerSex: row.farmerSex ?? row.farmer_sex,
+    farmerEmail: row.farmerEmail ?? row.farmer_email,
+    farmerReviewNote: row.farmerReviewNote ?? row.farmer_review_note,
     polygonCoords: row.polygonCoords || row.polygon_coords || undefined,
     boundaryCoords: row.boundaryCoords || row.boundary_coords || undefined,
     seasonalRecords: (Array.isArray(row.seasonalRecords || row.seasonal_records) && (row.seasonalRecords || row.seasonal_records).length > 0)
@@ -893,6 +896,10 @@ export function sanitizeFarmerPayload(parcel: FarmParcel) {
     address: exactAddress,
     purok: norm.purok || '',
     birthday: norm.birthday || null,
+    // Left out while the database does not have them yet, so older saves keep working.
+    ...(norm.farmerSex !== undefined && { farmer_sex: norm.farmerSex || null }),
+    ...(norm.farmerEmail !== undefined && { farmer_email: norm.farmerEmail?.trim() || null }),
+    ...(norm.gpsAccuracyMeters !== undefined && { gps_accuracy_m: norm.gpsAccuracyMeters }),
     variety: norm.variety || norm.breed || null,
     seed_type: norm.seedType || null,
     ecosystem: norm.ecosystem || norm.purpose || null,
@@ -1119,13 +1126,18 @@ export const supabaseDb = {
     };
     if (typeof navigator !== 'undefined' && !navigator.onLine) return queue();
 
-    const { data, error } = await withTimeout(
-      supabaseClient.from('farmers').upsert(batch.map(sanitizeFarmerPayload), { onConflict: 'id' }).select('*'),
+    const send = (rows: ReturnType<typeof sanitizeFarmerPayload>[]) => withTimeout(
+      supabaseClient.from('farmers').upsert(rows, { onConflict: 'id' }).select('*'),
       10000, 'Registry connection timeout'
     ).catch(error => {
       if (error instanceof TypeError || error?.message === 'Registry connection timeout') return { data: null, error: { code: '', message: String(error) } };
       throw error;
     });
+    let { data, error } = await send(batch.map(sanitizeFarmerPayload));
+    if (error?.code === 'PGRST204' && /farmer_sex|farmer_email|gps_accuracy_m/.test(error.message)) {
+      if (batch.some(parcel => parcel.farmerSex || parcel.farmerEmail)) throw new Error('Sex and email are not turned on yet. Leave them empty, or run the newest SUPABASE_UPDATE.sql once in the Supabase SQL Editor.');
+      ({ data, error } = await send(batch.map(parcel => sanitizeFarmerPayload({ ...parcel, farmerSex: undefined, farmerEmail: undefined, gpsAccuracyMeters: undefined }))));
+    }
     if (error) {
       if (!error.code || error.code.startsWith('08')) return queue();
       throw error;

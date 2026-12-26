@@ -20,6 +20,7 @@ import {
   supabaseDb,
   broadcastRealtimeChange,
   getOfflinePendingFarms,
+  supabaseClient,
   setRegistryQueueOwner,
   syncOfflinePendingFarms,
   checkDuplicateRsbsa,
@@ -347,9 +348,10 @@ interface AppContextType {
   subsidyPrograms: GovernmentSubsidyProgram[];
   subsidyClaims: SubsidyClaimRecord[];
   subsidyHistory: SubsidyHistoryEntry[];
-  addSubsidyProgram: (program: Omit<GovernmentSubsidyProgram, 'id' | 'createdAt'>) => GovernmentSubsidyProgram;
-  updateSubsidyProgram: (id: string, updated: Partial<GovernmentSubsidyProgram>) => void;
-  deleteSubsidyProgram: (id: string) => void;
+  addSubsidyProgram: (program: Omit<GovernmentSubsidyProgram, 'id' | 'createdAt'>, setup?: Record<string, unknown>) => Promise<{ id: string; error: string }>;
+  /** Saves one program. Gives back what went wrong in words, or an empty text when it is saved. */
+  updateSubsidyProgram: (id: string, updated: Partial<GovernmentSubsidyProgram>, setup?: Record<string, unknown>) => Promise<string>;
+  deleteSubsidyProgram: (id: string) => Promise<string>;
   setOwnerSubsidyClaim: (
     programId: string,
     parcel: FarmParcel,
@@ -1989,29 +1991,52 @@ export const AppProvider: React.FC<{ children: React.ReactNode; syncPortalNaviga
     supabaseDb.setSetting('silago_subsidy_history', next);
   };
 
-  const addSubsidyProgram = (program: Omit<GovernmentSubsidyProgram, 'id' | 'createdAt'>): GovernmentSubsidyProgram => {
+  const showSubsidyPrograms = (change: (old: GovernmentSubsidyProgram[]) => GovernmentSubsidyProgram[]) => setSubsidyProgramsState((old) => {
+    const next = change(old);
+    try { localStorage.setItem('silago_subsidy_programs', JSON.stringify(next)); } catch {}
+    return next;
+  });
+  /** One program at a time through the database, so two people saving together never erase each other. False when that SQL is not installed yet. */
+  const sendSubsidyProgram = async (program: GovernmentSubsidyProgram, setup: Record<string, unknown> = {}): Promise<boolean> => {
+    const { data, error } = await supabaseClient.rpc('aid_save_program', { program: { ...program, ...setup } });
+    if (error && error.code !== 'PGRST202' && error.code !== '42883') throw new Error(error.message || 'The program was not saved. Check the connection and try again.');
+    if (!data?.program) return false;
+    const saved = data.program as GovernmentSubsidyProgram;
+    showSubsidyPrograms((old) => old.some((item) => item.id === saved.id) ? old.map((item) => item.id === saved.id ? saved : item) : [saved, ...old]);
+    return true;
+  };
+
+  const addSubsidyProgram = async (program: Omit<GovernmentSubsidyProgram, 'id' | 'createdAt'>, setup?: Record<string, unknown>): Promise<{ id: string; error: string }> => {
     const created: GovernmentSubsidyProgram = {
       ...program,
       id: typeof crypto !== 'undefined' && crypto.randomUUID ? `prog-${crypto.randomUUID()}` : `prog-${Date.now()}`,
       createdAt: new Date().toISOString()
     };
-    if (currentUser) {
-      persistSubsidyPrograms([created, ...subsidyPrograms]);
-    }
-    return created;
+    if (!currentUser) return { id: '', error: 'Sign in again.' };
+    try { if (!await sendSubsidyProgram(created, setup)) persistSubsidyPrograms([created, ...subsidyPrograms]); }
+    catch (error) { return { id: '', error: (error as Error).message }; }
+    return { id: created.id, error: '' };
   };
 
-  const updateSubsidyProgram = (id: string, updated: Partial<GovernmentSubsidyProgram>) => {
-    if (currentUser?.role !== 'Central Admin') return;
+  const updateSubsidyProgram = async (id: string, updated: Partial<GovernmentSubsidyProgram>, setup?: Record<string, unknown>): Promise<string> => {
+    if (currentUser?.role !== 'Central Admin') return 'Only the Central Admin can change a program.';
+    const existing = subsidyPrograms.find((p) => p.id === id);
+    if (!existing) return 'This program is no longer listed.';
+    try { if (await sendSubsidyProgram({ ...existing, ...updated }, setup)) return ''; } catch (error) { return (error as Error).message; }
     persistSubsidyPrograms(subsidyPrograms.map((p) => (p.id === id ? { ...p, ...updated } : p)));
+    return '';
   };
 
-  const deleteSubsidyProgram = (id: string) => {
-    if (currentUser?.role !== 'Central Admin') return;
+  const deleteSubsidyProgram = async (id: string): Promise<string> => {
+    if (currentUser?.role !== 'Central Admin') return 'Only the Central Admin can delete a program.';
     // The list of who received it is what prevents a second release.
-    if (subsidyClaims.some((c) => c.programId === id && c.claimed)) return;
+    if (subsidyClaims.some((c) => c.programId === id && c.claimed)) return 'Farmers already received from it, so it cannot be deleted.';
+    const { data, error } = await supabaseClient.rpc('aid_remove_program', { program: id });
+    if (error && error.code !== 'PGRST202' && error.code !== '42883') return error.message || 'The program was not deleted.';
+    if (data === true) { showSubsidyPrograms((old) => old.filter((p) => p.id !== id)); return ''; }
     persistSubsidyPrograms(subsidyPrograms.filter((p) => p.id !== id));
     persistSubsidyClaims(subsidyClaims.filter((c) => c.programId !== id));
+    return '';
   };
 
   const buildClaimRecord = (

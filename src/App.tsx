@@ -73,7 +73,7 @@ import {
   MessageSquare
 } from 'lucide-react';
 
-const fieldSections = [['map','GIS Rice Map'],['eartags','Rice Farm Records'],['subsidies','Seed & Fertilizer'],['reports','Print Official Reports']] as const;
+const fieldSections = [['map','GIS Rice Map'],['eartags','Rice Farm Records'],['subsidies','Agricultural Assistance'],['reports','Print Official Reports']] as const;
 const PUBLIC_PORTAL_TABS: PortalTab[] = [];
 
 const AppContent: React.FC = () => {
@@ -445,7 +445,7 @@ const AppContent: React.FC = () => {
       case 'aid_programs':
       case 'aid_priority':
       case 'aid_stock':
-      case 'aid_history': return 'Seed & Fertilizer';
+      case 'aid_history': return 'Agricultural Assistance';
       case 'reports':
         return t('nav.reports', 'Official Rice Farm Registry Reports');
       case 'accounts':

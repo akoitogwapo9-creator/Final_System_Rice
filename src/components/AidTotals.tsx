@@ -1,7 +1,7 @@
 import { barangayTotals } from '../data/aidSummary';
 import { OfficePanel } from './OfficeFormPrimitives';
 
-export const AID_LABELS = ['Seed', 'Fertilizer', 'Input pack', 'Cash'];
+export const AID_LABELS = ['Seed', 'Fertilizer', 'Pesticide', 'Input pack', 'Cash'];
 
 /** Farmers served per barangay for the records on screen. */
 export function AidTotals({ rows }: { rows: ReturnType<typeof barangayTotals> }) {

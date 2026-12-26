@@ -29,7 +29,7 @@ export function ReportForm({ first, parcels, barangays, onClose, onSaved }: { fi
     if (farm && ask.area && Number(number('area')) > Number(farm.areaHa || farm.weightKg || Infinity) + 0.01) { setError(`The farm is only ${Number(farm.areaHa || farm.weightKg).toFixed(2)} ha. Check the affected area.`); return; }
     setBusy(true); setError('');
     try {
-      onSaved(await addReport({ id, kind, parcel_id: farm?.tagNumber || null, barangay: farm?.barangay || text('barangay'), topic: text('topic'), happened_on: text('date'), severity: text('severity') || 'Medium', area_ha: number('area'), stage: text('stage'), amount: number('amount'), notes: text('notes') }, photo));
+      onSaved(await addReport({ id, kind, parcel_id: farm?.tagNumber || null, barangay: farm?.barangay || text('barangay'), topic: text('topic'), happened_on: text('date'), severity: text('severity') || 'Medium', area_ha: number('area'), stage: text('stage'), amount: number('amount'), notes: text('notes'), ...(number('depth') !== null && { water_depth_cm: number('depth') }) }, photo));
     } catch (reason) { setError((reason as Error).message); } finally { setBusy(false); }
   };
   return <OfficeDialog title="New field report" onClose={onClose}><form onSubmit={save} className="space-y-4 text-sm">
@@ -42,6 +42,7 @@ export function ReportForm({ first, parcels, barangays, onClose, onSaved }: { fi
       {kind !== 'Complaint' && kind !== 'Farm inspection' && <label className="block font-semibold">How serious?<select name="severity" defaultValue="Medium" className={field}><option value="Low">Small</option><option value="Medium">Moderate</option><option value="High">Severe</option></select></label>}
       {ask.stage && <label className="block font-semibold">Crop stage<select name="stage" className={field}><option value="">Not sure</option>{STAGES.map((name) => <option key={name}>{name}</option>)}</select></label>}
       {ask.area && <label className="block font-semibold">{ask.area}<input name="area" type="number" min="0" max="9999" step="0.01" inputMode="decimal" className={field} /></label>}
+      {kind === 'Flood' && <label className="block font-semibold">Water depth (cm), if measured<input name="depth" type="number" min="0" max="2000" step="1" inputMode="numeric" className={field} /><span className="mt-1 block font-normal text-gov-muted">Leave empty if nobody measured it.</span></label>}
       {ask.amount && <label className="block font-semibold">{ask.amount}<input name="amount" type="number" min="0" step="any" inputMode="decimal" className={field} /></label>}</div>
     <label className="block font-semibold">{ask.note}<textarea name="notes" required minLength={5} maxLength={2000} rows={3} className={field} /></label>
     <label className="block font-semibold">Photo (optional)<input type="file" accept="image/*" className="mt-1 block w-full text-sm" onChange={(event) => { const file = event.target.files?.[0]; setPhoto(''); setError(''); if (file) smallPhoto(file).then(setPhoto).catch((reason) => setError(reason.message)); }} /></label>
@@ -64,7 +65,7 @@ export function ReportDetails({ report, staff, onClose, onSaved }: { report: Fie
     try { await answerReport(report.id, String(data.get('status')), String(data.get('note') || ''), String(data.get('person') || '')); onSaved(); }
     catch (reason) { setError((reason as Error).message); } finally { setBusy(false); }
   };
-  const facts = [['Farmer', report.farmer_name || 'Whole barangay'], ['Barangay', report.barangay], ['Date', report.happened_on], [KINDS[report.kind].area, report.area_ha], ['Crop stage', report.stage], [KINDS[report.kind].amount, report.amount?.toLocaleString('en-PH')], ['Reported by', report.source === 'Farmer' ? `${report.created_name}, the farmer` : report.created_name], ['Assigned to', report.assigned_to]].filter(([name, value]) => name && value !== null && value !== undefined && value !== '');
+  const facts = [['Farmer', report.farmer_name || 'Whole barangay'], ['Barangay', report.barangay], ['Date', report.happened_on], [KINDS[report.kind].area, report.area_ha], ['Water depth', report.water_depth_cm == null ? null : `${report.water_depth_cm} cm`], ['Crop stage', report.stage], [KINDS[report.kind].amount, report.amount?.toLocaleString('en-PH')], ['Reported by', report.source === 'Farmer' ? `${report.created_name}, the farmer` : report.created_name], ['Assigned to', report.assigned_to]].filter(([name, value]) => name && value !== null && value !== undefined && value !== '');
   return <OfficeDialog title={report.topic} subtitle={report.kind} onClose={onClose}><div className="space-y-4 text-sm">
     <span className={`inline-block rounded px-2 py-1 font-semibold ${STATUS_TONE[report.status]}`}>{report.status}</span>
     <dl className="grid gap-x-6 gap-y-2 sm:grid-cols-2">{facts.map(([name, value]) => <div key={String(name)}><dt className="text-gov-muted">{name}</dt><dd className="font-semibold">{value}</dd></div>)}</dl>

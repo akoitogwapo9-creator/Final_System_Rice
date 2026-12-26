@@ -62,7 +62,7 @@ export function FarmerBoard({language,sections,board:saved}:{language:Language;s
        {weather ? <><div className="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-7 gap-1">
        {weather.days.map(d=><div key={d.date} className={'p-2 rounded-md text-sm '+(weatherFlags(d)?'bg-amber-100':'bg-emerald-50')}>
        <b>{new Date(d.date+'T12:00').toLocaleDateString('en-PH',{month:'short',day:'numeric'})}</b>
-       <p className="text-lg font-bold">{d.rain} mm</p><p>{d.heat}°C</p><p>{d.wind} km/h</p><p className="text-xs font-semibold mt-1">{flags(d)}</p></div>)}</div>
+       <p className="text-lg font-bold">{d.rain} mm</p><p>{d.heat}°C</p><p>{d.wind} km/h</p>{d.from&&<p>{t('Wind from')} {t(d.from)}</p>}<p className="text-xs font-semibold mt-1">{flags(d)}</p></div>)}</div>
        <p className="mt-3 text-xs"><a className="underline" href="https://open-meteo.com/">Open-Meteo</a> · {t('Retrieved')} {weather.at.toLocaleString('en-PH')} · {t('Barangay estimate. Planning flags at 20 mm rain, 35°C or 35 km/h. Check PAGASA for official warnings.')}</p></> :
        weather===null?<p role="status">{t('Forecast unavailable.')} <button className="underline" onClick={()=>setRefresh(n=>n+1)}>{t('Retry')}</button></p>:<p>{t('Loading forecast…')}</p>}
        <details className="mt-5 border-y border-emerald-900/20 py-3 text-sm"><summary className="font-bold cursor-pointer">{t('Who can receive seed and fertilizer?')}</summary>

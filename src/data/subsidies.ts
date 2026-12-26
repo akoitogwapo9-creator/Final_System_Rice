@@ -3,6 +3,7 @@ import { GovernmentSubsidyProgram, SubsidyCategory } from '../types';
 export const SUBSIDY_CATEGORIES: SubsidyCategory[] = [
   'Seedlings / Seeds',
   'Fertilizer',
+  'Pesticide',
   'Farm Input Pack',
   'Cash / Voucher'
 ];

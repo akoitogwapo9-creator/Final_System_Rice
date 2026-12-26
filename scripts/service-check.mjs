@@ -6,7 +6,7 @@ import { chromium } from './playwright.mjs';
 
 const origin = 'http://localhost', width = Number(process.env.WIDTH || 1440);
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.json': 'application/json', '.webp': 'image/webp', '.jpg': 'image/jpeg' };
-const sql = readFileSync('supabase/migrations/20261227000100_field_service.sql', 'utf8');
+const sql = ['20261227000100_field_service', '20261229000100_registration_details'].map(name => readFileSync(`supabase/migrations/${name}.sql`, 'utf8')).join('\n');
 const securityHeaders = Object.fromEntries(JSON.parse(readFileSync('vercel.json', 'utf8')).headers[0].headers.map(row => [row.key.toLowerCase(), row.value]));
 const day = n => new Date(Date.now() + 28800000 + n * 86400000).toISOString().slice(0, 10), now = () => new Date().toISOString();
 const encode = value => Buffer.from(JSON.stringify(value)).toString('base64url'), userId = '00000000-0000-4000-8000-000000000001';
@@ -17,8 +17,9 @@ const farmers = Array.from({ length: 12 }, (_, i) => ({ id: `TEST-${i + 1}`, far
   planting_date: i === 0 ? day(-112) : i === 1 ? day(-100) : '', created_at: day(-400), updated_at: day(-1), seasonal_records: [] }));
 const program = { id: 'P1', title: 'Urea assistance', category: 'Fertilizer', itemDescription: 'Urea', defaultQuantity: '2 bags / ha', season: 'Dry Season (DS) 2027', targetBarangay: 'All Barangays', distributionDate: day(5), venue: 'Covered court', status: 'Active', createdAt: day(-3), rules: { needApproval: true } };
 const settings = { silago_subsidy_programs: [program], silago_subsidy_claims: [], silago_subsidy_history: [] };
-const tables = { farmers, registry_stock: [{ item: 'UREA', category: 'Fertilizer', unit: 'bag', quantity: 10, low_at: null }], registry_reports: [], registry_report_photos: [], registry_report_steps: [], registry_notices: [], registry_guides: [], registry_priority_changes: [],
+const tables = { farmers, registry_stock: [{ item: 'UREA', category: 'Fertilizer', unit: 'bag', quantity: 10, low_at: null }], registry_reports: [], registry_report_photos: [], registry_report_steps: [], registry_documents: [], registry_notices: [], registry_guides: [], registry_priority_changes: [],
   registry_distribution: [{ id: 'r0', entry_type: 'Restock', item: 'UREA', category: 'Fertilizer', unit: 'bag', quantity: 10, season: '', recorded_at: now(), recorded_by: 'Sample Admin', supplier: 'DA RFO 8', batch_no: 'B-7', expires_on: day(20) }] };
+const files = [], saves = [];
 let installed = true, approval = null, cards = {}, read = false;
 const columns = table => new Set([...sql.matchAll(new RegExp(`grant (?:insert|insert, update) ?\\(([^)]+)\\)[^;]*? on public\\.${table} to authenticated`, 'g'))].flatMap(match => match[1].split(',').map(name => name.trim())));
 const missing = { status: 404, json: { code: 'PGRST202', message: 'Could not find the function' } };
@@ -27,6 +28,8 @@ const rpc = {
   newest_list_approval: () => approval, public_guides: () => tables.registry_guides.filter(row => row.published),
   set_low_stock: body => { tables.registry_stock[0].low_at = body.level; return null; },
   issue_farmer_card: body => { cards = { code: 'ABCDE23456', pin: '482913', parcel: body.parcel }; return { code: cards.code, pin: cards.pin }; },
+  registry_set_verification: body => { const row = farmers.find(item => item.id === body.parcel_id); row[body.verification_scope + '_verification_status'] = body.status; if (body.verification_scope === 'farmer') row.farmer_review_note = null; return null; },
+  registry_reject_farmer: body => { Object.assign(farmers.find(item => item.id === body.parcel), { farmer_verification_status: 'Rejected', farmer_review_note: body.reason, farmer_verified_by: 'Sample Admin', farmer_verified_at: now() }); return null; },
   farmer_by_card: body => body.card === cards.code ? cards.parcel : null,
   answer_report: body => { const row = tables.registry_reports.find(item => item.id === body.report); row.status = body.new_status; row.assigned_to = body.assignee; tables.registry_report_steps.push({ id: 9, report_id: row.id, status: body.new_status, note: body.answer, by_name: 'Sample Admin', at: now() }); return null; },
   farmer_sign_in: body => body.card.replace('-', '').toUpperCase() === cards.code && body.pin === cards.pin ? { token: 'T'.repeat(64) } : { error: 'The card number or PIN is wrong.' },
@@ -38,7 +41,7 @@ const rpc = {
 function answer(request) {
   const url = new URL(request.url()), name = url.pathname.split('/').pop();
   if (url.origin === origin) { const file = join('dist', decodeURIComponent(url.pathname)), path = extname(url.pathname) && existsSync(file) ? file : 'dist/index.html'; return name === 'health' ? { json: {} } : name === 'staff-accounts' ? { json: { access_token: token, refresh_token: 'test' } } : { body: readFileSync(path), contentType: types[extname(path)] || 'application/octet-stream' }; }
-  if (url.hostname === 'api.open-meteo.com') return { json: { daily: { time: Array.from({ length: 7 }, (_, i) => day(i)), precipitation_sum: [2, 4, 46, 8, 3, 1, 0], temperature_2m_max: Array(7).fill(30), wind_speed_10m_max: Array(7).fill(12) } } };
+  if (url.hostname === 'api.open-meteo.com') return { json: { daily: { time: Array.from({ length: 7 }, (_, i) => day(i)), precipitation_sum: [2, 4, 46, 8, 3, 1, 0], temperature_2m_max: Array(7).fill(30), wind_speed_10m_max: Array(7).fill(12), wind_direction_10m_dominant: Array(7).fill(45), weather_code: [3, 3, 95, 61, 3, 3, 3] } } };
   if (!url.hostname.endsWith('.supabase.co')) return null;
   if (request.method() === 'OPTIONS') return { status: 204, body: '' };
   if (url.pathname === '/auth/v1/user') return { json: user };
@@ -51,12 +54,15 @@ function answer(request) {
       for (const part of signature[1].split(',').filter(part => part.trim() && !/default/.test(part))) assert.ok(part.trim().split(' ')[0] in body, `${name} needs ${part}`); }
     return { json: rpc[name]?.(request.postDataJSON() || {}) ?? null };
   }
+  if (url.pathname.startsWith('/storage/v1/object/')) { files.push(`${request.method()} ${decodeURIComponent(url.pathname)}`); return { json: url.pathname.includes('/sign/') ? { signedURL: '/object/sign/farmer-documents/sample?token=test' } : request.method() === 'DELETE' ? [] : { Id: '1', Key: 'sample' } }; }
   if (!url.pathname.startsWith('/rest/v1/')) return null;
   if (!installed && sql.includes(`table if not exists public.${name} (`)) return { status: 404, json: { code: 'PGRST205', message: 'Could not find the table' } };
   if (request.method() === 'HEAD') return { status: 200, body: '', headers: { 'content-range': `0-0/${(tables[name] || []).filter(row => row.status === 'New').length}` } };
   if (request.method() === 'DELETE') { tables[name] = tables[name].filter(row => 'eq.' + row.id !== url.searchParams.get('id')); return { status: 204, body: '' }; }
   if (request.method() !== 'GET') {
     const body = request.postDataJSON(), allowed = columns(name);
+    if (name === 'farmers') { const sent = [body].flat(); if (!installed) { const extra = ['farmer_sex', 'farmer_email', 'gps_accuracy_m'].find(key => sent.some(row => key in row)); if (extra) return { status: 400, json: { code: 'PGRST204', message: `Could not find the '${extra}' column of 'farmers' in the schema cache` } }; }
+      for (const row of sent) { saves.push(row); const old = farmers.find(item => item.id === row.id); if (old) Object.assign(old, row); else farmers.push(row); } return { status: 201, json: sent.map(row => farmers.find(item => item.id === row.id)) }; }
     if (allowed.size && name.startsWith('registry_') && name !== 'registry_distribution') for (const key of Object.keys(body)) assert.ok(allowed.has(key), `${name} does not accept ${key}`);
     if (request.method() === 'PATCH') Object.assign(tables[name].find(row => 'eq.' + row.id === url.searchParams.get('id')), body);
     else if (name === 'registry_list_approvals') approval = { ...body, decided_by: 'Sample Admin', decided_at: now(), total: body.farmers.length };
@@ -86,9 +92,9 @@ try {
   const fits = async name => assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${name} overflows at ${width}`);
   const shot = async (name, fullPage = false) => { if (process.env.SHOT_DIR) await page.screenshot({ path: join(process.env.SHOT_DIR, `service-${name}-${width}.png`), fullPage }); };
   const photo = { name: 'leaf.png', mimeType: 'image/png', buffer: readFileSync('public/assets/silago_seal.png') };
-  const NAMES = { dashboard: /^Dashboard/, field_reports: /^Field Reports/, notices: /^Notices and Guides/, subsidies: /^Seed & Fertilizer/, aid_priority: /^Seed & Fertilizer/, aid_stock: /^Seed & Fertilizer/, eartags: /^Rice Farm Records/, harvest: /^Ready for Harvest/, map: /^GIS Rice Map/ };
+  const NAMES = { dashboard: /^Dashboard/, field_reports: /^Field Reports/, notices: /^Notices and Guides/, subsidies: /^Agricultural Assistance/, aid_priority: /^Agricultural Assistance/, aid_stock: /^Agricultural Assistance/, eartags: /^Rice Farm Records/, harvest: /^Ready for Harvest/, map: /^GIS Rice Map/ };
   const go = async tab => { if (width < 1024) await page.getByTitle('Open Navigation Menu').click(); await page.locator('aside').getByRole('button', { name: NAMES[tab] }).first().click();
-    if (tab === 'subsidies' || tab === 'aid_stock' || tab === 'aid_priority') await page.getByRole('navigation', { name: 'Seed and fertilizer' }).getByRole('button', { name: tab === 'aid_stock' ? /^Stock/ : tab === 'aid_priority' ? /^Programs/ : /^Give/ }).click(); };
+    if (tab === 'subsidies' || tab === 'aid_stock' || tab === 'aid_priority') await page.getByRole('navigation', { name: 'Agricultural assistance' }).getByRole('button', { name: tab === 'aid_stock' ? /^Stock/ : tab === 'aid_priority' ? /^Programs/ : /^Give/ }).click(); };
   await page.goto(origin + '/');
   await page.getByRole('link', { name: 'My farm' }).waitFor(); await fits('Landing');
   const dialog = page.getByRole('dialog');
@@ -96,7 +102,43 @@ try {
     const ready = page.getByRole('region', { name: 'Office tasks' }), back = page.locator('.leaflet-container'); await ready.or(back).or(dialog.getByLabel('Username or email')).first().waitFor(); if (await ready.or(back).first().isVisible()) return;
     await dialog.getByLabel('Username or email').fill('admin'); await dialog.getByLabel('Password', { exact: true }).fill('test-only'); await dialog.getByRole('button', { name: 'Sign In', exact: true }).click(); await ready.waitFor(); await page.waitForTimeout(1500); };
   await enter();
+  const openFarm = async (id) => { const row = page.locator('tr, li, article').filter({ hasText: id }).filter({ visible: true }).first(); await row.getByRole('button', { name: /Actions|More/i }).first().click(); await page.getByRole('menuitem', { name: 'View Details' }).click(); };
 
+  if (process.argv.includes('--details')) { page.setDefaultTimeout(9000); page.setDefaultNavigationTimeout(25000); // Sex, email, GPS, documents, rejection, water depth, pest and disease maps.
+  const record = page.getByRole('region', { name: 'Farmer profile and land details' }), fact = (name) => record.locator('div').filter({ has: page.locator('dt', { hasText: new RegExp('^' + name + '$') }) }).last().locator('dd');
+  await go('eartags'); await openFarm('TEST-3'); assert.equal(await fact('GPS Accuracy').innerText(), 'Not known'); await record.getByText(/not filled in yet/).click(); await record.getByText(/Sex.*Email.*Tenure/).waitFor(); assert.equal(await record.getByText('N/A', { exact: true }).count(), 0);
+  if (process.env.HALF !== '2') {
+  // Documents
+  const papers = page.getByRole('region', { name: 'Documents of this farmer' }); await papers.getByText('No document yet.').waitFor(); await papers.getByRole('button', { name: 'Add document' }).click(); await papers.getByText('Choose a file first.').waitFor();
+  await papers.getByLabel('Kind of document').selectOption('Valid ID'); await papers.getByLabel(/^File/).setInputFiles({ name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('x') }); await papers.getByRole('button', { name: 'Add document' }).click(); await papers.getByText('Choose a PDF, JPG, PNG or WebP file.').waitFor(); assert.equal(files.length, 0);
+  await papers.getByLabel(/^File/).setInputFiles({ name: 'sample-id.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4 sample') }); await papers.getByRole('button', { name: 'Add document' }).click(); await papers.getByText('Document saved.').waitFor(); await papers.getByText('sample-id.pdf', { exact: false }).waitFor();
+  assert.match(files[0], new RegExp('^POST .*/farmer-documents/' + Buffer.from('TEST-3').toString('hex') + '/[0-9a-f-]{36}[.]pdf$')); await papers.scrollIntoViewIfNeeded(); await shot('documents'); await fits('Documents');
+  await papers.getByRole('button', { name: /^Delete Valid ID/ }).click(); await papers.getByRole('button', { name: 'Keep it' }).click(); assert.equal(tables.registry_documents.length, 1); await papers.getByRole('button', { name: /^Delete Valid ID/ }).click(); await papers.getByRole('button', { name: 'Delete for good' }).click(); await papers.getByText('No document yet.').waitFor(); assert.match(files.at(-1), /^DELETE/);
+  // Rejection needs a reason, and can be undone
+  const choice = page.getByLabel('farmer verification status'), save = choice.locator('xpath=..').getByRole('button', { name: 'Save status' }); assert.equal(await page.getByLabel('parcel verification status').locator('option', { hasText: 'Rejected' }).count(), 0);
+  await choice.selectOption('Rejected'); assert.ok(await save.isDisabled()); await page.getByLabel(/Why is it rejected/).fill('The land is not a rice farm'); await choice.scrollIntoViewIfNeeded(); await shot('reject'); await save.click(); await page.getByText('Reason: The land is not a rice farm').waitFor(); await shot('rejected');
+  await page.getByRole('button', { name: 'Close', exact: true }).click(); if (width >= 1024) { await page.getByLabel('Record status').selectOption('rejected'); await page.locator('tr').filter({ hasText: 'SAMPLE003' }).first().waitFor(); assert.equal(await page.locator('tr').filter({ hasText: 'SAMPLE004' }).count(), 0); await page.getByLabel('Record status').selectOption('all'); }
+  await openFarm('TEST-3'); await choice.selectOption('Pending Verification'); await save.click(); await page.getByText('Verification saved.').waitFor(); assert.equal(await page.getByText('Reason: The land').count(), 0);
+  // Sex and email in the registration form. Tenure stays as it was.
+  const edit = async () => { await page.getByRole('button', { name: 'Edit Registration' }).click(); await page.getByLabel(/^Sex/).waitFor(); }, next = () => page.getByRole('button', { name: /^Next: / }).click();
+  farmers[2].tenure = 'Tenant'; await page.getByRole('button', { name: 'Close', exact: true }).click(); await go('dashboard'); await enter(); await go('eartags'); await openFarm('TEST-3'); await edit(); await page.getByLabel(/^Sex/).selectOption('Female'); await page.getByLabel(/^Email/).fill('wrong'); await page.getByLabel(/^Email/).scrollIntoViewIfNeeded(); await shot('sex-email'); await next(); assert.ok(await page.getByLabel(/^Email/).isVisible(), 'A wrong email went through');
+  await page.getByLabel(/^Email/).fill('sample@example.test'); await next(); await page.getByText('GPS accuracy:').waitFor(); await page.getByText('GPS accuracy:').scrollIntoViewIfNeeded(); await shot('gps'); await fits('GPS'); await next(); await page.getByText('sample@example.test').waitFor();
+  await page.getByRole('button', { name: /^(Save|Update|Confirm)/ }).filter({ visible: true }).last().click(); for (let i = 0; i < 40 && !saves.length; i++) await page.waitForTimeout(250);
+  const sent = saves.at(-1); assert.deepEqual([sent.farmer_sex, sent.farmer_email, sent.tenure], ['Female', 'sample@example.test', 'Tenant']); assert.ok(!('gps_accuracy_m' in sent), 'An accuracy that nobody measured was saved');
+  // Before the SQL is run, a farm can still be saved. Only sex and email are refused, with a clear message.
+  installed = false; saves.length = 0; await go('dashboard'); await enter(); await go('eartags'); await openFarm('TEST-5'); await edit(); await page.getByLabel(/^Sex/).selectOption('Male'); await next(); await next(); const store = page.getByRole('button', { name: /^(Save|Update|Confirm)/ }).filter({ visible: true }).last(); await store.click(); await page.getByText(/Sex and email are not turned on yet/).first().waitFor(); await shot('not-installed'); assert.equal(saves.length, 0);
+  await page.getByRole('button', { name: 'Cancel', exact: true }).click(); await go('dashboard'); await enter(); await go('eartags'); await openFarm('TEST-6'); await edit(); await next(); await next(); await store.click(); for (let i = 0; i < 40 && !saves.length; i++) await page.waitForTimeout(250); assert.ok(saves.length && !('farmer_sex' in saves[0]), 'A farm could not be saved before the SQL'); installed = true;
+  }
+  if (process.env.HALF !== '1') {
+  // Flood depth
+  if (process.env.HALF !== '2') await page.waitForTimeout(500); await page.goto(origin + '/?login=1'); await page.getByRole('button', { name: 'Register Farm', exact: true }).or(page.getByRole('region', { name: 'Office tasks' })).or(page.getByRole('heading', { name: /^Rice Farm Records/ })).first().waitFor(); await go('field_reports'); const file = async (kind, topic, note, depth) => { await page.getByRole('button', { name: 'New report' }).click(); await page.getByLabel('What are you reporting?').selectOption(kind); await page.getByRole('searchbox', { name: /^Farmer/ }).fill('SAMPLE004'); await page.getByRole('button', { name: /^SAMPLE004/ }).click(); await page.locator('select[name=topic]').selectOption(topic); if (depth) await page.getByLabel(/^Water depth/).fill(depth); await page.locator('textarea[name=notes]').fill(note); await shot('flood'); await page.getByRole('button', { name: 'Save report' }).click(); await page.getByRole('button', { name: new RegExp(topic) }).first().waitFor(); };
+  await file('Flood', 'Sea water', 'Water stayed two days', '45'); assert.equal(tables.registry_reports[0].water_depth_cm, 45); await page.getByRole('button', { name: /Sea water/ }).first().click(); await page.getByText('45 cm').waitFor(); await page.keyboard.press('Escape'); await file('Pest or disease', 'Rice blast', 'Gray spots on leaves');
+  // Pests and diseases apart
+  await go('map'); await page.locator('.leaflet-container').waitFor(); await page.getByRole('button', { name: 'Filters' }).click(); const paint = page.getByLabel('Color the farms by'), legend = page.getByLabel('Colors on the map'); await paint.selectOption('disease'); await legend.getByText('Reported, not yet checked (1)').waitFor(); await paint.selectOption('pest'); await legend.getByText('No report (12)').waitFor(); await shot('pest-map');
+  // Harvest weather names the wind and thunder
+  await go('harvest'); await page.getByRole('button', { name: /^Check \d+ farm/ }).click(); await page.getByText(/from the northeast.*Thunderstorm possible/).first().waitFor(); await shot('wind'); await fits('Harvest weather');
+  }
+  } else {
   // Field reports: a new one with a photo, then an answer.
   await go('field_reports');
   await page.getByText('No report yet.').waitFor(); await page.getByRole('button', { name: 'New report' }).click();
@@ -127,7 +169,7 @@ try {
   await page.getByLabel('Item or variety').fill('UREA'); await page.getByText('Supplier, batch and expiry (optional)').click(); await page.getByLabel('Batch or lot number').fill('B-8'); await page.getByLabel('Nutrients on the bag').fill('46-0-0'); await shot('stock', true); await fits('Stock');
 
   // Farmer card: made, then found again by its number.
-  await go('eartags'); const openFarm = async (id) => { const row = page.locator('tr, li, article').filter({ hasText: id }).filter({ visible: true }).first(); await row.getByRole('button', { name: /Actions|More/i }).first().click(); await page.getByRole('menuitem', { name: 'View Details' }).click(); };
+  await go('eartags');
   await openFarm('TEST-1'); await page.getByRole('button', { name: 'Farmer card (QR)' }).click(); await page.getByRole('button', { name: 'Make a card' }).click(); await page.getByAltText('QR code of the farmer card').waitFor(); await page.getByText('482913').waitFor(); await shot('card');
   await page.getByRole('button', { name: 'Print card and PIN' }).click(); const printed = await page.waitForFunction(() => [...document.querySelectorAll('iframe')].find(frame => frame.title === 'Farmer card')?.contentDocument.body.innerText); assert.match(await printed.jsonValue(), /SAMPLE001.*ABCDE-23456.*PIN: 482913/s);
   await page.getByRole('dialog', { name: 'Farmer card' }).getByRole('button').first().click(); await page.getByRole('dialog', { name: 'Farmer card' }).waitFor({ state: 'detached' }); await page.getByRole('button', { name: 'Close', exact: true }).last().click(); await go('subsidies'); await page.getByRole('button', { name: 'Scan a farmer card' }).click(); await page.getByText('The camera is not available', { exact: false }).waitFor(); await page.getByLabel('Card number').fill('XXXXX-22222'); await page.getByRole('button', { name: 'Find the farmer' }).click(); await page.getByText('This card is not valid any more.', { exact: false }).waitFor();
@@ -135,7 +177,7 @@ try {
 
   // Harvest advice and map colors.
   await go('harvest'); await page.getByRole('button', { name: /^Check \d farms?$/ }).click(); await page.getByText('Ripe, bad weather coming').waitFor(); await page.getByText('Not ripe, prepare the field').waitFor(); await shot('harvest-weather'); await page.getByRole('button', { name: 'Send this advice' }).first().click(); await page.getByText('Sent to the farmer').waitFor(); assert.match(tables.registry_notices[0].source, /^Open-Meteo forecast read .+Not a PAGASA warning$/); await fits('Harvest');
-  await go('map'); await page.locator('.leaflet-container').waitFor(); await page.getByRole('button', { name: 'Filters' }).click(); await page.getByLabel('Color the farms by').selectOption('pest'); await page.getByLabel('Colors on the map').getByText('Confirmed (1)').waitFor(); await page.getByLabel('Color the farms by').selectOption('verified'); await page.getByText('Farm verified (12)').waitFor();
+  await go('map'); await page.locator('.leaflet-container').waitFor(); await page.getByRole('button', { name: 'Filters' }).click(); await page.getByLabel('Color the farms by').selectOption('disease'); await page.getByLabel('Colors on the map').getByText('Confirmed (1)').waitFor(); await page.getByLabel('Color the farms by').selectOption('pest'); await page.getByLabel('Colors on the map').getByText('No report (12)').waitFor(); await page.getByLabel('Color the farms by').selectOption('verified'); await page.getByText('Farm verified (12)').waitFor();
   const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: /^Save these farms as GeoJSON/ }).click()]); assert.equal(JSON.parse(readFileSync(await download.path(), 'utf8')).features.length, 12); await shot('map');
 
   // The farmer's own page, on its own link.
@@ -151,6 +193,7 @@ try {
   for (const tab of ['field_reports', 'notices']) { await go(tab); await page.getByText('Run the newest SUPABASE_UPDATE.sql', { exact: false }).first().waitFor(); }
   await go('dashboard'); await page.getByRole('region', { name: 'Office tasks' }).waitFor(); await go('subsidies'); await page.getByText('The approved list could not be read.').waitFor();
   await page.goto(origin + '/farmer'); await page.getByRole('button', { name: 'English' }).click(); await page.getByLabel('Card number').fill('ABCDE23456'); await page.getByLabel('PIN').fill('482913'); await page.getByRole('button', { name: 'Open my record' }).click(); await page.getByText('The farmer page is not open yet.', { exact: false }).waitFor();
+  }
   assert.deepEqual(errors, []);
-  console.log('Reports, notices, guides, approval, stock, farmer card, harvest advice, map layers and farmer page passed at ' + width + 'px');
+  console.log(process.argv.includes('--details') ? [process.env.HALF !== '2' && 'Sex, email, GPS, documents, rejection', process.env.HALF !== '1' && 'Water depth, separate pest and disease maps, wind and thunder'].filter(Boolean).join('. ') + ' passed at ' + width + 'px' : 'Reports, notices, guides, approval, stock, farmer card, harvest advice, map layers and farmer page passed at ' + width + 'px');
 } catch (error) { if (process.env.SHOT_DIR) await page?.screenshot({ path: join(process.env.SHOT_DIR, `service-failed-${width}.png`) }); throw error; } finally { await browser.close(); }

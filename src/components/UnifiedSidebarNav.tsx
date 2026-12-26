@@ -23,7 +23,8 @@ import {
   ExternalLink,
   Sprout,
   CalendarCheck,
-  HandHeart
+  HandHeart,
+  ChevronDown
 } from 'lucide-react';
 import { AID_TABS } from './AidTabs';
 
@@ -59,6 +60,7 @@ export const UnifiedSidebarNav: React.FC<UnifiedSidebarNavProps> = ({
   React.useEffect(() => { if (!isAuthenticated) return; const load = () => { if (!document.hidden) void newReportCount().then(setNewReports); }; load(); const timer = setInterval(load, 120000); return () => clearInterval(timer); }, [isAuthenticated, activeTab]);
   const readyCount = React.useMemo(() => harvestBoard(parcels).filter((row) => row.status !== 'Ripening').length, [parcels]);
   const [navSearchQuery, setNavSearchQuery] = useState('');
+  const [moreOpen, setMoreOpen] = useState(false);
   React.useEffect(() => { document.querySelector('.portal-sidebar [aria-current="page"]')?.scrollIntoView({ block: 'nearest' }); }, [activeTab]);
 
   // Main menu items filtered strictly by authentication & role
@@ -88,7 +90,7 @@ export const UnifiedSidebarNav: React.FC<UnifiedSidebarNavProps> = ({
     },
     ...(isAuthenticated
       ? [
-          { id: 'subsidies', tab: 'subsidies' as PortalTab, label: 'Seed & Fertilizer', icon: HandHeart },
+          { id: 'subsidies', tab: 'subsidies' as PortalTab, label: 'Agricultural Assistance', icon: HandHeart },
           { id: 'harvest', tab: 'harvest' as PortalTab, label: 'Ready for Harvest', icon: CalendarCheck, badge: readyCount || undefined },
           { id: 'crop_health', tab: 'crop_health' as PortalTab, label: 'Barangay Crop Health', icon: Shield },
           { id: 'crop_advisor', tab: 'crop_advisor' as PortalTab, label: 'Crop Advisor', icon: Sprout },
@@ -176,14 +178,14 @@ export const UnifiedSidebarNav: React.FC<UnifiedSidebarNavProps> = ({
   );
 
   const menuGroups = [
-    { title: 'Overview', tabs: ['dashboard', 'lft_dashboard'] },
-    { title: 'Farmers and farms', tabs: ['eartags', 'map'] },
-    { title: 'Crops', tabs: ['crop_advisor', 'harvest', 'field_reports', 'crop_health'] },
-    { title: 'Assistance', tabs: ['subsidies'] },
-    { title: 'Reports', tabs: ['reports', 'legal_decrees', 'activity'] },
-    { title: 'Office', tabs: ['notices', 'messages', 'barangays', 'evaluation', 'account'] },
-    { title: 'System setup', tabs: [] as string[] }
+    { title: 'Every day', tabs: ['dashboard', 'lft_dashboard', 'eartags', 'map', 'subsidies'] },
+    { title: 'Crops', tabs: ['crop_advisor', 'harvest', 'field_reports'] },
+    { title: 'Office', tabs: ['notices', 'messages', 'reports'] },
+    // Used now and then. Folded under More, but searching still finds them.
+    { title: 'More records', more: true, tabs: ['crop_health', 'legal_decrees', 'activity', 'barangays', 'evaluation', 'account'] },
+    { title: 'System setup', more: true, tabs: [] as string[] }
   ];
+  const inMore = menuGroups.some((group) => group.more && group.tabs.includes(activeTab)) || adminMenuItems.some((item) => item.tab === activeTab), showMore = moreOpen || inMore || Boolean(q);
 
   // One short line for pages whose names alone are easy to mix up.
   const uses: Partial<Record<PortalTab, string>> = {
@@ -257,10 +259,12 @@ export const UnifiedSidebarNav: React.FC<UnifiedSidebarNavProps> = ({
           className="w-full min-w-0 bg-transparent py-3 text-sm outline-none placeholder:text-current placeholder:opacity-60" /></label>
       {header}
       {menuGroups.map(group => {
+        const toggle = isAuthenticated && group.title === 'More records' && !q && !inMore && <button type="button" aria-expanded={moreOpen} onClick={() => setMoreOpen(!moreOpen)} className="flex w-full cursor-pointer items-center justify-between rounded-[10px] px-3.5 py-2.5 text-[13px] font-semibold text-emerald-50 hover:bg-white/10"><span className="text-left">More<span className="block text-xs font-normal text-emerald-100/80">{isCentralAdmin ? 'Settings, accounts, activity and others' : 'Account, activity and others'}</span></span><ChevronDown className={`h-4 w-4 transition ${moreOpen ? 'rotate-180' : ''}`} /></button>;
+        if (group.more && isAuthenticated && !showMore) return toggle ? <React.Fragment key={group.title}>{toggle}</React.Fragment> : null;
         const items = group.tabs.flatMap(tab => filteredPrimary.filter(item => item.tab === tab));
         if (isCentralAdmin && group.title === 'System setup') items.push(...filteredAdmin);
         if (!items.length) return null;
-        return <div key={group.title} className="space-y-1">
+        return <React.Fragment key={group.title}>{toggle}<div className="space-y-1">
           <h2 className="px-3.5 pb-0.5 pt-2 text-xs font-semibold text-emerald-200/80">{group.title}</h2>
           {items.map((item) => {
           const Icon = item.icon;
@@ -293,7 +297,7 @@ export const UnifiedSidebarNav: React.FC<UnifiedSidebarNavProps> = ({
             </button>
           );
         })}
-      </div>;
+      </div></React.Fragment>;
       })}
 
 

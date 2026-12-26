@@ -1,3 +1,5 @@
+import { gpsProblems } from '../data/gpsCheck';
+import { barangayAt } from '../data/barangayAt';
 import { OfficialSealsTrio as SharedMarks } from '../components/Seals';
 import { farmLabel, farmerKey, groupRegistryRows } from '../data/officeRegistry';
 import { formatRegistryDate, formatRegistryName } from '../data/registryPreferences';
@@ -170,7 +172,8 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
         selectedBarangay.startsWith('SECTOR:') ? getBarangayPublicSector(p.barangay, barangayProfiles) !== selectedBarangay.slice(7) :
         selectedBarangay === 'ASSIGNED_10' ? !ASSIGNED_10_BARANGAYS.some((b) => matchBarangay(p.barangay, b)) :
         selectedBarangay !== 'ALL' && !matchBarangay(p.barangay, selectedBarangay)) return false;
-      const status = p.parcelVerificationStatus || 'Pending Verification';
+      if (statusFilter === 'rejected' && p.farmerVerificationStatus !== 'Rejected' || statusFilter === 'gps' && !gpsProblems(p, barangayAt).length) return false;
+      const status = p.farmerVerificationStatus === 'Rejected' ? 'Rejected' : p.parcelVerificationStatus || 'Pending Verification';
       if (statusFilter === 'verified' && status !== 'Verified by MAO' || statusFilter === 'pending' && status !== 'Pending Verification' || statusFilter === 'flagged' && status !== 'Flagged / Needs Revision') return false;
       if (['irrigated', 'rainfed'].includes(statusFilter) && !(p.purpose || '').toLowerCase().includes(statusFilter)) return false;
       if (['owner', 'tenant'].includes(statusFilter) && !(p.sex || '').toLowerCase().includes(statusFilter)) return false;
@@ -342,7 +345,7 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
     if (column.id === 'scale') return <span className={`${chip} ${tones.purple} !rounded`}>{value}</span>;
     if (column.id === 'ecosystem' || column.id === 'seedType') return <span className={`${chip} ${tones.gray}`}>{value}</span>;
     if (column.id === 'map') return <span className={`${chip} !rounded ${value === 'Not mapped' ? tones.amber : tones.green}`}>{value}</span>;
-    if (column.id === 'verification') return <span className={`${chip} ${/verified by/i.test(value) ? tones.green : /flagged/i.test(value) ? tones.red : tones.amber}`}>{value}</span>;
+    if (column.id === 'verification') return <span className={`${chip} ${/verified by/i.test(value) ? tones.green : /flagged|rejected/i.test(value) ? tones.red : tones.amber}`}>{value}</span>;
     if (column.id === 'status') return <span className={`${chip} ${/damaged|failure/i.test(value) ? tones.red : /no crop/i.test(value) ? tones.gray : tones.green}`}>{value}</span>;
     return <span className={`inline-block max-w-[260px] whitespace-normal break-words ${['variety', 'barangay', 'production'].includes(column.id) ? 'font-semibold' : 'font-medium'}`}>{column.id === 'barangay' ? `Brgy. ${barangayName(parcel)}` : value}</span>;
   };
@@ -405,7 +408,7 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
             {(['coastal', 'inland'] as const).map((sector) => <option key={sector} value={'SECTOR:' + sector}>{getPublicSectorLabel(sector, landingPageConfig)}</option>)}
             <option value="ASSIGNED_10">Official barangays (consolidated)</option>{BARANGAYS.map((b) => <option key={b.name} value={b.name}>{getBarangayLabel(b.name, barangayProfiles)}</option>)}</select></label>
           <label>Record status<select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)} className="records-input mt-1.5">
-            <option value="all">All Statuses</option><option value="verified">Verified by MAO</option><option value="pending">Pending Verification</option><option value="flagged">Flagged / Needs Revision</option>
+            <option value="all">All Statuses</option><option value="verified">Verified by MAO</option><option value="pending">Pending Verification</option><option value="flagged">Flagged / Needs Revision</option><option value="rejected">Rejected registration</option><option value="gps">Farm location to check</option>
             <option value="irrigated">Irrigated Lowland (NIA)</option><option value="rainfed">Rainfed Lowland</option><option value="owner">Owner-Cultivated</option><option value="tenant">Tenanted / Leased</option></select></label>
         </div>
         <div className="border-t border-stone-100 pt-3">

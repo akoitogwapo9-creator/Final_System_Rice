@@ -18,6 +18,8 @@ export const IMPORT_FIELDS: Record<ImportKind, Field[]> = {
   farms: [
     ...person,
     { key: 'birthday', label: 'Birthday', match: /birth|kapanganakan|natawhan|^dob$/ },
+    { key: 'farmerSex', label: 'Sex', match: /^(sex|gender|kasarian)$/ },
+    { key: 'email', label: 'Email', match: /^e?mail(address)?$/ },
     { key: 'contact', label: 'Mobile number', match: /contact|mobile|phone|cellphone|^cp/ },
     { key: 'barangay', label: 'Barangay', match: /^bar+ang+ay|^brgy/, required: true },
     { key: 'purok', label: 'Purok or sitio', match: /purok|sitio/ },
@@ -171,6 +173,11 @@ export function checkFarms(rows: Cell[][], mapping: Mapping, options: {
     const contactNumber = /^09\d{9}$/.test(digits) ? digits : '';
     if (get('contact') && !contactNumber) notes.push('Mobile number is not valid and will be left blank');
 
+    const sexText = get('farmerSex').toLowerCase(), farmerSex = /^(f|female|babae|babaye)$/.test(sexText) ? 'Female' : /^(m|male|lalaki|lalake)$/.test(sexText) ? 'Male' : '';
+    if (sexText && !farmerSex) notes.push('Sex is not female or male and will be left blank');
+    const email = /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(get('email')) ? get('email') : '';
+    if (get('email') && !email) notes.push('Email is not valid and will be left blank');
+
     const [lat, lng] = [Number(get('lat')), Number(get('lng'))];
     const mapped = lat > 10.3 && lat < 10.8 && lng > 124.9 && lng < 125.4;
     if (!mapped) notes.push(get('lat') || get('lng') ? 'GPS is outside Silago and will be left out' : 'No GPS. Map this farm later');
@@ -230,6 +237,7 @@ export function checkFarms(rows: Cell[][], mapping: Mapping, options: {
       farmerFamilyName: farmer?.farmerFamilyName || name.family, farmerGivenName: farmer?.farmerGivenName || name.given,
       farmerMiddleName: farmer ? farmer.farmerMiddleName : name.middle, farmerSuffix: farmer ? farmer.farmerSuffix : name.suffix,
       birthday: farmer ? farmer.birthday || '' : birthday,
+      ...((farmerSex || farmer?.farmerSex) && { farmerSex: farmerSex || farmer?.farmerSex }), ...((email || farmer?.farmerEmail) && { farmerEmail: email || farmer?.farmerEmail }),
       contactNumber: contactNumber || farmer?.contactNumber || '', barangay, purok: get('purok'), address, residential_address: address, farmLocation: barangay.toUpperCase(),
       breed: crop?.seedVariety || '', variety: crop?.seedVariety || '', seedType: crop?.seedType || '', sex: get('tenure'), tenure: get('tenure'), purpose: get('ecosystem'), ecosystem: get('ecosystem'),
       irrigationAssociation: get('association'), ageMonths: 0, weightKg: area, areaHa: area, farm_area_ha: area,

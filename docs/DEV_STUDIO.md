@@ -28,3 +28,7 @@ The test looks for Playwright bundled with local-studio/dev-studio under CODEX_H
 3. Make the smallest relevant change and run the full workflow.
 4. For data changes, test on staging with synthetic records. Confirm access boundaries and rollback behavior independently.
 5. Record test counts, browser sizes, build warnings and any unverified behavior. Keep local, GitHub and production status separate.
+
+scripts/assistance-sql-check.mjs runs the migrations and the Agricultural Assistance rules on an isolated in-memory PostgreSQL (PGlite). scripts/assistance-check.mjs opens the same rules in a real browser with sample farmers. Neither one reaches Supabase. PGlite has one connection, so two releases at the very same moment still need a check on a staging project. See docs/ASSISTANCE.md.
+
+scripts/registration-sql-check.mjs runs the registration, document and flood depth rules on the same in-memory PostgreSQL. `node scripts/service-check.mjs --details` opens the matching screens. HALF=1 or HALF=2 runs one half.

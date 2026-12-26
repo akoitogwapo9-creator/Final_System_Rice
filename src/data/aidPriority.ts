@@ -1,3 +1,4 @@
+import { programKind } from './assistance.ts';
 import type { FarmParcel, SubsidyCategory, SubsidyClaimRecord, SubsidyHistoryEntry } from '../types';
 import type { DistributionEntry } from '../utils/officeDistribution';
 import { aidRules } from './aidRules.ts';
@@ -151,7 +152,7 @@ export function rankBeneficiaries({ parcels, program, aid, changes = [], now = n
     } else reasons.push('Received other assistance in 12 months');
 
     const lately = history.filter((record) => (monthsAgo(record.date, now) ?? 0) <= rules.periodMonths);
-    const barred = change?.action === 'Exclude' ? `Taken off this list by ${change.changed_by}: ${change.reason}` :
+    const barred = own.some((item) => item.farmerVerificationStatus === 'Rejected') ? 'The MAO rejected this registration.' : change?.action === 'Exclude' ? `Taken off this list by ${change.changed_by}: ${change.reason}` :
       rules.maxFarmHa && areaHa > rules.maxFarmHa ? `Farms more than ${rules.maxFarmHa} ha, the limit of this program.` :
       rules.needRsbsa && !own.some((item) => { const reference = rsbsaReference(item.swineNameOrId || item.rsbsa_no); return reference && reference !== 'NO RSBSA'; }) ? 'Has no RSBSA number, which this program needs.' : '';
     if (barred) { hold = barred; stop = true; }
@@ -228,7 +229,7 @@ export function farmerAid(parcel: FarmParcel, parcels: FarmParcel[], { releases,
   const logged = new Set(history.map((entry) => entry.id));
   return [
     ...releases.filter((entry) => entry.entry_type === 'Release' && tags.has(entry.parcel_id || '')).map((entry): AidEntry => ({
-      id: entry.id, date: releaseDate(entry.recorded_at), category: entry.category === 'Seed' ? 'Seedlings / Seeds' : 'Fertilizer',
+      id: entry.id, date: releaseDate(entry.recorded_at), category: programKind(entry.category),
       item: entry.item, quantity: `${entry.quantity} ${entry.unit}`, receipt: entry.acknowledgment || '', programId: entry.program_id
     })),
     ...history.filter((entry) => tags.has(entry.parcelTag)).map((entry): AidEntry => ({

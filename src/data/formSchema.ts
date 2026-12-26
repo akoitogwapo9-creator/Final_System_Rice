@@ -171,6 +171,32 @@ export const DEFAULT_FORM_FIELDS: RegistryField[] = [
     helpText: 'Used for RSBSA age verification and PCIC enrollment'
   },
   {
+    id: 'reg-sex',
+    section: '1. Farmer & RSBSA Profile',
+    formTarget: 'registration',
+    name: 'Sex',
+    fieldType: 'Text Field',
+    required: false,
+    visible: true,
+    isCore: true,
+    valueBehavior: 'editable',
+    placeholder: 'Not recorded',
+    helpText: 'Female or male, for the office reports. It never affects assistance'
+  },
+  {
+    id: 'reg-email',
+    section: '1. Farmer & RSBSA Profile',
+    formTarget: 'registration',
+    name: 'Email (optional)',
+    fieldType: 'Text Field',
+    required: false,
+    visible: true,
+    isCore: true,
+    valueBehavior: 'editable',
+    placeholder: 'name@example.com',
+    helpText: 'Leave empty when the farmer has no email'
+  },
+  {
     id: 'reg-res-barangay',
     section: '1. Farmer & RSBSA Profile',
     formTarget: 'registration',
@@ -413,12 +439,11 @@ export function loadFormSchema(): PersistedFormSchema {
       Array.isArray(parsed?.fields) && parsed.fields.length > 0
         ? parsed.fields
         : DEFAULT_FORM_FIELDS;
-    const suffixField = DEFAULT_FORM_FIELDS.find((field) => field.id === 'reg-suffix')!;
+    // Fields added after an office saved its own form.
+    const added = DEFAULT_FORM_FIELDS.filter((field) => ['reg-suffix', 'reg-sex', 'reg-email'].includes(field.id) && !validFields.some((saved) => saved.id === field.id));
     return {
       sections: validSections,
-      fields: validFields.some((field) => field.id === suffixField.id)
-        ? validFields
-        : [...validFields, suffixField]
+      fields: added.length ? [...validFields, ...added] : validFields
     };
   } catch {
     return { sections: DEFAULT_FORM_SECTIONS, fields: DEFAULT_FORM_FIELDS };

@@ -7,9 +7,11 @@ const tasks = [
   ['Oversight UI', '--check', 'oversight/ui.js'],
   ['Oversight API', '--check', 'oversight/api/private.js'],
   ['Tests', '--experimental-strip-types', '--test', 'tests/*.test.mjs'],
+  ['Assistance rules', 'scripts/assistance-sql-check.mjs'],
+  ['Registration rules', 'scripts/registration-sql-check.mjs'],
   ['Production build', 'node_modules/vite/bin/vite.js', 'build'],
 ];
-if (process.argv.includes('--browser')) tasks.push(['Playwright', 'scripts/browser-check.mjs'], ['Field screens', 'scripts/field-check.mjs'], ['Office app', 'scripts/office-check.mjs'], ['Field service', 'scripts/service-check.mjs']);
+if (process.argv.includes('--browser')) tasks.push(['Playwright', 'scripts/browser-check.mjs'], ['Field screens', 'scripts/field-check.mjs'], ['Office app', 'scripts/office-check.mjs'], ['Field service', 'scripts/service-check.mjs'], ['Registration and field details', 'scripts/service-check.mjs', '--details'], ['Assistance screens', 'scripts/assistance-check.mjs']);
 for (const [label,...args] of tasks) {
   console.log('\n>> '+label);
   const result = spawnSync(process.execPath,args,{stdio:'inherit'});

@@ -131,12 +131,21 @@ flowchart TD
 
 | Service | Used for | State |
 |---|---|---|
-| Supabase | Database, staff sign-in, photos | Required |
+| Supabase | Database, staff sign-in, photos, documents | Required |
 | Open-Meteo | 7-day forecast | Works, no key. It is a computer forecast and is always labelled so |
 | Gemini | Photo first guess, written summary, assistant | Optional. Needs `GEMINI_API_KEY` in Vercel |
 | PAGASA | Storm and flood warnings | Not connected. Staff copy the bulletin number into a notice |
 | SMS | Text messages | Not connected. Notices are read in the app |
 | Flood hazard map | Flood risk layer | Not available. The map shows real reports only |
+
+## Registration details
+
+- `farmers.farmer_sex` and `farmer_email` are optional. The older `sex` field in the code holds the **tenure**; do not mix them.
+- `gps_accuracy_m` is what the phone reported. It stays empty when nobody measured it. Over 20 m, outside Silago, in another barangay or outside its own boundary is listed for checking, never rejected.
+- Only the Central Admin can reject, with a reason, through `registry_reject_farmer`. The database then refuses every release to that farmer.
+- `registry_documents` lists the files in the private bucket `farmer-documents`. Row security follows the staff member's barangays. A link works for one minute. The files are **not** in the system backup; download them from Supabase Storage.
+- `registry_reports.water_depth_cm` is for flood reports only, and only when measured.
+- Wind direction and thunderstorm come from Open-Meteo. They never change the harvest advice.
 
 ## Install, test and deploy
 

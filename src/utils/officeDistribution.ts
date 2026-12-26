@@ -3,8 +3,8 @@ import { supabaseClient } from './supabaseClient';
 
 export interface StockItem {
   item: string;
-  category: 'Seed' | 'Fertilizer';
-  unit: 'kg' | 'bag' | 'pack' | 'L';
+  category: 'Seed' | 'Fertilizer' | 'Pesticide';
+  unit: 'kg' | 'bag' | 'pack' | 'L' | 'bottle';
   quantity: number;
   /** Warn when this much or less is left. Empty means a fifth of what was delivered. */
   low_at?: number | null;
@@ -12,7 +12,7 @@ export interface StockItem {
 
 export interface DistributionDraft extends StockItem {
   id: string;
-  entry_type: 'Request' | 'Release' | 'Restock';
+  entry_type: 'Request' | 'Release' | 'Restock' | 'Reversed';
   parcel_id: string | null;
   season: string;
   acknowledgment: string;
@@ -31,6 +31,7 @@ export interface DistributionEntry extends DistributionDraft {
   barangay: string | null;
   recorded_at: string;
   recorded_by: string;
+  allocation_id?: string | null; reversed_by?: string | null; reversed_at?: string | null; reversed_reason?: string | null;
 }
 
 export async function loadDistribution(releasesOnly = false): Promise<DistributionEntry[]> {
@@ -187,6 +188,12 @@ export async function cancelDistribution(id: string, why: string) {
   if (!error) return;
   throw new Error(error.code === 'PGRST202' || error.code === '42883' ? 'Signed records cannot be deleted yet. Run the newest SUPABASE_UPDATE.sql once in the Supabase SQL Editor, then try again.' :
     error.message || 'The record was not deleted. Check the connection and try again.');
+}
+
+/** Marks one release as reversed. The record stays. `returned` puts the item back in the stock. */
+export async function reverseRelease(id: string, why: string, returned: boolean) {
+  const { error } = await supabaseClient.rpc('aid_reverse', { entry_id: id, why, returned });
+  if (error) throw new Error(error.message || 'The release was not reversed. Check the connection and try again.');
 }
 
 /** Deleted records, newest first. Empty until the newest SQL is run. */

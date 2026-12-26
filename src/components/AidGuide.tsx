@@ -23,9 +23,18 @@ const GUIDES: Record<Page, { steps: string[]; fair: string }> = {
   }
 };
 
+/** The same pages once each item is counted on its own. */
+const COUNTED: Record<Page, { steps: string[]; fair: string }> = {
+  aid_programs: { steps: ['Click Add program. Add each item with the rate the MAO approved, then write the approval number.', 'Click the program. The green box says what to do next.', 'Open Waiting list and reservations to see who is next, or to reserve the stock by name.', 'If the stock runs out, the farmers stay on the list for the next delivery.'], fair: 'Each farmer has one approved amount for each item. When it is fully received, nobody can give it again in the same program and cycle, even the Central Admin.' },
+  aid_stock: { steps: ['Add each delivery when it reaches the office, with its batch and expiry.', 'Check the FPA details of every pesticide. It cannot be given until it is verified.', 'Do not subtract by hand. Each saved release lowers the stock.', 'Use Correct on a batch for a wrong count, damage, quarantine or recall, and write why.'], fair: 'Available means what is in the office, minus what cannot be given, minus what is reserved by name.' },
+  aid_priority: { steps: ['Choose the item.', 'If there is stock, choose the last day to claim and click Approve and reserve.', 'Use Change only when the MAO approved a different order, and write why.', 'Cancel a reservation if the farmer cannot come. The farmer stays on the list.'], fair: 'Farmers with nothing yet always come before farmers who already received a part. Open “How is the order decided?” to show anyone the rules.' },
+  subsidies: { steps: ['Choose the program.', 'Scan the farmer card or type the name.', 'Click Give beside the item. If the button is off, the reason is written there.', 'Have the farmer sign the receipt, then type its number and save.'], fair: 'Seed, fertilizer and pesticide are counted separately. An item already fully received is blocked, but the farmer can still receive the other items still owed.' },
+  aid_history: { steps: ['Look at the possible duplicates first and compare them with the signed receipts.', 'Filter by date, barangay or type, then print or export the report.', 'Click a farmer to see everything that farmer has received.', 'Reverse a wrong release and write why. The record stays, marked as reversed.', 'Open Blocked claims and changes to see refused claims, reservations and stock corrections.'], fair: 'Each record shows the date, receipt number and staff who recorded it. The log cannot be edited or deleted.' }
+};
+
 /** Short instructions for one assistance page. Closed until someone needs it. */
-export function AidGuide({ page, isAdmin }: { page: Page; isAdmin: boolean }) {
-  const guide = GUIDES[page];
+export function AidGuide({ page, isAdmin, managed }: { page: Page; isAdmin: boolean; managed?: boolean }) {
+  const guide = (managed ? COUNTED : GUIDES)[page];
   const steps = isAdmin ? guide.steps : page === 'aid_stock' ? ['Check that the item is still in stock before you visit farmers.', 'If it is running low, tell the MAO. Only the Central Admin adds deliveries.'] : guide.steps;
   return <details className="rounded-lg border border-gov-line bg-white text-sm">
     <summary className="cursor-pointer px-4 py-3 font-semibold text-gov-green">How to use this page</summary>

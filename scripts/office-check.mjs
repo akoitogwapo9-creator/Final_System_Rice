@@ -236,14 +236,20 @@ try {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     assert.equal(await page.locator('.rice-sway').first().evaluate(node => getComputedStyle(node).animationName), 'none');
     await page.emulateMedia({ reducedMotion: 'no-preference' });
+    // The long parts of the dashboard stay closed until someone needs them.
+    assert.equal(await page.getByRole('heading', { name: 'Rice Farm Visual Analytics & Charts' }).count(), 0);
+    const unfold = async name => { const part = page.locator('details').filter({ has: page.locator('summary', { hasText: name }) }).last(); if (await part.getAttribute('open') === null) await part.locator('summary').first().click(); };
+    await unfold('Charts and production');
     await page.getByRole('heading', { name: 'Rice Farm Visual Analytics & Charts' }).scrollIntoViewIfNeeded();
     await page.getByRole('heading', { name: 'Barangay Coverage Ranking' }).evaluate(node => node.scrollIntoView({ block: 'center' }));
     await shot('dashboard-lower');
 
     await page.getByRole('heading', { name: 'What do you want to do?' }).waitFor();
     const releasesBefore = writes.filter(row => row.name === 'registry_distribution').length;
-    const open = async name => { if (width < 1024) await page.getByTitle('Open Navigation Menu').click(); await page.locator('aside').getByRole('button', { name: PARTS[name] ? /^Seed & Fertilizer/ : name }).click();
-      if (PARTS[name]) await page.getByRole('navigation', { name: 'Seed and fertilizer' }).getByRole('button', { name: PARTS[name] }).click(); };
+    // Pages used now and then are under More.
+    const unhide = async name => { const fold = page.locator('aside').getByRole('button', { name: /^More/, expanded: false }); if (['Barangay Crop Health', 'Activity Log', 'Landing Page', 'Settings'].includes(name)) { const item = page.locator('aside').getByRole('button', { name: new RegExp('^' + name) }).first(); await fold.or(item).first().waitFor(); if (!await item.isVisible()) await fold.click(); } };
+    const open = async name => { if (width < 1024) await page.getByTitle('Open Navigation Menu').click(); await unhide(name); await page.locator('aside').getByRole('button', { name: PARTS[name] ? /^Agricultural Assistance/ : name }).click();
+      if (PARTS[name]) await page.getByRole('navigation', { name: 'Agricultural assistance' }).getByRole('button', { name: PARTS[name] }).click(); };
     // The map opens with the farms and asks no weather service in the background.
     const asked = [], note = request => asked.push(request.url());
     page.on('request', note);
@@ -256,6 +262,7 @@ try {
     await fits('Map');
     await shot('map');
     await open('Dashboard');
+    await unfold('Harvest forecast and crop analysis');
     const forecast = page.getByRole('region', { name: /^AI Agricultural Analysis/ });
     await forecast.getByText('Insufficient historical data for a reliable harvest prediction.').first().waitFor();
     await forecast.getByText('230 farms left out').waitFor();
@@ -295,7 +302,7 @@ try {
     await forecast.evaluate(node => node.scrollIntoView());
     await shot('forecast-farm');
     analysesInstalled = aiReady = true;
-    await page.reload();
+    await page.reload(); await unfold('Harvest forecast and crop analysis');
     await forecast.getByRole('button', { name: 'Saved analyses (0)' }).waitFor();
     await forecast.getByRole('button', { name: 'Write this as a paragraph with AI' }).click();
     await forecast.getByText('Recorded: sample paragraph.').waitFor();
@@ -438,7 +445,7 @@ try {
     await programRow.getByRole('button', { name: 'Certified seed assistance', exact: true }).click();
     await page.getByText('Farmers already received from it, so it cannot be deleted.', { exact: false }).waitFor();
     // The list opens only after Prioritize, here or on its own page.
-    await open('Dashboard');
+    await open('Dashboard'); await unfold('Harvest forecast and crop analysis');
     await page.getByRole('button', { name: 'Decide who goes first' }).click();
     await page.getByRole('button', { name: 'Prioritize', exact: true }).waitFor();
     assert.equal(await page.getByRole('heading', { name: 'Farmers in order of need' }).count(), 0, 'The list shows before Prioritize');
@@ -576,7 +583,7 @@ try {
     await page.getByText('229 farmers waiting, needs 229 bags, 100 bags ready').waitFor();
     await page.getByText('Short by 129 bags').waitFor();
     await page.getByRole('button', { name: 'Print inventory' }).click();
-    await page.frameLocator('iframe[title="Seed and Fertilizer Inventory"]').getByRole('cell', { name: 'CERTIFIED SEED' }).waitFor({ state: 'attached' });
+    await page.frameLocator('iframe[title="Agricultural Assistance Inventory"]').getByRole('cell', { name: 'CERTIFIED SEED' }).waitFor({ state: 'attached' });
     await page.getByRole('button', { name: 'See in and out' }).click();
     await page.getByRole('region', { name: 'Stock in and out' }).getByRole('button', { name: /SAMPLE002/ }).first().waitFor();
     await page.getByRole('button', { name: 'Add more' }).click();
@@ -877,7 +884,7 @@ try {
     await shot('messages');
 
     if (width < 1024) await page.getByTitle('Open Navigation Menu').click();
-    await page.getByRole('button', { name: 'Landing Page', exact: true }).click();
+    await unhide('Landing Page'); await page.getByRole('button', { name: 'Landing Page', exact: true }).click();
     const pick = async name => width < 1280 ? page.getByLabel('Section to edit').selectOption({ label: await page.getByLabel('Section to edit').locator('option').filter({ hasText: name }).first().textContent() }) :
       page.getByRole('navigation', { name: 'Sections of the landing page' }).getByRole('button', { name: new RegExp('^' + name) }).click();
     const hide = async name => { if (width < 1280) { await pick(name); await page.getByRole('switch').click(); } else await page.getByRole('switch', { name: 'Show ' + name }).click(); };
@@ -917,7 +924,7 @@ try {
     await fits('My account');
     await shot('account', true);
     if (width < 1024) await page.getByTitle('Open Navigation Menu').click();
-    await page.getByRole('button', { name: 'Settings', exact: true }).click();
+    await unhide('Settings'); await page.getByRole('button', { name: 'Settings', exact: true }).click();
     await page.getByLabel('Office name', { exact: true }).fill('Sample Office ' + width);
     await page.getByRole('button', { name: 'Save', exact: true }).click();
     await page.getByText('Saved.', { exact: true }).waitFor();
@@ -1086,7 +1093,7 @@ try {
     if (width < 640) await page.getByLabel('Toggle Navigation Menu').click();
     await page.getByRole('button', { name: /^Return to (Staff )?Portal/ }).click();
     if (width < 1024) await page.getByTitle('Open Navigation Menu').click();
-    await page.getByRole('button', { name: 'Landing Page', exact: true }).click();
+    await unhide('Landing Page'); await page.getByRole('button', { name: 'Landing Page', exact: true }).click();
     await pick('Photo gallery');
     const stored = files.filter(([method]) => method === 'DELETE').length;
     await (await small('photo 2')).getByRole('button', { name: 'Delete photo' }).click();
@@ -1110,7 +1117,7 @@ try {
     // Saved photos that never reached the public page go out by themselves when the editor opens.
     await page.reload();
     if (width < 1024) await page.getByTitle('Open Navigation Menu').click();
-    await page.getByRole('button', { name: 'Landing Page', exact: true }).click();
+    await unhide('Landing Page'); await page.getByRole('button', { name: 'Landing Page', exact: true }).click();
     await page.getByText('The public page was behind, so it was updated.', { exact: false }).waitFor();
     if (width < 1280) await page.getByRole('button', { name: 'Preview', exact: true }).click();
     await page.getByText('Farmers see exactly this.').waitFor();

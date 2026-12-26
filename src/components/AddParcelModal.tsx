@@ -1,6 +1,8 @@
 import { OfficeRegistryVerification } from './OfficeRegistryVerification';
 import { newLocalReference, displayFarmerReference, formatRsbsaInput, boundaryKey, farmerKey, farmLabel, groupFarmerParcels, isRsbsaReference, rsbsaReference } from '../data/officeRegistry';
 import React, { useState, useEffect, useId, useMemo, useRef } from 'react';
+import { gpsAccuracyText, gpsProblems } from '../data/gpsCheck';
+import { barangayAt } from '../data/barangayAt';
 import { FarmParcel } from '../types';
 import {
   BARANGAYS,
@@ -329,7 +331,7 @@ export const AddParcelModal: React.FC<AddParcelModalProps> = ({
       farmerFamilyName: farmer?.farmerFamilyName || '', farmerGivenName: farmer?.farmerGivenName || '',
       farmerMiddleName: farmer?.farmerMiddleName || '', farmerSuffix: farmer?.farmerSuffix || '',
       raiserName: farmer?.raiserName || '', swineNameOrId: farmer?.swineNameOrId || farmer?.rsbsa_no || '',
-      birthday: farmer?.birthday || '', contactNumber: farmer?.contactNumber || '', photoUrl: farmer?.photoUrl,
+      birthday: farmer?.birthday || '', farmerSex: farmer?.farmerSex, farmerEmail: farmer?.farmerEmail, contactNumber: farmer?.contactNumber || '', photoUrl: farmer?.photoUrl,
       address: farmer?.address || effectiveDefaultBarangay + ', Silago, Southern Leyte',
       residential_address: farmer?.residential_address || farmer?.address || effectiveDefaultBarangay + ', Silago, Southern Leyte'
     }));
@@ -620,6 +622,7 @@ export const AddParcelModal: React.FC<AddParcelModalProps> = ({
       (position) => {
         setFormData((prev) => ({
           ...prev,
+          gpsAccuracyMeters: Math.round(position.coords.accuracy * 10) / 10,
           lat: Number(position.coords.latitude.toFixed(6)),
           lng: Number(position.coords.longitude.toFixed(6))
         }));
@@ -739,6 +742,9 @@ export const AddParcelModal: React.FC<AddParcelModalProps> = ({
       ) {
         return `${formSchema.getLabel('reg-birthday', 'Date of Birth')} is required.`;
       }
+      if (formSchema.isVisible('reg-sex') && formSchema.isRequired('reg-sex') && !formData.farmerSex) return `${formSchema.getLabel('reg-sex', 'Sex')} is required.`;
+      if (formSchema.isVisible('reg-email') && formSchema.isRequired('reg-email') && !formData.farmerEmail?.trim()) return `${formSchema.getLabel('reg-email', 'Email')} is required.`;
+      if (formData.farmerEmail?.trim() && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(formData.farmerEmail.trim())) return 'The email is not complete. Write it like name@example.com, or leave it empty.';
       if (
         formSchema.isVisible('reg-farmer-photo') &&
         formSchema.isRequired('reg-farmer-photo') &&
@@ -898,6 +904,9 @@ export const AddParcelModal: React.FC<AddParcelModalProps> = ({
       farmerMiddleName: formData.farmerMiddleName || '',
       farmerSuffix: formData.farmerSuffix?.trim().toUpperCase() || '',
       birthday: formData.birthday || '',
+      farmerSex: formData.farmerSex,
+      farmerEmail: formData.farmerEmail?.trim(),
+      gpsAccuracyMeters: formData.gpsAccuracyMeters,
       farmLocation: formData.farmLocation || targetBrgy.toUpperCase(),
       raiserName: finalRaiserName.toUpperCase(),
       barangay: targetBrgy,
@@ -1408,6 +1417,22 @@ export const AddParcelModal: React.FC<AddParcelModalProps> = ({
                       </div>
                     )}
 
+                    {formSchema.isVisible('reg-sex') && (
+                      <label data-registration="reg-sex" style={{ order: formSchema.getFieldOrder('reg-sex') }} className={`${OFFICE_LABEL_CLASS} block`}>
+                        {formSchema.getLabel('reg-sex', 'Sex')}{formSchema.isRequired('reg-sex') && <span className="text-red-600"> *</span>}
+                        <select value={formData.farmerSex || ''} required={formSchema.isRequired('reg-sex')} onChange={(e) => setFormData({ ...formData, farmerSex: e.target.value })} className={`${OFFICE_SELECT_CLASS} mt-1`}>
+                          <option value="">Not recorded</option><option>Female</option><option>Male</option>
+                        </select>
+                      </label>
+                    )}
+                    {formSchema.isVisible('reg-email') && (
+                      <label data-registration="reg-email" style={{ order: formSchema.getFieldOrder('reg-email') }} className={`${OFFICE_LABEL_CLASS} block`}>
+                        {formSchema.getLabel('reg-email', 'Email (optional)')}{formSchema.isRequired('reg-email') && <span className="text-red-600"> *</span>}
+                        <input type="email" maxLength={160} autoComplete="off" value={formData.farmerEmail || ''} required={formSchema.isRequired('reg-email')} onChange={(e) => setFormData({ ...formData, farmerEmail: e.target.value })}
+                          placeholder={formSchema.getPlaceholder('reg-email', 'name@example.com')} className={`${OFFICE_INPUT_CLASS} mt-1`} />
+                      </label>
+                    )}
+
                     {formSchema.isVisible('reg-res-barangay') && (
                       <div data-registration="reg-res-barangay" style={{ order: formSchema.getFieldOrder('reg-res-barangay') }} className="space-y-1">
                         <label className={OFFICE_LABEL_CLASS}>
@@ -1736,7 +1761,7 @@ export const AddParcelModal: React.FC<AddParcelModalProps> = ({
                             step="any"
                             required={formSchema.isRequired('reg-lat')}
                             value={formData.lat || ''}
-                            onChange={(e) => setFormData({ ...formData, lat: Number(e.target.value) })}
+                            onChange={(e) => setFormData({ ...formData, lat: Number(e.target.value), gpsAccuracyMeters: formData.gpsAccuracyMeters === undefined ? undefined : null })}
                             placeholder={formSchema.getPlaceholder('reg-lat', '10.5335')}
                             className={`${OFFICE_INPUT_CLASS} font-mono font-semibold`}
                           />
@@ -1756,7 +1781,7 @@ export const AddParcelModal: React.FC<AddParcelModalProps> = ({
                             step="any"
                             required={formSchema.isRequired('reg-lng')}
                             value={formData.lng || ''}
-                            onChange={(e) => setFormData({ ...formData, lng: Number(e.target.value) })}
+                            onChange={(e) => setFormData({ ...formData, lng: Number(e.target.value), gpsAccuracyMeters: formData.gpsAccuracyMeters === undefined ? undefined : null })}
                             placeholder={formSchema.getPlaceholder('reg-lng', '125.1620')}
                             className={`${OFFICE_INPUT_CLASS} font-mono font-semibold`}
                           />
@@ -1770,12 +1795,18 @@ export const AddParcelModal: React.FC<AddParcelModalProps> = ({
                       longitude={formData.lng}
                       onPick={(lat, lng) => {
                         setGeoSuccess(false);
-                        setFormData((prev) => ({ ...prev, lat, lng }));
+                        setFormData((prev) => ({ ...prev, lat, lng, gpsAccuracyMeters: prev.gpsAccuracyMeters === undefined ? undefined : null }));
                       }}
                       disabled={geoLoading}
                       boundary={formData.boundaryCoords}
                       onBoundaryChange={(boundaryCoords) => { setError(null); setFormData(previous => ({ ...previous, boundaryCoords })); }}
                     />
+                    {formData.lat && formData.lng ? (() => {
+                      const farm = { lat: Number(formData.lat), lng: Number(formData.lng), boundaryCoords: formData.boundaryCoords, gpsAccuracyMeters: formData.gpsAccuracyMeters, barangay: formData.barangay || effectiveDefaultBarangay };
+                      const problems = gpsProblems(farm); // The map above already warns about the wrong barangay
+                      return <div role="status" className={`rounded-lg p-3 text-sm ${problems.length ? 'bg-amber-50 text-amber-950' : 'bg-gov-green-soft'}`}><p>GPS accuracy: <strong>{gpsAccuracyText(farm)}</strong></p>
+                        {problems.map((problem) => <p key={problem} className="mt-1">{problem}</p>)}{problems.length > 0 && <p className="mt-1">You can still save. The farm will be listed for checking.</p>}</div>;
+                    })() : null}
                     {formData.lat && formData.lng && accessible.some(p=>!p.isArchived && p.tagNumber!==editingParcel?.tagNumber &&
                       sharesLand({tagNumber:'',lat:Number(formData.lat),lng:Number(formData.lng),boundaryCoords:formData.boundaryCoords},p)) ?
                       <p role="alert" className="bg-amber-50 text-amber-900 p-3 text-sm">A registered parcel overlaps this land. Check the boundary, owner and tenant. Link an existing farmer if this is the same person.</p> : null}
@@ -1879,6 +1910,8 @@ export const AddParcelModal: React.FC<AddParcelModalProps> = ({
                         ['reg-suffix', 'Suffix', formData.farmerSuffix],
                         ['reg-contact', 'Mobile / Contact No.', formData.contactNumber],
                         ['reg-birthday', 'Date of Birth', formData.birthday],
+                        ['reg-sex', 'Sex', formData.farmerSex],
+                        ['reg-email', 'Email', formData.farmerEmail],
                         ['reg-res-barangay', 'Residential Barangay', getBarangayLabel(selectedResidentialBarangay, barangayProfiles)],
                         ['', 'Municipality & Province', 'Silago, Southern Leyte']
                       ],
@@ -1894,6 +1927,7 @@ export const AddParcelModal: React.FC<AddParcelModalProps> = ({
                         ['reg-area', 'Farm Area (Hectares)', formData.weightKg],
                         ['reg-lat', 'Latitude', formData.lat],
                         ['reg-lng', 'Longitude', formData.lng],
+                        ['', 'GPS accuracy', gpsAccuracyText(formData)],
                         ['', 'GIS boundary vertices', formData.boundaryCoords?.length]
                       ],
                       photo: formData.fieldPhotoUrl,
