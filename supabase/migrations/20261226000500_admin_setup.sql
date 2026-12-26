@@ -18,7 +18,7 @@ begin
   insert into public.admin_accounts (auth_user_id)
     select u.id from auth.users u where u.id = new_admin and lower(u.email) = lower(found_email) and u.email_confirmed_at is not null;
   if not found then return null; end if;
-  delete from registry_private.admin_setup;
+  delete from registry_private.admin_setup s where s.email = found_email;
   return found_email;
 end $$;
 revoke all on function public.registry_admin_setup(text, uuid) from public, anon, authenticated;

@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import ts from 'typescript';
@@ -46,4 +46,8 @@ test('an existing login is never taken over', async () => {
   const { send, state } = fixture({ exists: true });
   assert.equal((await send({})).status, 409);
   assert.equal(state.removed, undefined);
+});
+test('no database step deletes without a WHERE, which Supabase refuses for website requests', () => {
+  const folder = new URL('../supabase/migrations/', import.meta.url);
+  for (const name of readdirSync(folder)) assert.doesNotMatch(readFileSync(new URL(name, folder), 'utf8'), /\bdelete\s+from\s+[\w.]+(\s+(as\s+)?\w+)?\s*;/i, name);
 });
