@@ -110,7 +110,13 @@ try {
     const mark = async (status) => { await page.getByLabel('parcel verification status').selectOption(status); await page.getByRole('button', { name: 'Save status' }).last().click(); await page.getByText('Verification saved.').waitFor(); };
     await page.getByRole('button', { name: 'Certificate', exact: true }).click(); await says.getByText('was checked by the Municipal Agriculture Office', { exact: false }).waitFor(); await shot('certificate'); await page.getByRole('button', { name: 'Back to the record' }).click();
     await mark('Pending Verification'); await page.getByRole('button', { name: 'Certificate', exact: true }).click(); await says.getByText('has not checked this farm yet', { exact: false }).waitFor(); await page.getByRole('button', { name: 'Back to the record' }).click();
-    await mark('Verified by MAO'); await fits('Farm record'); await page.getByRole('button', { name: 'Close', exact: true }).click(); }
+    await mark('Verified by MAO'); await fits('Farm record');
+    // A harvest is written in bags. The weight, the harvest per hectare and the income follow.
+    await page.getByRole('button', { name: 'Add a harvest' }).click(); const crop = page.getByRole('dialog', { name: 'Crop and harvest of this farm' }); await crop.waitFor(); await shot('harvest-growing');
+    assert.equal(await crop.getByLabel('Number of 50-kg bags').count(), 0, 'A growing crop asks for a harvest');
+    await crop.getByLabel('How is the crop now?').selectOption('Harvest Completed'); await crop.getByLabel('Number of 50-kg bags').fill('100'); assert.equal(await crop.getByLabel('Or the weight in metric tons').inputValue(), '5'); await crop.getByText('5 MT', { exact: true }).waitFor();
+    await crop.getByLabel('Price of one 50-kg bag, in pesos').fill('0'); await crop.getByRole('alert').filter({ hasText: 'above zero' }).waitFor(); await crop.getByLabel('Price of one 50-kg bag, in pesos').fill('1000'); await crop.getByText('₱100,000.00').waitFor(); await shot('harvest-done');
+    await crop.getByLabel('How is the crop now?').selectOption('Crop Failure / Damaged'); assert.ok(await crop.getByLabel('What damaged the crop?').evaluate((node) => node.required)); await fits('Harvest form'); await crop.getByRole('button', { name: 'Cancel' }).click(); await page.getByRole('button', { name: 'Close', exact: true }).click(); }
 
   if (process.argv.includes('--details')) { page.setDefaultTimeout(9000); page.setDefaultNavigationTimeout(25000); // Sex, email, GPS, documents, rejection, water depth, pest and disease maps.
   const record = page.getByRole('region', { name: 'Farmer profile and land details' }), fact = (name) => record.locator('div').filter({ has: page.locator('dt', { hasText: new RegExp('^' + name + '$') }) }).last().locator('dd');

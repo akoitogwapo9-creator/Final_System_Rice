@@ -734,12 +734,12 @@ try {
     await page.keyboard.press('Escape');
     // Archive and restore keep the record. Search, filters and sorting narrow the same list.
     await act('TEST-3', 'Archive Record');
-    await page.getByText('1 farm moved to Record Archives.').waitFor();
-    await page.getByRole('button', { name: /Record Archives/ }).click();
+    await page.getByText('1 farm moved to Archived records.').waitFor();
+    await page.getByRole('button', { name: /Archived records/ }).click();
     await act('TEST-3', 'Restore Record');
     await page.getByText('1 farm restored to the active records.').waitFor();
     await page.getByRole('button', { name: 'Back to active records' }).click();
-    await page.getByRole('button', { name: /Advanced filters/ }).click();
+    await page.getByRole('button', { name: /More filters/ }).click();
     await page.getByLabel('Farm Scale').fill('commercial');
     await page.getByText('No farm matches your search and filters.').waitFor();
     await page.getByLabel('Farm Scale').fill('medium');
@@ -748,7 +748,7 @@ try {
     await page.getByText('No farm matches your search and filters.').waitFor(); // A blank purok is never filled in.
     await fits('Record filters');
     await page.getByRole('button', { name: 'Reset', exact: true }).click();
-    await page.getByRole('button', { name: /Advanced filters/ }).click();
+    await page.getByRole('button', { name: /More filters/ }).click();
     if (width >= 768) {
       await page.getByRole('button', { name: 'Farm Area', exact: true }).click();
       await page.getByRole('button', { name: 'Farm Area', exact: true }).click();

@@ -38,7 +38,7 @@ import { printOfficeDocument } from '../utils/officeDistribution';
 import { recordPdf } from '../utils/recordPdf';
 import {
   AlertTriangle, Archive, ArchiveRestore, ArrowDown, ArrowUp, CheckCircle2, CheckSquare, ChevronDown, ChevronRight, CircleCheck, Columns2,
-  EllipsisVertical, Eye, FileDown, FileSpreadsheet, FileText, HandHeart, Loader2, Lock, MapPin, PackageCheck, Pencil, Plus, Printer, QrCode, RefreshCw,
+  EllipsisVertical, Eye, FileDown, FileSpreadsheet, FileText, HandHeart, Loader2, MapPin, PackageCheck, Pencil, Plus, Printer, QrCode, RefreshCw,
   Search, Sparkles, Trash2, Upload, User as UserIcon, Wheat, X
 } from 'lucide-react';
 
@@ -233,7 +233,7 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
   const listColumns = (list: RecordColumn[]): string[][] => [['No.', 'Farm / Parcel ID', 'Farmer', ...list.map((column) => column.label)],
     ...filteredParcels.map((parcel, index) => [String(index + 1), parcel.tagNumber, getFarmerDisplayName(parcel), ...list.map((column) => column.value(parcel) || '')])];
   const paperColumns = columns.filter((column) => printColumns.includes(column.id));
-  const scopeTitle = `${showArchived ? 'Record Archives' : 'Active records'}, ${filteredParcels.length} ${filteredParcels.length === 1 ? 'farm' : 'farms'}, ${totalArea.toFixed(registryPreferences.areaPrecision)} ha`;
+  const scopeTitle = `${showArchived ? 'Archived records' : 'Active records'}, ${filteredParcels.length} ${filteredParcels.length === 1 ? 'farm' : 'farms'}, ${totalArea.toFixed(registryPreferences.areaPrecision)} ha`;
   const signatories = ['Prepared by', registryPreferences.agriculturistName ? `${registryPreferences.agriculturistName}, Municipal Agriculturist` : 'Municipal Agriculturist'];
   const printList = () => attempt(() => printOfficeDocument({ title: 'Official Rice Farm Registry', landscape: paperColumns.length > 5, sections: [{ title: scopeTitle, rows: listColumns(paperColumns) }], signatories }));
   const exportCsv = () => saveCsv('silago-rice-records', listColumns(columns));
@@ -273,7 +273,7 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
     try {
       for (const parcel of rows) { await updateParcel(parcel.tagNumber, { isArchived: archive, is_archived: archive }); done++; }
       setSelectedTags([]);
-      setActionNotice(`${done} ${done === 1 ? 'farm' : 'farms'} ${archive ? 'moved to Record Archives' : 'restored to the active records'}.`);
+      setActionNotice(`${done} ${done === 1 ? 'farm' : 'farms'} ${archive ? 'moved to Archived records' : 'restored to the active records'}.`);
     } catch (error) { setActionNotice(`${done} of ${rows.length} saved. ${error instanceof Error ? error.message : 'Try the rest again.'}`); }
   };
   const logHarvest = (parcel: FarmParcel) => { setSeasonalFarmer(parcel); setSeasonalRecordToEdit(currentCrop(parcel) || (selectedSeason === 'ALL_SEASONS' ? null : getSeasonRecord(parcel, selectedSeason)) || null); setSeasonalModalOpen(true); };
@@ -350,7 +350,7 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
   };
   const synced = (parcel: FarmParcel) => parcel.is_pending_sync || parcel.isPendingSync
     ? <span className={`${chip} ${tones.amber}`} title="Saved on this device. It will be sent when the connection returns.">Waiting to sync</span>
-    : <span className={`${chip} ${tones.green}`}><CheckCircle2 className="h-3 w-3" /> Synced</span>;
+    : null;
   const registered = (parcel: FarmParcel) => parcel.registrationDate ? `Reg: ${formatRegistryDate(parcel.registrationDate, registryPreferences.dateFormat)}` : 'Reg: not recorded';
   const photo = (parcel: FarmParcel, size: string) => { const url = getLandPhoto(parcel); const box = `${size} shrink-0 overflow-hidden rounded-lg border border-stone-200 bg-stone-100 text-stone-500`;
     return url ? <button type="button" aria-label={`View photo of ${parcel.tagNumber}`} onClick={() => setPhotoPreview({ isOpen: true, photoUrl: url, photoType: 'field', parcel })} className={`${box} cursor-pointer`}><SafeImage src={url} alt="" fallbackType="field" className="h-full w-full object-cover" /></button>
@@ -369,7 +369,7 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
     </div></article>;
   const header = (id: string, label: string, className = '') => <th key={id} scope="col" aria-sort={sort.id === id ? sort.descending ? 'descending' : 'ascending' : undefined} className={`records-th border-r border-stone-200 !p-0 ${className}`}>
     <button type="button" onClick={() => { setSort({ id, descending: sort.id === id && !sort.descending }); setCurrentPage(1); }} className="flex w-full cursor-pointer items-center gap-1.5 px-4 py-[15px] text-left uppercase hover:bg-stone-200/50">
-      {id === 'tag' && <Lock className="h-3 w-3 text-stone-500" />}{label}{sort.id === id && (sort.descending ? <ArrowDown className="h-3 w-3" /> : <ArrowUp className="h-3 w-3" />)}</button></th>;
+      {label}{sort.id === id && (sort.descending ? <ArrowDown className="h-3 w-3" /> : <ArrowUp className="h-3 w-3" />)}</button></th>;
   const searching = Boolean(searchQuery.trim());
 
   return (
@@ -378,7 +378,7 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
         {actionNotice}<button type="button" aria-label="Close message" onClick={() => setActionNotice(null)} className="cursor-pointer p-1"><X className="h-4 w-4" /></button></div>}
 
       <PageHead title="Rice Farm Records" text={`${parcels.filter((p) => !(p.isArchived || p.is_archived)).length} farms. Find a farmer, then open Actions to view, edit or print the record.`}>
-        <button type="button" aria-pressed={showArchived} onClick={() => setShowArchived(!showArchived)} className={`records-btn ${showArchived ? '!border-amber-400 !bg-amber-50' : ''}`}><Archive className="h-4 w-4" /> {showArchived ? 'Back to active records' : 'Record Archives'} <span className="tabular-nums">{archivedCount}</span></button>
+        <button type="button" aria-pressed={showArchived} onClick={() => setShowArchived(!showArchived)} className={`records-btn ${showArchived ? '!border-amber-400 !bg-amber-50' : ''}`}><Archive className="h-4 w-4" /> {showArchived ? 'Back to active records' : 'Archived records'} <span className="tabular-nums">{archivedCount}</span></button>
         <ActionMenu wide label="More actions" groups={moreActions} className="records-btn">More actions <ChevronDown className="h-4 w-4" /></ActionMenu>
         {permissions.canAddParcels && <button type="button" onClick={onOpenAddParcel} className="records-btn records-btn-main"><Plus className="h-4 w-4" /> Register Farm</button>}
       </PageHead>
@@ -388,11 +388,9 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
         onChange={(ids) => { if (choosing === 'print') { setPrintColumns(ids); remember('silago_records_print', ids); } else { const hidden = columns.filter((column) => !ids.includes(column.id)).map((column) => column.id); setHiddenColumns(hidden); remember('silago_records_hidden', hidden); } }} onClose={() => setChoosing(null)} />}
 
       <section aria-label="Search and filters" className="records-card space-y-4 p-5">
-        <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
-          <div className="relative flex-1"><Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-stone-500" />
+        <div className="grid items-end gap-3 text-sm font-semibold md:grid-cols-2 lg:grid-cols-[2fr_1fr_1fr]">
+          <div className="relative md:col-span-2 lg:col-span-1"><Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-stone-500" />
             <input type="search" aria-label="Search records" value={searchQuery} onChange={(event) => setSearchQuery(event.target.value)} placeholder="Type a farmer name, Farm ID, variety or barangay" className="records-input !pl-11" /></div>
-        </div>
-        <div className="grid gap-3 text-sm font-semibold md:grid-cols-2">
           <label>Barangay<select value={selectedBarangay} onChange={(event) => setSelectedBarangay(event.target.value)} className="records-input mt-1.5">
             <option value="ALL">All Barangays (15)</option>{userAssigned && <option value="MY_ASSIGNED">My assigned barangays</option>}
             {(['coastal', 'inland'] as const).map((sector) => <option key={sector} value={'SECTOR:' + sector}>{getPublicSectorLabel(sector, landingPageConfig)}</option>)}
@@ -401,18 +399,16 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
             <option value="all">All Statuses</option><option value="verified">Verified by MAO</option><option value="pending">Pending Verification</option><option value="flagged">Flagged / Needs Revision</option><option value="rejected">Rejected registration</option><option value="gps">Farm location to check</option>
             <option value="irrigated">Irrigated Lowland (NIA)</option><option value="rainfed">Rainfed Lowland</option><option value="owner">Owner-Cultivated</option><option value="tenant">Tenanted / Leased</option></select></label>
         </div>
-        <div className="border-t border-stone-100 pt-3">
-          <button type="button" aria-expanded={showAdvancedFilters} onClick={() => setShowAdvancedFilters(!showAdvancedFilters)} className="flex min-h-11 cursor-pointer items-center gap-2 text-sm font-semibold"><ChevronDown className={`h-4 w-4 transition-transform ${showAdvancedFilters ? 'rotate-180' : ''}`} /> Advanced filters {advancedCount > 0 && <span className={`${chip} ${tones.gray}`}>{advancedCount} active</span>}</button>
-          {showAdvancedFilters && <div className="mt-2 grid gap-3 text-sm font-semibold sm:grid-cols-2 lg:grid-cols-3">
+        {showAdvancedFilters && <div className="grid gap-3 text-sm font-semibold sm:grid-cols-2 lg:grid-cols-3">
             <label>Season<select value={selectedSeason} onChange={(event) => setSelectedSeason(event.target.value)} className="records-input mt-1.5"><option value="ALL_SEASONS">All Seasons</option>{seasonOptions.map((season) => <option key={season} value={season}>{getShortSeasonName(season)}</option>)}</select></label>
             {columns.filter((column) => !['barangay', 'season'].includes(column.id)).map((column) => <label key={column.id}>{column.label}<input value={columnFilters[column.id] || ''} onChange={(event) => setColumnFilters({ ...columnFilters, [column.id]: event.target.value })} placeholder={`Filter ${column.label}...`} className="records-input mt-1.5" /></label>)}
           </div>}
-        </div>
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-stone-100 pt-3 text-sm text-stone-600">
           <p className="flex flex-wrap items-center gap-2">{filterCount > 0 && <span className={`${chip} ${tones.gray} !text-xs`}>{filterCount} active {filterCount === 1 ? 'filter' : 'filters'}</span>}
             Showing {farmsHere ? `${farmsBefore + 1}–${farmsBefore + farmsHere}` : '0'} of {filteredParcels.length} {searching ? 'matching farms' : 'farms'}
             {filterCount > 0 && <button type="button" onClick={resetFilters} className="cursor-pointer font-bold text-emerald-800 underline">Reset</button>}</p>
-          <p>Total area shown: {totalArea.toFixed(registryPreferences.areaPrecision)} ha</p>
+          <p className="sm:ml-auto">Total area shown: {totalArea.toFixed(registryPreferences.areaPrecision)} ha</p>
+          <button type="button" aria-expanded={showAdvancedFilters} onClick={() => setShowAdvancedFilters(!showAdvancedFilters)} className="flex min-h-11 cursor-pointer items-center gap-2 text-sm font-semibold text-emerald-800"><ChevronDown className={`h-4 w-4 transition-transform ${showAdvancedFilters ? 'rotate-180' : ''}`} /> More filters {advancedCount > 0 && <span className={`${chip} ${tones.gray}`}>{advancedCount} active</span>}</button>
         </div>
       </section>
 
@@ -436,7 +432,7 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
               return <React.Fragment key={key}>
                 <tr className={`group border-b border-stone-200 ${picked ? 'is-picked' : ''}`}>
                   <td className="records-fixed sticky left-0 z-20 border-r border-stone-200 !px-3 text-center"><input type="checkbox" aria-label={`Select all ${group.length} farms of ${getFarmerDisplayName(parcel)}`} checked={picked === tags.length} ref={(node) => { if (node) node.indeterminate = picked > 0 && picked < tags.length; }} onChange={(event) => select(tags, event.target.checked)} className="h-4 w-4 cursor-pointer accent-emerald-700" /></td>
-                  <td className="records-fixed sticky left-[39px] z-10 border-r border-stone-200"><div className="flex items-center gap-2.5">{photo(parcel, 'h-9 w-9')}<div className="space-y-0.5"><span className="flex items-center gap-1 font-mono font-bold text-emerald-950"><Lock className="h-3 w-3 text-stone-500" />{parcel.tagNumber}</span><span className="block text-stone-500">{registered(parcel)}</span>{synced(parcel)}</div></div></td>
+                  <td className="records-fixed sticky left-[39px] z-10 border-r border-stone-200"><div className="flex items-center gap-2.5">{photo(parcel, 'h-9 w-9')}<div className="space-y-0.5"><span className="flex items-center gap-1 font-mono font-bold text-emerald-950">{parcel.tagNumber}</span><span className="block text-stone-500">{registered(parcel)}</span>{synced(parcel)}</div></div></td>
                   <td className="border-r border-stone-200"><div className="flex items-start gap-1.5"><button type="button" aria-label={`${open ? 'Hide' : 'Show'} farms of ${getFarmerDisplayName(parcel)}`} aria-expanded={open} onClick={() => toggleGroup(key)} className="mt-0.5 cursor-pointer rounded-sm text-stone-600 hover:text-emerald-800"><ChevronRight className={`h-4 w-4 transition-transform ${open ? 'rotate-90' : ''}`} /></button>
                     <div className="min-w-0 space-y-0.5"><button type="button" onClick={() => onSelectParcel(parcel)} className="cursor-pointer text-left text-sm font-bold hover:text-emerald-800">{getFarmerDisplayName(parcel)}</button>
                       <span className="block text-emerald-800">Farm: {farmPlace(parcel)}</span>{getRecordedCropValue(parcel.contactNumber) && <span className="block font-mono text-stone-600">{parcel.contactNumber}</span>}
