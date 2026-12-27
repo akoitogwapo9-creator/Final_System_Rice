@@ -1,3 +1,4 @@
+import { dayText } from '../../data/aidPriority';
 import { useCallback, useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import type { AidItem } from '../../data/assistance';
@@ -29,7 +30,7 @@ export function AssessmentForm({ items, parcels, initial, onClose }: { items: Ai
         <label className={aidLabel}>Date of the visit<input name="seen_on" required type="date" max={manilaToday()} defaultValue={manilaToday()} className={aidField} /></label>
         <label className={aidLabel}>Pest or disease seen<input name="problem" required minLength={3} maxLength={200} className={aidField} /></label>
         <label className={aidLabel}>Amount needed{item && `, at most ${amountText(item.max_qty, item.unit)}`}<input name="quantity" required type="number" min="0.001" step="any" max={item?.max_qty || undefined} className={aidField} /></label></div>
-      {reports.length > 0 && <label className={aidLabel}>Related field report (optional)<select name="report" className={aidField}><option value="">None</option>{reports.map((entry) => <option key={entry.id} value={entry.id}>{entry.topic}, {entry.happened_on}</option>)}</select></label>}
+      {reports.length > 0 && <label className={aidLabel}>Related field report (optional)<select name="report" className={aidField}><option value="">None</option>{reports.map((entry) => <option key={entry.id} value={entry.id}>{entry.topic}, {dayText(entry.happened_on)}</option>)}</select></label>}
       <label className={aidLabel}>What did you see, and why is pesticide needed?<textarea name="findings" required minLength={10} maxLength={1500} rows={4} className={aidField} /></label>
       {message && <p role="alert" className="font-semibold text-red-800">{message}</p>}
       <button className="gov-btn gov-btn-primary min-h-11" disabled={busy}>{busy ? 'Sending…' : 'Send for approval'}</button></form>}</OfficeDialog>;
@@ -45,7 +46,7 @@ export function AssessmentList({ items, onChanged }: { items: AidItem[]; onChang
   const waiting = (visits || []).filter((visit) => visit.status === 'Submitted');
   return <section aria-label="Pest assessments" className={aidCard}><h3 className="text-lg font-bold">Pest assessments waiting for approval ({waiting.length})</h3>
     {error && <p role="alert" className="mt-2 text-sm text-red-800">{error}</p>}{!visits && !error ? <p role="status" className="mt-2 text-sm">Loading…</p> : !waiting.length && <p className="mt-2 text-sm">None right now. A technician records one from Give.</p>}
-    <ul className="divide-y divide-gov-line">{waiting.map((visit) => { const unit = items.find((item) => item.id === visit.item_id)?.unit || ''; return <li key={visit.id} className="space-y-2 py-4 text-sm"><p><strong className="text-base">{visit.farmer_name}</strong>, {visit.barangay}. Seen on {visit.seen_on} by {visit.assessed_by}.</p><p><strong>{visit.problem}.</strong> {visit.findings}</p><p>Asked for {amountText(visit.quantity, unit)} of {items.find((item) => item.id === visit.item_id)?.generic}.</p>
+    <ul className="divide-y divide-gov-line">{waiting.map((visit) => { const unit = items.find((item) => item.id === visit.item_id)?.unit || ''; return <li key={visit.id} className="space-y-2 py-4 text-sm"><p><strong className="text-base">{visit.farmer_name}</strong>, {visit.barangay}. Seen on {dayText(visit.seen_on)} by {visit.assessed_by}.</p><p><strong>{visit.problem}.</strong> {visit.findings}</p><p>Asked for {amountText(visit.quantity, unit)} of {items.find((item) => item.id === visit.item_id)?.generic}.</p>
       <div className="flex flex-wrap items-start gap-2"><WithReason label="Approve" ask="Basis of the approval" onSave={(note, form) => decide(visit, true, note, Number(form.get('quantity')))}><label className={aidLabel}>Approved amount in {unit}<input name="quantity" required type="number" min="0.001" step="any" max={visit.quantity} defaultValue={visit.quantity} className={aidField} /></label></WithReason>
         <WithReason danger label="Reject" ask="Why is it rejected?" onSave={(note) => decide(visit, false, note, 0)} /></div></li>; })}</ul></section>;
 }

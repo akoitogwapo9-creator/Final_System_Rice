@@ -1,3 +1,4 @@
+import { dayText } from '../data/aidPriority';
 import { useEffect, useRef } from 'react';
 import { farmerKey, farmLabel } from '../data/officeRegistry';
 import { otherRegistrations } from '../data/samePerson';
@@ -33,7 +34,7 @@ export function AfterPlanting({ parcel, onAdvice, onHarvests, onAnother, onClose
   const row = 'w-full cursor-pointer rounded-lg border border-gov-line px-4 py-3 text-left hover:bg-gov-green-soft';
   return <dialog ref={box} aria-labelledby="planted-title" onCancel={onClose} className="m-auto w-[min(32rem,calc(100vw-2rem))] rounded-xl border border-gov-line bg-white p-5 text-gov-ink shadow-xl backdrop:bg-black/50 sm:p-6">
     <h2 id="planted-title" className="text-xl font-bold">Planting saved: {parcel.raiserName}</h2>
-    <p className="mt-1 text-sm">{farmLabel(parcel)}, {parcel.barangay}.{parcel.harvestDate && <> Expected harvest: <strong>{parcel.harvestDate}</strong>. It appears in Ready for Harvest when the crop is near maturity.</>}</p>
+    <p className="mt-1 text-sm">{farmLabel(parcel)}, {parcel.barangay}.{parcel.harvestDate && <> Expected harvest: <strong>{dayText(parcel.harvestDate)}</strong>. It appears in Ready for Harvest when the crop is near maturity.</>}</p>
     <p className="mt-5 text-sm font-semibold">What is next?</p>
     <div className="mt-2 space-y-2 text-sm">
       <button type="button" className={`${row} border-gov-green bg-gov-green-soft`} onClick={onAdvice}><strong className="block">Fertilizer and pest advice for this farm</strong>Opens Crop Advisor with the farm already chosen.</button>

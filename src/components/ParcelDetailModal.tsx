@@ -149,8 +149,8 @@ export const ParcelDetailModal: React.FC<ParcelDetailModalProps> = ({
             <button
               onClick={onClose}
               type="button"
-              className="p-1 rounded text-white/65 hover:text-white hover:bg-white/10 transition cursor-pointer shrink-0"
-              title="Close panel (Esc)"
+              className="p-2.5 rounded text-white hover:text-white hover:bg-white/10 transition cursor-pointer shrink-0"
+              title="Close panel (Esc)" aria-label="Close"
             >
               <X className="w-5 h-5" />
             </button>
@@ -412,13 +412,6 @@ export const ParcelDetailModal: React.FC<ParcelDetailModalProps> = ({
               </button>
             )}
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="gov-btn gov-btn-secondary text-xs"
-          >
-            Close
-          </button>
         </div>
       </div>
 
