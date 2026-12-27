@@ -425,8 +425,6 @@ const AppContent: React.FC = () => {
   };
 
   const messageBox = useOfficeMessages(Boolean(currentUser));
-  /** Hidden until the database is known to have a place for them, so nobody opens an empty page. */
-  const hasMessages = messageBox.status === 'ready' || messageBox.status === 'error';
   useEffect(() => {
     const showRecords = () => { if (isCentralAdmin) { setActiveTab('eartags'); setViewMode('portal'); } };
     window.addEventListener(IMPORT_EVENT, showRecords);
@@ -576,7 +574,7 @@ const AppContent: React.FC = () => {
               <select aria-label="Language" value={language} onChange={(event) => setLanguage(event.target.value === 'CEB' ? 'CEB' : 'EN')} className="hidden cursor-pointer rounded-xl border border-gov-line bg-white px-2 py-2 text-xs font-semibold sm:block"><option>EN</option><option>CEB</option></select>
               {currentUser && <button type="button" onClick={() => window.dispatchEvent(new Event(ASSISTANT_EVENT))} aria-label="Ask the assistant" title="Ask the assistant" className="flex cursor-pointer items-center gap-2 rounded-xl border border-gov-line p-1.5 text-xs font-semibold hover:bg-gov-canvas md:pr-3">
                 <RiceSsistantLogo size={24} className="shrink-0" /><span className="hidden md:inline">Ask</span></button>}
-              {hasMessages && <button type="button" onClick={() => setActiveTab('messages')} aria-label={messageBox.unread ? `Messages, ${messageBox.unread} unread` : 'Messages'} title="Messages" className="relative rounded-xl p-2 text-gov-muted hover:bg-gov-canvas">
+              {currentUser && <button type="button" onClick={() => setActiveTab('messages')} aria-label={messageBox.unread ? `Messages, ${messageBox.unread} unread` : 'Messages'} title="Messages" className="relative rounded-xl p-2 text-gov-muted hover:bg-gov-canvas">
                 <MessageSquare className="h-5 w-5" />{messageBox.unread > 0 && <span className="absolute -right-0.5 -top-0.5 min-w-4 rounded-full bg-red-600 px-1 text-center text-[10px] font-bold leading-4 text-white">{messageBox.unread}</span>}</button>}
               <button type="button" aria-label="Open my account" title="My account" onClick={() => {
                 if (!currentUser) setIsLoginModalOpen(true);
@@ -648,7 +646,7 @@ const AppContent: React.FC = () => {
             )}
 
             {/* Unified Accordion Sidebar Navigation Component */}
-            <UnifiedSidebarNav unreadMessages={messageBox.unread} hasMessages={hasMessages} showEvaluation={evaluationAvailable}
+            <UnifiedSidebarNav unreadMessages={messageBox.unread} showEvaluation={evaluationAvailable}
               header={<>
                 {/* Action Button 1: + Register Farmer & Farm */}
                 {permissions.canAddParcels && <button

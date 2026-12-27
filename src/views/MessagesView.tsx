@@ -4,7 +4,8 @@ import { OfficePanel, OFFICE_INPUT_CLASS, OFFICE_SELECT_CLASS } from '../compone
 import { useApp } from '../context/AppContext';
 import { BARANGAYS } from '../data/barangays';
 import { supabase } from '../supabase';
-import { PageHead } from './OfficeViews';
+import { TextFarmers } from '../components/TextFarmers';
+import { PageHead, useScopedParcels } from './OfficeViews';
 
 interface Message { id: string; created_at: string; sender_id: string; sender_name: string; audience: string; priority: 'Routine' | 'Advisory' | 'Urgent'; subject: string; body: string }
 type State = { message_id: string; read_at: string | null; hidden: boolean };
@@ -44,6 +45,10 @@ export function MessagesView({ box }: { box: ReturnType<typeof useOfficeMessages
   const { currentUser } = useApp();
   const isAdmin = currentUser?.role === 'Central Admin';
   const { messages, state, me, status, refresh, unread } = box;
+  const parcels = useScopedParcels();
+  /** Unread staff messages open first. Otherwise the page starts with texting farmers. */
+  const [view, setView] = useState<'farmers' | 'staff'>(unread ? 'staff' : 'farmers');
+  const staff = view === 'staff' && status !== 'setup';
   const [query, setQuery] = useState('');
   const [opened, setOpened] = useState('');
   const [removing, setRemoving] = useState('');
@@ -80,9 +85,10 @@ export function MessagesView({ box }: { box: ReturnType<typeof useOfficeMessages
   };
 
   return <div className="mx-auto max-w-7xl space-y-6">
-    <PageHead title="Messages" text={isAdmin ? 'Read reports from the field, and send advisories to the barangays.' : 'Read advisories from the MAO and send your reports.'}>
-      {status !== 'setup' && !writing && <button type="button" className="gov-btn gov-btn-primary" onClick={() => { setNotice(''); setWriting(true); }}>New message</button>}</PageHead>
-    {status === 'setup' ? <OfficePanel title="Messages are not available yet"><p className="text-sm">This database has no private place for messages between staff. For news that everyone may read, the administrator can write a notice in Notices and Guides.</p></OfficePanel> : <>
+    <PageHead title="Messages" text={!staff ? 'Text farmers from your phone.' : isAdmin ? 'Read reports from the field, and send advisories to the barangays.' : 'Read advisories from the MAO and send your reports.'}>
+      {staff && !writing && <button type="button" className="gov-btn gov-btn-primary" onClick={() => { setNotice(''); setWriting(true); }}>New message</button>}</PageHead>
+    {status !== 'setup' && <div className="flex flex-wrap gap-2" role="group" aria-label="Who is it for?">{([['farmers', 'Text farmers'], ['staff', unread ? `Staff messages (${unread})` : 'Staff messages']] as const).map(([value, name]) => <button key={value} type="button" aria-pressed={view === value} onClick={() => setView(value)} className={`gov-btn min-h-11 ${view === value ? 'gov-btn-primary' : 'gov-btn-secondary'}`}>{name}</button>)}</div>}
+    {!staff ? <TextFarmers parcels={parcels} /> : <>
       {status === 'error' && <p role="alert" className="text-sm text-red-800">Messages could not be loaded. Check the connection. <button type="button" className="underline" onClick={() => void refresh()}>Try again</button></p>}
       {notice && !writing && <p role="status" className="rounded-lg border border-emerald-300 bg-emerald-50 p-4 text-sm font-semibold text-emerald-950">{notice}</p>}
       {writing && <OfficePanel title={isAdmin ? 'Send a message' : 'Message the MAO'}>

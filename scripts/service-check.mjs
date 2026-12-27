@@ -223,10 +223,10 @@ try {
   await visitor.goto(origin + '/'); await visitor.getByRole('heading', { name: 'Farming guides' }).waitFor(); await visitor.close();
 
   // Without their own tables, reports, notices and guides are saved in system_settings and still work.
-  // Messages show only when the database has a place for them.
-  const messageLinks = () => page.getByRole('button', { name: /^Messages/, includeHidden: true });
-  await enter(); await messageLinks().first().waitFor({ state: 'attached' });
-  installed = false; approval = null; const looked = page.waitForResponse(response => response.url().includes('/registry_messages')); await enter(); await looked; await page.waitForTimeout(500); assert.equal(await messageLinks().count(), 0, 'An empty Messages page is offered');
+  // Without a place for staff messages, the page still texts farmers.
+  installed = false; approval = null; const looked = page.waitForResponse(response => response.url().includes('/registry_messages')); await enter(); await looked;
+  if (width < 1024) await page.getByTitle('Open Navigation Menu').click(); await page.locator('aside').getByRole('button', { name: /^Messages/ }).first().click();
+  await page.getByLabel('Text to the farmers').waitFor(); assert.equal(await page.getByRole('button', { name: /^Staff messages/ }).count(), 0, 'Staff messages are offered without a place for them'); await go('dashboard');
   const kept = (prefix) => Object.entries(settings).filter(([key]) => key.startsWith(prefix)).map(([, value]) => value), done = (text) => page.getByRole('status').filter({ hasText: text }).waitFor();
   // The list is approved without its own table, no name is kept there, and nobody else can receive.
   await go('subsidies'); await page.getByText('The MAO has not approved the list yet.').waitFor(); assert.equal(await page.getByRole('button', { name: 'Give', exact: true }).count(), 0);

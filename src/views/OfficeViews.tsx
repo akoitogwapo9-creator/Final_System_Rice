@@ -29,7 +29,7 @@ export function PageHead({ title, text, children, part }: { title: string; text:
   </div>;
 }
 
-const useScopedParcels = () => {
+export const useScopedParcels = () => {
   const { parcels, currentUser } = useApp();
   return useMemo(() => parcels.filter((parcel) => !parcel.isArchived && isUserAuthorizedForBarangay(currentUser, parcel.barangay)), [parcels, currentUser]);
 };
