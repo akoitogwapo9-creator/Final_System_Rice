@@ -8,7 +8,7 @@ export async function smallPhoto(file: File, most = 440000): Promise<string> {
     for (const [size, quality] of [[1280, 0.75], [1024, 0.65], [800, 0.6], [640, 0.5]]) {
       const scale = Math.min(1, size / Math.max(image.naturalWidth, image.naturalHeight)), canvas = document.createElement('canvas');
       canvas.width = Math.max(1, Math.round(image.naturalWidth * scale)); canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
-      canvas.getContext('2d')!.drawImage(image, 0, 0, canvas.width, canvas.height);
+      const pen = canvas.getContext('2d')!; pen.fillStyle = '#fff'; pen.fillRect(0, 0, canvas.width, canvas.height); pen.drawImage(image, 0, 0, canvas.width, canvas.height);
       const text = canvas.toDataURL('image/jpeg', quality);
       if (text.length <= most) return text;
     }

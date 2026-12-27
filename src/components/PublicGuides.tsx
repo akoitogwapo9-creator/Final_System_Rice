@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react';
 import type { Guide } from '../data/guides';
 import { farmerText } from '../locales/farmer';
+import { carriedPosts } from '../utils/publicPosts';
 import { supabaseClient } from '../utils/supabaseClient';
 
 /** Guides the MAO published. Nothing is shown when there is none. */
 export function PublicGuides({ language, inPage }: { language: 'EN' | 'CEB'; /** Inside a page that already has its own width. */ inPage?: boolean }) {
   const [rows, setRows] = useState<Guide[]>([]);
-  useEffect(() => { let active = true; supabaseClient.rpc('public_guides').then(({ data }) => { if (active && Array.isArray(data)) setRows(data); }); return () => { active = false; }; }, []);
+  useEffect(() => { let active = true; void Promise.all([supabaseClient.rpc('public_guides'), carriedPosts().catch(() => null)]).then(([{ data }, carried]) => { if (active) setRows([...(Array.isArray(data) ? data as Guide[] : []), ...(carried?.guides || [])]); }).catch(() => {}); return () => { active = false; }; }, []);
   if (!rows.length) return null;
   const topics = [...new Set(rows.map((row) => row.topic))];
   return <section id="guides" aria-labelledby="guides-title" className={inPage ? '' : 'mx-auto mt-12 w-full max-w-7xl scroll-mt-24 px-4 sm:px-6'}><h2 id="guides-title" className={inPage ? 'text-xl font-bold' : 'text-2xl font-bold sm:text-3xl'}>{farmerText(language, 'Farming guides')}</h2>

@@ -24,6 +24,8 @@ let installed = true, approval = null, cards = {}, read = false;
 const columns = table => new Set([...sql.matchAll(new RegExp(`grant (?:insert|insert, update) ?\\(([^)]+)\\)[^;]*? on public\\.${table} to authenticated`, 'g'))].flatMap(match => match[1].split(',').map(name => name.trim())));
 const missing = { status: 404, json: { code: 'PGRST202', message: 'Could not find the function' } };
 const rpc = {
+  registry_public_landing: () => { // The live version names only a few parts of the page, so the rest travels in footerHoursTitle.
+    const page = settings.silago_landing_page_config; return { revision: JSON.stringify(page || ''), landing: page ? { footerHoursTitle: page.footerHoursTitle } : null }; },
   registry_staff_account: () => ({ id: 'admin', role: 'Central Admin', name: 'Sample Admin', title: 'Municipal Agriculturist' }),
   newest_list_approval: () => approval, public_guides: () => tables.registry_guides.filter(row => row.published), public_notices: () => tables.registry_notices.filter(row => row.status === 'Published' && !row.parcel_id && !(row.valid_until < day(0))),
   set_low_stock: body => { tables.registry_stock[0].low_at = body.level; return null; },
@@ -54,10 +56,12 @@ function answer(request) {
       for (const part of signature[1].split(',').filter(part => part.trim() && !/default/.test(part))) assert.ok(part.trim().split(' ')[0] in body, `${name} needs ${part}`); }
     return { json: rpc[name]?.(request.postDataJSON() || {}) ?? null };
   }
+  if (!installed && url.pathname.includes('/notice-files')) return { status: 400, json: { statusCode: '404', error: 'Bucket not found', message: 'Bucket not found' } };
   if (url.pathname.startsWith('/storage/v1/object/')) { files.push(`${request.method()} ${decodeURIComponent(url.pathname)}`); return { json: url.pathname.includes('/sign/') ? { signedURL: '/object/sign/farmer-documents/sample?token=test' } : request.method() === 'DELETE' ? [] : { Id: '1', Key: 'sample' } }; }
   if (!url.pathname.startsWith('/rest/v1/')) return null;
   if (!installed && sql.includes(`table if not exists public.${name} (`)) return { status: 404, json: { code: 'PGRST205', message: 'Could not find the table' } };
   if (request.method() === 'HEAD') return { status: 200, body: '', headers: { 'content-range': `0-0/${(tables[name] || []).filter(row => row.status === 'New').length}` } };
+  if (request.method() === 'DELETE' && name === 'system_settings') { const key = url.searchParams.get('key').slice(3), had = key in settings; delete settings[key]; return { json: had ? [{ key }] : [] }; }
   if (request.method() === 'DELETE') { const gone = tables[name].filter(row => 'eq.' + row.id === url.searchParams.get('id')); tables[name] = tables[name].filter(row => !gone.includes(row)); return url.searchParams.has('select') ? { json: gone.map(row => ({ id: row.id })) } : { status: 204, body: '' }; }
   if (request.method() !== 'GET') {
     const body = request.postDataJSON(), allowed = columns(name);
@@ -73,7 +77,7 @@ function answer(request) {
     return { status: 201, json: url.searchParams.has('select') && tables[name] ? [{ id: tables[name][0].id }] : [] };
   }
   const key = url.searchParams.get('key')?.replace(/^eq\./, ''), offset = Number(url.searchParams.get('offset') || 0);
-  let rows = name === 'system_settings' ? Object.entries(settings).map(([k, value]) => ({ key: k, value })).filter(row => !key || row.key === key) : tables[name] || [];
+  let rows = name === 'system_settings' ? Object.entries(settings).map(([k, value]) => ({ key: k, value })).filter(row => !key || (key.startsWith('like.') ? row.key.startsWith(key.slice(5).replace(/[%*]$/, '')) : row.key === key)) : tables[name] || [];
   for (const column of ['report_id', 'parcel_id', 'entry_type', 'status']) { const want = url.searchParams.get(column); if (want?.startsWith('eq.')) rows = rows.filter(row => 'eq.' + row[column] === want); }
   rows = rows.slice(offset, offset + Number(url.searchParams.get('limit') || 1000));
   return !request.headers().accept?.includes('pgrst.object') ? { json: rows } : rows.length ? { json: rows[0] } : { status: 406, json: { code: 'PGRST116', message: 'No rows', details: 'The result contains 0 rows' } };
@@ -215,15 +219,22 @@ try {
   const visitor = await browser.newPage({ viewport: { width, height: 900 } }); await visitor.route('**/*', async route => { const reply = answer(route.request()); if (reply) await route.fulfill({ ...reply, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*', ...reply.headers } }); else await route.abort(); });
   await visitor.goto(origin + '/'); await visitor.getByRole('heading', { name: 'Farming guides' }).waitFor(); await visitor.close();
 
-  // Before the SQL is run every page still opens and says what is missing.
-  installed = false; approval = null; await enter();
-  await go('field_reports'); await page.getByText('Run the newest SUPABASE_UPDATE.sql', { exact: false }).first().waitFor();
-  await go('notices'); await page.getByText('SUPABASE_NOTICES_GUIDES.sql', { exact: false }).waitFor(); assert.equal(await page.getByRole('button', { name: 'Write a notice' }).count(), 0); installed = true; await page.getByRole('button', { name: 'Try again' }).click(); await page.getByRole('button', { name: 'Write a notice' }).waitFor(); assert.equal(await page.getByText('SUPABASE_NOTICES_GUIDES.sql', { exact: false }).count(), 0, 'The warning stays after the SQL is run'); installed = false;
-  // Nobody writes a guide that cannot be saved. Once the SQL is run, Try again opens the list without leaving the page.
-  await page.getByRole('button', { name: 'Farming guides' }).click(); const guides = page.getByRole('region', { name: 'Farming guides' }); await guides.getByRole('alert').waitFor(); assert.equal(await guides.getByRole('button', { name: 'Add a guide' }).count(), 0, 'A guide can be written before it can be saved'); await shot('guides-off');
-  installed = true; await guides.getByRole('button', { name: 'Try again' }).click(); await guides.getByRole('button', { name: 'Add a guide' }).waitFor(); assert.equal(await guides.getByRole('alert').count(), 0); installed = false;
+  // Without their own tables, reports, notices and guides are saved in system_settings and still work.
+  installed = false; approval = null; await enter(); const kept = (prefix) => Object.entries(settings).filter(([key]) => key.startsWith(prefix)).map(([, value]) => value), done = (text) => page.getByRole('status').filter({ hasText: text }).waitFor();
+  await go('field_reports'); await page.getByText('No report yet.').waitFor(); await page.getByRole('button', { name: 'New report' }).click(); let form = page.getByRole('dialog', { name: 'New field report' }); await form.getByLabel('What are you reporting?').selectOption('Flood'); await form.locator('select[name=barangay]').selectOption('Tubod');
+  await form.getByLabel(/How long has the water/).fill('Sample water for two days'); await form.getByLabel('Photo (optional)').setInputFiles(photo); await form.getByAltText('Photo to be sent').waitFor(); await form.getByRole('button', { name: 'Save report' }).click(); await form.waitFor({ state: 'detached' });
+  await page.getByRole('button', { name: /River or canal overflow/ }).click(); form = page.getByRole('dialog', { name: 'River or canal overflow' }); await form.getByAltText(/^Photo of/).waitFor(); await form.getByLabel('Result').selectOption('Confirmed'); await form.getByLabel('What was found or done?').fill('Checked in the field'); await form.getByRole('button', { name: 'Save answer' }).click(); await form.waitFor({ state: 'detached' });
+  let saved = kept('silago_report:'); assert.deepEqual([saved.length, saved[0].status, saved[0].steps.length, saved[0].barangay], [1, 'Confirmed', 2, 'Tubod']); await page.getByLabel('Show').selectOption(''); await page.getByRole('button', { name: /River or canal overflow/ }).waitFor(); await fits('Kept report'); await shot('kept-report');
+  await go('notices'); await page.getByRole('button', { name: 'Write a notice' }).click(); form = page.getByRole('dialog', { name: 'Write a notice' }); await form.getByLabel('Title').fill('Kept notice'); await form.getByLabel('Message').fill('Sample message for farmers'); await form.getByLabel(/^Photo \(optional\)/).setInputFiles(photo); await form.getByRole('button', { name: 'Save as a draft' }).click(); await done('Saved as a draft');
+  const visitorSees = () => rpc.registry_public_landing().landing?.footerHoursTitle?.landing || {}; assert.ok(!visitorSees().officeNotices?.length, 'A draft reached the public page');
+  await page.getByRole('button', { name: 'Edit', exact: true }).click(); form = page.getByRole('dialog', { name: 'Edit the notice' }); await form.getByLabel('Title').fill('Kept notice, edited'); await form.getByRole('button', { name: 'Publish' }).click(); await done('Published.');
+  assert.equal(visitorSees().officeNotices[0].title, 'Kept notice, edited'); assert.ok(!('created_name' in visitorSees().officeNotices[0])); assert.equal(await page.getByText('Farmers do not see your newest changes yet.').count(), 0); await fits('Kept notice'); await shot('kept-notice');
+  await page.getByRole('button', { name: 'Farming guides' }).click(); await page.getByRole('button', { name: 'Add a guide' }).click(); form = page.getByRole('dialog', { name: 'Add a guide' }); await form.getByLabel('Title').fill('Kept guide'); await form.getByLabel('Guide', { exact: true }).fill('Sample guide text for the check'); await form.getByLabel('Source').fill('Sample source'); await form.getByRole('button', { name: 'Publish' }).click(); await done('Published.'); assert.equal(visitorSees().officeGuides[0].title, 'Kept guide'); assert.equal(visitorSees().officeNotices.length, 1);
+  await page.goto(origin + '/'); await page.goto(origin + '/farmer'); await page.getByText('Kept notice, edited').waitFor(); await page.getByText('Kept guide').waitFor(); await page.getByAltText('leaf.png').waitFor(); await fits('Farmer page with kept posts'); await shot('kept-farmer', true);
+  await page.goto(origin + '/?login=1'); await page.getByRole('button', { name: 'Unpublish' }).click(); await done('Unpublished.'); assert.equal(visitorSees().officeNotices.length, 0);
+  await page.getByRole('button', { name: 'More for Kept notice, edited' }).click(); await page.getByRole('menuitem', { name: 'Delete' }).click(); await page.getByRole('button', { name: 'Yes, delete it' }).click(); await done('The notice was deleted.'); assert.equal(kept('silago_notice:').length, 0);
   await go('dashboard'); await page.getByRole('region', { name: 'Office tasks' }).waitFor(); await go('subsidies'); await page.getByText('The approved list could not be read.').waitFor();
-  await page.goto(origin + '/farmer'); await page.getByRole('button', { name: 'English' }).click(); await page.getByLabel('Card number').fill('ABCDE23456'); await page.getByLabel('PIN').fill('482913'); await page.getByRole('button', { name: 'Open my record' }).click(); await page.getByText('The farmer page is not open yet.', { exact: false }).waitFor();
+  await page.goto(origin + '/farmer'); await page.getByRole('button', { name: 'English' }).click(); await page.getByText('visit the Municipal Agriculture Office', { exact: false }).waitFor(); assert.equal(await page.getByLabel('PIN').count(), 0, 'The farmer is asked for a card that cannot work'); await page.getByText('Kept guide').waitFor(); await fits('Farmer page without cards'); await shot('farmer-no-card');
   }
   assert.deepEqual(errors, []);
   console.log(process.argv.includes('--details') ? [process.env.HALF !== '2' && 'Sex, email, GPS, documents, rejection', process.env.HALF !== '1' && 'Water depth, separate pest and disease maps, wind and thunder'].filter(Boolean).join('. ') + ' passed at ' + width + 'px' : 'Reports, notices, guides, approval, stock, farmer card, harvest advice, map layers and farmer page passed at ' + width + 'px');

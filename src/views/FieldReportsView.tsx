@@ -6,7 +6,7 @@ import type { FieldReport, ReportFilter } from '../data/fieldReports';
 import { ReportDetails, ReportForm, STATUS_TONE } from '../components/ReportParts';
 import { OFFICE_INPUT_CLASS } from '../components/OfficeFormPrimitives';
 import { saveCsv } from '../utils/download';
-import { RUN_SQL, useRows } from '../utils/fieldService';
+import { useRows } from '../utils/fieldService';
 import { printOfficeDocument } from '../utils/officeDistribution';
 import { PageHead } from './OfficeViews';
 import { ActionMenu } from '../components/RecordMenus';
@@ -16,7 +16,9 @@ const empty: ReportFilter = { kind: '', status: 'open', barangay: '', from: '', 
 /** Inspections, pests, floods, losses after harvest and complaints, in one list. */
 export function FieldReportsView() {
   const { parcels, currentUser, lftAccounts } = useApp();
-  const { rows, loaded, missing, error, reload } = useRows<FieldReport>('registry_reports');
+  const { rows: all, loaded, kept, error, reload } = useRows<FieldReport>('registry_reports');
+  const rows = useMemo(() => all.filter((row) => isUserAuthorizedForBarangay(currentUser, row.barangay)), [all, currentUser]);
+  const canWrite = !kept || currentUser?.role === 'Central Admin';
   const [filter, setFilter] = useState(empty);
   const [adding, setAdding] = useState(false);
   const [open, setOpen] = useState<FieldReport | null>(null);
@@ -35,8 +37,9 @@ export function FieldReportsView() {
   return <div className="mx-auto max-w-7xl space-y-6">
     <PageHead title="Field Reports" text="What staff and farmers reported from the field. Click a report to check it.">
       {visible.length > 0 && <ActionMenu label="Print and export" className="gov-btn gov-btn-secondary" groups={[{ items: [{ label: 'Export to Excel (CSV)', icon: Download, onSelect: () => saveCsv('silago-field-reports', [REPORT_HEADS, ...visible.map(reportCells)]) }, { label: 'Print or save as PDF', icon: Printer, onSelect: print }] }]}>Print and export</ActionMenu>}
-      <button type="button" className="gov-btn gov-btn-primary" disabled={!loaded || missing} onClick={() => { setNote(''); setAdding(true); }}>New report</button></PageHead>
-    {(missing || error || note) && <p role="alert" className="rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950">{missing ? RUN_SQL : error || note}</p>}
+      <button type="button" className="gov-btn gov-btn-primary" disabled={!loaded || !canWrite} onClick={() => { setNote(''); setAdding(true); }}>New report</button></PageHead>
+    {loaded && !canWrite && <p className="rounded-lg border border-gov-line bg-white p-4 text-sm">You can read reports here. The administrator records new ones, so tell the office what you saw in the field.</p>}
+    {(error || note) && <p role="alert" className="rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950">{error || note}</p>}
     <section aria-label="Find reports" className="space-y-4 rounded-lg border border-gov-line bg-white p-4">
       <div className="flex flex-wrap gap-2" role="group" aria-label="Kind of report">{(['', ...KIND_NAMES] as const).map((kind) => { const count = rows.filter((row) => (!kind || row.kind === kind) && isOpen(row)).length;
         return <button key={kind} type="button" aria-pressed={filter.kind === kind} className={`gov-btn ${filter.kind === kind ? 'gov-btn-primary' : 'gov-btn-secondary'}`} onClick={() => set({ kind })}>{kind ? KINDS[kind].plural : 'All'}{count > 0 && ` (${count} open)`}</button>; })}</div>
@@ -51,6 +54,6 @@ export function FieldReportsView() {
           <span className={`rounded px-2 py-1 font-semibold ${STATUS_TONE[row.status]}`}>{row.status}</span></button></li>)}</ul>}
       {visible.length > shown && <button type="button" className="gov-btn gov-btn-secondary m-4" onClick={() => setShown(shown + 30)}>Show more ({visible.length - shown} left)</button>}</section>
     {adding && <ReportForm first={filter.kind || 'Farm inspection'} parcels={own} barangays={barangays} onClose={() => setAdding(false)} onSaved={(warning) => { setAdding(false); setNote(warning); void reload(); }} />}
-    {open && <ReportDetails report={open} staff={staff} onClose={() => setOpen(null)} onSaved={() => { setOpen(null); void reload(); }} />}
+    {open && <ReportDetails readOnly={!canWrite} report={open} staff={staff} onClose={() => setOpen(null)} onSaved={() => { setOpen(null); void reload(); }} />}
   </div>;
 }

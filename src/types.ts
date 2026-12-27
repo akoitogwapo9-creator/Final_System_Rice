@@ -388,6 +388,9 @@ export interface LandingPageConfig {
   aboutView?: import('./data/photoView').PhotoView;
   heroView?: import('./data/photoView').PhotoView;
   announcements?: import('./data/announcements').Announcement[];
+  /** Published notices and guides kept with the page while their own tables are not in the database. */
+  officeNotices?: import('./utils/notices').PublicNotice[];
+  officeGuides?: import('./data/guides').Guide[];
   sections?: import('./data/landingContent').LandingSections;
   sectionOrder?: import('./data/landingContent').LandingBlock[];
   assistanceIntro?: string;

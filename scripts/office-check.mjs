@@ -92,7 +92,7 @@ function answer(request) {
     const decrees = settings.silago_legal_decrees?.filter(law => law.category !== 'Archive') ?? null, contact = settings.silago_office_contact_info, preferences = settings.silago_registry_preferences_v1 || {}, branding = settings.silago_municipal_branding || {};
     const revision = JSON.stringify([landing, programs, decrees, contact, preferences, branding]);
     if (oldDatabase) return { json: request.postDataJSON()?.previous === revision ? null : { revision, contact, preferences, branding, landing: Object.fromEntries(['footerHoursTitle', 'heroHeadline', 'heroDescription', 'heroBgImageUrl', 'heroBgColor', 'heroBgOpacity', 'heroBgBlur', 'heroBgOverlayOpacity', 'publicLogos'].filter(key => key in landing).map(key => [key, landing[key]])) } };
-    return { json: request.postDataJSON()?.previous === revision ? null : { revision, version: 4, landing: Object.fromEntries(Object.entries(landing).filter(([key]) => !['board', 'aboutView', 'heroView'].includes(key))), programs, decrees, contact, preferences, branding } };
+    return { json: request.postDataJSON()?.previous === revision ? null : { revision, version: 4, landing: Object.fromEntries(Object.entries(landing).filter(([key]) => !['board', 'aboutView', 'heroView', 'officeNotices', 'officeGuides'].includes(key))), programs, decrees, contact, preferences, branding } };
   }
   if (name === 'cancel_distribution') {
     if (!cancelReady) return { status: 404, json: { code: 'PGRST202', message: 'Could not find the function' } };
@@ -124,7 +124,7 @@ function answer(request) {
     if (name === 'registry_analyses') { const farm = farmers.find(row => row.id === body.parcel_id); tables[name].unshift({ ...body, farmer_id: farm.farmer_group_id, farmer_name: farm.farmer_name, barangay: farm.barangay, created_name: 'Sample Admin', created_at: new Date().toISOString(), status: 'Pending', review_note: '', reviewed_by: null, reviewed_at: null }); }
     if (name === 'registry_priority_changes') tables[name].push({ id: tables[name].length + 1, ...body, farmer_name: farmers.find(row => row.id === body.parcel_id).farmer_name, changed_by: 'Sample Admin', changed_at: new Date().toISOString() });
     if (name === 'registry_message_state') tables[name] = [body];
-    if (name === 'registry_distribution' && keepReleases) tables[name].unshift({ ...body, farmer_name: farmers.find(row => row.id === body.parcel_id).farmer_name, barangay: farmers.find(row => row.id === body.parcel_id).barangay, recorded_at: new Date().toISOString(), recorded_by: 'MAO' });
+    if (name === 'registry_distribution' && keepReleases) tables[name].unshift({ ...body, farmer_name: farmers.find(row => row.id === body.parcel_id)?.farmer_name, barangay: farmers.find(row => row.id === body.parcel_id)?.barangay, recorded_at: new Date().toISOString(), recorded_by: 'MAO' });
     if (name === 'system_settings') settings[body.key] = body.value;
     if (name !== 'farmers') return { status: 201, json: [] };
     const stale = [body].flat().find(row => row.revision && row.revision !== (farmers.find(item => item.id === row.id)?.revision ?? row.revision));
@@ -134,7 +134,7 @@ function answer(request) {
     return { status: 201, json: request.headers().accept?.includes('pgrst.object') ? saved[0] : saved };
   }
   const key = url.searchParams.get('key')?.replace(/^eq\./, '');
-  let rows = name === 'system_settings' ? Object.entries(settings).map(([k, value]) => ({ key: k, value })).filter(row => !key || row.key === key) : name === 'app_settings' ? [] : tables[name] || [];
+  let rows = name === 'system_settings' ? Object.entries(settings).map(([k, value]) => ({ key: k, value })).filter(row => !key || (key.startsWith('like.') ? row.key.startsWith(key.slice(5).replace(/[%*]$/, '')) : row.key === key)) : name === 'app_settings' ? [] : tables[name] || [];
   const offset = Number(url.searchParams.get('offset') || 0);
   rows = rows.slice(offset, offset + Number(url.searchParams.get('limit') || 1000));
   if (!request.headers().accept?.includes('pgrst.object')) return { json: rows };
@@ -652,13 +652,20 @@ try {
     await opened.getByRole('button', { name: /^Delete CERTIFIED SEED/ }).click();
     await fits('Farmer history');
     await shot('farmer-history');
-    // A signed record needs a reason, and an old database says what to do.
+    // A signed record needs a reason. Without the delete function the item goes back to the stock, and a copy keeps the reason.
     await opened.getByLabel('Why is it wrong?').fill('Wrong farmer chosen');
-    cancelReady = false;
+    const ledgerBefore = [...tables.registry_distribution], sentBefore = writes.length;
+    cancelReady = false; keepReleases = true;
     await opened.getByRole('button', { name: 'Yes, delete' }).click();
-    await opened.getByText('Signed records cannot be deleted yet.', { exact: false }).waitFor();
-    cancelReady = true;
-    const ledgerBefore = [...tables.registry_distribution];
+    await opened.getByText('Has not received anything yet').waitFor();
+    const returned = writes.slice(sentBefore).filter(row => row.name === 'registry_distribution').map(row => row.body);
+    assert.deepEqual([returned.length, returned[0].entry_type, returned[0].item, returned[0].quantity], [1, 'Restock', 'CERTIFIED SEED', 1]);
+    const mark = Object.keys(settings).find(key => key.startsWith('silago_deleted_entry:')); assert.deepEqual([settings[mark].reason, settings[mark].done], ['Wrong farmer chosen', true]);
+    await opened.getByRole('button', { name: 'Close' }).click(); await page.getByText('Deleted records (1)').click(); await page.getByRole('cell', { name: 'Wrong farmer chosen' }).waitFor(); await fits('Kept deletion');
+    // The same with the delete function.
+    delete settings[mark]; tables.registry_distribution = [...ledgerBefore]; cancelReady = true; keepReleases = false;
+    await open('Give Seed & Fertilizer'); await open('Assistance History'); await everyone.getByLabel('Find a farmer').fill('sample002'); await everyone.getByRole('row', { name: /SAMPLE002/ }).getByRole('cell').last().click(); await opened.getByText('Received 1 time').waitFor();
+    await opened.getByRole('button', { name: /^Delete CERTIFIED SEED/ }).click(); await opened.getByLabel('Why is it wrong?').fill('Wrong farmer chosen');
     await opened.getByRole('button', { name: 'Yes, delete' }).click();
     await opened.getByText('Has not received anything yet').waitFor();
     assert.equal(tables.registry_cancelled[0].reason, 'Wrong farmer chosen');

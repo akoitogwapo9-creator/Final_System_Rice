@@ -191,7 +191,7 @@ export function LandingManagerView({ part, onPart, onOpen, onOpenSettings }: { p
       const next = { ...saved.landing, ...landing };
       const status = await compare(landingPageConfig).catch(() => 'offline' as const);
       // An old database leaves out most of the page, so the rest travels in a field it does pass.
-      const carried = status !== 'offline' && status.old ? carryLanding(next) : next.board || next.aboutView || next.heroView ? carryLanding(next, false) : typeof next.footerHoursTitle === 'string' ? {} : { footerHoursTitle: DEFAULT_LANDING_PAGE_CONFIG.footerHoursTitle };
+      const carried = status !== 'offline' && status.old ? carryLanding(next) : next.board || next.aboutView || next.heroView || next.officeNotices?.length || next.officeGuides?.length ? carryLanding(next, false) : typeof next.footerHoursTitle === 'string' ? {} : { footerHoursTitle: DEFAULT_LANDING_PAGE_CONFIG.footerHoursTitle };
       if (Object.keys(landing).length || different.length) updateLandingPageConfig({ ...landing, ...carried });
       if (Object.keys(pending.contact).length) updateOfficeContactInfo(officeFields(contact));
       if (Object.keys(pending.preferences).length) await saveRegistryPreferences(pending.preferences);

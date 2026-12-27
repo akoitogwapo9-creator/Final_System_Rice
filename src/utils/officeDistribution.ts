@@ -1,4 +1,5 @@
 import type { User } from '../types';
+import { absent, changeStored, dropStored, listStored, putStored, readStored, staffName } from './settingsStore';
 import { supabaseClient } from './supabaseClient';
 
 export interface StockItem {
@@ -34,7 +35,17 @@ export interface DistributionEntry extends DistributionDraft {
   allocation_id?: string | null; reversed_by?: string | null; reversed_at?: string | null; reversed_reason?: string | null;
 }
 
+/** A deleted record while the database cannot delete it. Its row stays there. A release goes back to the stock as the entry `return_id`. */
+type KeptDeletion = CancelledEntry & { return_id: string | null; done: boolean };
+
 export async function loadDistribution(releasesOnly = false): Promise<DistributionEntry[]> {
+  const [entries, deleted] = await Promise.all([ledgerRows(releasesOnly), listStored<KeptDeletion>('deleted_entry')]);
+  // The release and the entry that returned it are both left out, so the list and the stock still agree.
+  const gone = new Set(deleted.filter((row) => row.done).flatMap((row) => [row.id, row.return_id]));
+  return gone.size ? entries.filter((entry) => !gone.has(entry.id)) : entries;
+}
+
+async function ledgerRows(releasesOnly: boolean): Promise<DistributionEntry[]> {
   const entries: DistributionEntry[] = [];
   const size = 500;
   for (let offset = 0; ; offset += size) {
@@ -100,6 +111,8 @@ export async function submitDistribution(entry: DistributionDraft) {
   if (error?.code === '23505') {
     const existing = await supabaseClient.from('registry_distribution').select('id').eq('id', entry.id).maybeSingle();
     if (existing.data) return;
+    if (entry.entry_type === 'Release' && (await listStored<KeptDeletion>('deleted_entry').catch(() => [])).some((row) => row.done && row.entry.program_id === entry.program_id && row.entry.parcel_id === entry.parcel_id))
+      throw Object.assign(new Error('This farmer’s earlier release in this program was deleted, but its receipt stays in the database, so the same program cannot give again. Give it under another program.'), { code: '23505' });
     throw Object.assign(new Error('Already claimed for this program and input category, or receipt already used. Check the log.'),{code:'23505'});
   }
   if (error) throw error;
@@ -186,8 +199,30 @@ export interface CancelledEntry { id: string; entry: DistributionEntry; reason: 
 export async function cancelDistribution(id: string, why: string) {
   const { error } = await supabaseClient.rpc('cancel_distribution', { entry_id: id, why });
   if (!error) return;
-  throw new Error(error.code === 'PGRST202' || error.code === '42883' ? 'Signed records cannot be deleted yet. Run the newest SUPABASE_UPDATE.sql once in the Supabase SQL Editor, then try again.' :
-    error.message || 'The record was not deleted. Check the connection and try again.');
+  if (absent(error.code)) return keepDeletion(id, why);
+  throw new Error(error.message || 'The record was not deleted. Check the connection and try again.');
+}
+
+/** Without the delete function: the item goes back to the stock as a new entry, and the record moves to Deleted records with its reason. */
+async function keepDeletion(id: string, why: string) {
+  if (why.trim().length < 5) throw new Error('Write why this record is wrong.');
+  const { data: entry, error } = await supabaseClient.from('registry_distribution').select('*').eq('id', id).maybeSingle();
+  if (error) throw new Error('The record was not deleted. Check the connection and try again.');
+  if (!entry) throw new Error('This record was already deleted.');
+  if (entry.entry_type === 'Restock') throw new Error('A delivery cannot be deleted, because the stock already counts it. Only releases and requests can be deleted.');
+  const earlier = await readStored<KeptDeletion>('deleted_entry', id);
+  if (earlier?.done) throw new Error('This record was already deleted.');
+  // The return entry keeps one id. Trying again after a lost connection never returns the item twice.
+  const mark: KeptDeletion = earlier || { id, entry, reason: why.trim().slice(0, 300), cancelled_by: await staffName(), cancelled_at: new Date().toISOString(), return_id: entry.entry_type === 'Release' ? crypto.randomUUID() : null, done: entry.entry_type !== 'Release' };
+  if (!earlier) await putStored('deleted_entry', id, mark);
+  if (!mark.return_id) return;
+  const back = await supabaseClient.from('registry_distribution').insert({ id: mark.return_id, entry_type: 'Restock', parcel_id: null, season: entry.season || '', item: entry.item, category: entry.category, unit: entry.unit, quantity: entry.quantity, acknowledgment: `Returned from deleted release ${entry.acknowledgment || id}` });
+  if (back.error && back.error.code !== '23505') {
+    // A refusal from the database means nothing was returned. A lost connection keeps the mark, so the next try finishes it.
+    if (back.error.code) await dropStored('deleted_entry', id).catch(() => {});
+    throw new Error(back.error.code ? back.error.message : 'The connection was lost before this finished. Press Yes, delete again.');
+  }
+  await changeStored<KeptDeletion>('deleted_entry', id, (old) => ({ ...old, done: true }));
 }
 
 /** Marks one release as reversed. The record stays. `returned` puts the item back in the stock. */
@@ -196,8 +231,9 @@ export async function reverseRelease(id: string, why: string, returned: boolean)
   if (error) throw new Error(error.message || 'The release was not reversed. Check the connection and try again.');
 }
 
-/** Deleted records, newest first. Empty until the newest SQL is run. */
+/** Deleted records, newest first. */
 export async function loadCancelled(): Promise<CancelledEntry[]> {
   const { data, error } = await supabaseClient.from('registry_cancelled').select('*').order('cancelled_at', { ascending: false }).limit(200);
-  return error || !data ? [] : data;
+  const kept = (await listStored<KeptDeletion>('deleted_entry').catch(() => [])).filter((row) => row.done);
+  return [...(error || !data ? [] : data as CancelledEntry[]), ...kept].sort((a, b) => b.cancelled_at.localeCompare(a.cancelled_at));
 }

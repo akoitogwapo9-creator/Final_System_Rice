@@ -12,6 +12,7 @@ import type { Day } from '../data/outlook';
 import { calculateCropGrowthStage } from '../data/riceVarieties';
 import { farmerText } from '../locales/farmer';
 import { supabaseClient } from '../utils/supabaseClient';
+import { absent } from '../utils/settingsStore';
 import { smallPhoto } from '../utils/smallPhoto';
 
 interface Farm { id: string; name: string; label: string; barangay: string; area: number; variety: string | null; planted: string | null; water: string | null; lat: number | null; lng: number | null; rsbsa: string | null; farmer_verified: boolean; farm_verified: boolean; finished: boolean }
@@ -32,6 +33,9 @@ export function FarmerPage() {
   const [part, setPart] = useState<'farm' | 'notices' | 'assistance' | 'report'>('farm');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  /** Farmer cards need their own part of the database. Without it nobody can sign in, so the form is not shown. */
+  const [cards, setCards] = useState<boolean | null>(null);
+  useEffect(() => { let active = true; Promise.resolve(supabaseClient.rpc('farmer_sign_out', { token: '' })).then(({ error: failed }) => { if (active) setCards(!absent(failed?.code)); }).catch(() => { if (active) setCards(true); }); return () => { active = false; }; }, []);
   const t = (text: string) => farmerText(language, text);
   const choose = (value: 'EN' | 'CEB') => { setLanguage(value); try { localStorage.setItem('silago_farmer_language', value); } catch {} };
   const explain = (failed: { code?: string; message?: string }) => !navigator.onLine || /failed to fetch|networkerror/i.test(failed.message || '') ? 'You are offline. Connect to the internet, then try again.' : ['PGRST202', '42883'].includes(failed.code || '') ? 'The farmer page is not open yet. Please visit the office.' : failed.message || 'Try again.';
@@ -59,7 +63,8 @@ export function FarmerPage() {
       <div className="flex items-center gap-2 text-sm" role="group" aria-label="Language">{(['CEB', 'EN'] as const).map((value) => <button key={value} type="button" aria-pressed={language === value} className={`min-h-10 cursor-pointer rounded px-3 font-semibold ${language === value ? 'bg-white text-gov-ink' : 'border border-white/50'}`} onClick={() => choose(value)}>{value === 'CEB' ? 'Bisaya' : 'English'}</button>)}</div></div></header>
     <main className="mx-auto max-w-3xl space-y-5 px-4 py-6">
       {error && <p role="alert" className="rounded-lg border border-red-300 bg-red-50 p-4 font-semibold text-red-900">{t(error)}</p>}
-      {!token ? <form onSubmit={signIn} className="space-y-4 rounded-lg border border-gov-line bg-white p-5"><h2 className="text-xl font-bold">{t('Sign in with your farmer card')}</h2>
+      {!token && !cards ? cards === false && <p className="rounded-lg border border-gov-line bg-white p-4">{t('Read the news and farming guides of the MAO here. To see your own farm record or what you received, visit the Municipal Agriculture Office.')}</p> :
+      !token ? <form onSubmit={signIn} className="space-y-4 rounded-lg border border-gov-line bg-white p-5"><h2 className="text-xl font-bold">{t('Sign in with your farmer card')}</h2>
         <label className="block font-semibold">{t('Card number')}<input required value={card} onChange={(event) => setCard(event.target.value)} autoComplete="off" autoCapitalize="characters" placeholder="ABCDE-23456" className={`${field} uppercase`} /></label>
         <label className="block font-semibold">{t('PIN')}<input name="pin" type="password" inputMode="numeric" required minLength={6} maxLength={6} autoComplete="off" className={field} /></label>
         <button className="gov-btn gov-btn-primary min-h-12 w-full text-base" disabled={busy}>{t(busy ? 'Opening…' : 'Open my record')}</button>

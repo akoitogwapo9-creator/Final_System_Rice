@@ -29,7 +29,7 @@ export function ReportForm({ first, parcels, barangays, onClose, onSaved }: { fi
     if (farm && ask.area && Number(number('area')) > Number(farm.areaHa || farm.weightKg || Infinity) + 0.01) { setError(`The farm is only ${Number(farm.areaHa || farm.weightKg).toFixed(2)} ha. Check the affected area.`); return; }
     setBusy(true); setError('');
     try {
-      onSaved(await addReport({ id, kind, parcel_id: farm?.tagNumber || null, barangay: farm?.barangay || text('barangay'), topic: text('topic'), happened_on: text('date'), severity: text('severity') || 'Medium', area_ha: number('area'), stage: text('stage'), amount: number('amount'), notes: text('notes'), ...(number('depth') !== null && { water_depth_cm: number('depth') }) }, photo));
+      onSaved(await addReport({ id, kind, parcel_id: farm?.tagNumber || null, barangay: farm?.barangay || text('barangay'), topic: text('topic'), happened_on: text('date'), severity: text('severity') || 'Medium', area_ha: number('area'), stage: text('stage'), amount: number('amount'), notes: text('notes'), ...(number('depth') !== null && { water_depth_cm: number('depth') }) }, photo, farm?.raiserName));
     } catch (reason) { setError((reason as Error).message); } finally { setBusy(false); }
   };
   return <OfficeDialog title="New field report" onClose={onClose}><form onSubmit={save} className="space-y-4 text-sm">
@@ -52,7 +52,7 @@ export function ReportForm({ first, parcels, barangays, onClose, onSaved }: { fi
     <div className="flex justify-end gap-2"><button type="button" className="gov-btn gov-btn-secondary" onClick={onClose}>Cancel</button><button className="gov-btn gov-btn-primary" disabled={busy}>{busy ? 'Saving…' : 'Save report'}</button></div></form></OfficeDialog>;
 }
 
-export function ReportDetails({ report, staff, onClose, onSaved }: { report: FieldReport; staff: string[]; onClose: () => void; onSaved: () => void }) {
+export function ReportDetails({ report, staff, readOnly, onClose, onSaved }: { report: FieldReport; readOnly?: boolean; staff: string[]; onClose: () => void; onSaved: () => void }) {
   const [more, setMore] = useState<{ steps: ReportStep[]; photo: string } | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -72,10 +72,10 @@ export function ReportDetails({ report, staff, onClose, onSaved }: { report: Fie
     {report.notes && <p className="whitespace-pre-wrap rounded bg-gov-canvas p-3">{report.notes}</p>}
     {report.has_photo && (more ? more.photo && <img src={more.photo} alt={`Photo of ${report.topic}`} className="max-h-96 rounded border border-gov-line" /> : !error && <p role="status">Loading the photo…</p>)}
     {more && <div><h3 className="font-bold">What was done</h3><ol className="mt-1 divide-y divide-gov-line">{more.steps.map((step) => <li key={step.id} className="py-2"><strong>{step.status}</strong>{step.note && `. ${step.note}`}<span className="block text-gov-muted">{step.by_name}, {at(step.at)}</span></li>)}</ol></div>}
-    <form onSubmit={save} className="space-y-3 border-t border-gov-line pt-4"><h3 className="font-bold">Add an answer</h3>
+    {!readOnly && <form onSubmit={save} className="space-y-3 border-t border-gov-line pt-4"><h3 className="font-bold">Add an answer</h3>
       <div className="grid gap-3 sm:grid-cols-2"><label className="block font-semibold">Result<select name="status" defaultValue={report.status === 'New' ? 'Being checked' : report.status} className={field}>{results.map(([value, name]) => <option key={value} value={value}>{name}</option>)}</select></label>
         <label className="block font-semibold">Who will handle it?<input name="person" list="report-staff" maxLength={120} defaultValue={report.assigned_to} className={field} /><datalist id="report-staff">{staff.map((name) => <option key={name} value={name} />)}</datalist></label></div>
       <label className="block font-semibold">What was found or done?<textarea name="note" rows={3} maxLength={1000} className={field} /><span className="mt-1 block font-normal text-gov-muted">{report.source === 'Farmer' || complaint ? 'The farmer will see this answer.' : 'Your name and the time are saved with it.'}</span></label>
       {error && <p role="alert" className="text-red-800">{error}</p>}
-      <button className="gov-btn gov-btn-primary" disabled={busy}>{busy ? 'Saving…' : 'Save answer'}</button></form></div></OfficeDialog>;
+      <button className="gov-btn gov-btn-primary" disabled={busy}>{busy ? 'Saving…' : 'Save answer'}</button></form>}</div></OfficeDialog>;
 }
