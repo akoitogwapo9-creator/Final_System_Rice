@@ -22,6 +22,7 @@ import { GiveAssistance } from '../components/assistance/GiveAssistance';
 import { StockBatches } from '../components/assistance/StockBatches';
 import type { FarmParcel, PortalTab } from '../types';
 import { stockAlerts } from '../data/stockAlerts';
+import { approvalProblem, newestApproval, useListApproval } from '../utils/fieldService';
 import { SupplyPlan } from '../components/SupplyPlan';
 import { saveCsv } from '../utils/download';
 import { PageHead } from './OfficeViews';
@@ -113,6 +114,7 @@ export function OfficeDistributionView({ onOpen, target, section = 'release' }: 
   // The farmer's own line in the priority list: all lots together, the program's limits, and anything that must be settled first.
   const line = useMemo(() => program && farmer ? distributionBoard({ program, parcels: available, stock, changes, releases: log, history: isAdmin ? subsidyHistory : noHistory, claims: isAdmin ? subsidyClaims : noClaims }).rows.find((row) => row.key === farmer) : undefined, [program, farmer, parcels, stock, changes, log, subsidyHistory, subsidyClaims, isAdmin]);
   const rules = aidRules(program?.rules);
+  const approval = useListApproval(release && rules.needApproval && program ? program.id : '');
   const suggested = item && program && line ? suggestedAmount(program.defaultQuantity, line.eligibleHa, item.unit, rules) : null;
   const over = release && suggested !== null && Number(amount ?? suggested) > suggested;
   const quantity = amount ?? (suggested === null ? '' : String(suggested));
@@ -136,7 +138,8 @@ export function OfficeDistributionView({ onOpen, target, section = 'release' }: 
     (entry.inputType === 'Farm Input Pack' || entry.inputType === programKind(category)) &&
     !(Date.now() - Date.parse(entry.dateGiven) > 183 * 86400000)) : [];
   // LFT officers cannot release the same input twice in a season. The Central Admin can, after confirming.
-  const settle = release && !duplicate && line?.stop ? line.hold : '';
+  const unlisted = release && rules.needApproval && farmer && approval.loaded ? approval.failed || approvalProblem(approval.approval, farmer) : '';
+  const settle = release && !duplicate ? (line?.stop && line.hold) || unlisted : '';
   const blocked = duplicate || !!settle || (!isAdmin && sameSeason.length > 0);
   const sharedWith = parcel ? landConflicts(parcel, available) : [];
   const sharedTags = new Set(sharedWith.flatMap((entry) => available.filter((other) => farmerKey(other) === farmerKey(entry)).map((other) => other.tagNumber)));
@@ -267,6 +270,11 @@ export function OfficeDistributionView({ onOpen, target, section = 'release' }: 
         !program || !item ? 'Choose the program and the item first.' :
         item.quantity < entry.quantity ? `Only ${amountText(item.quantity, item.unit)} left in stock.` : '';
       if (problem) { setError(problem); return; }
+      if (rules.needApproval) {
+        // Read again, because the list may have been returned after this page was opened.
+        try { const refused = approvalProblem(await newestApproval(program!.id), farmer, entry.quantity, item!.unit); if (refused) { setError(refused); return; } }
+        catch (reason) { setError((reason as Error).message); return; }
+      }
     }
     requestId.current = entry.id;
     setBusy(true); setError(''); setStatus(''); setSavedId('');

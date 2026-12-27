@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { FieldReport, ReportStep } from '../data/fieldReports';
-import { absent, changeStored, isStored, listStored, putStored, readStored, staffName } from './settingsStore';
+import { absent, changeStored, isStored, listStored, newStoredId, putStored, readStored, staffName } from './settingsStore';
 import { supabaseClient } from './supabaseClient';
 
 export const RUN_SQL = 'This part is not turned on yet. Run the newest SUPABASE_UPDATE.sql once in the Supabase SQL Editor, then open this page again.';
@@ -88,19 +88,35 @@ export async function sendNotice(notice: { kind: string; title: string; body: st
 
 export interface ApprovedLine { key: string; name: string; barangay: string; amount: number | null }
 export interface ListApproval { decision: 'Approved' | 'Returned'; note: string; decided_by: string; decided_at: string; total: number; farmers: ApprovedLine[] }
+/** Kept without names, because every staff account can read the settings. The key finds the farmer in the records that the person may open. */
+type StoredApproval = Omit<ListApproval, 'farmers'> & { program_id: string; farmers: Pick<ApprovedLine, 'key' | 'amount'>[] };
+
+export async function newestApproval(program: string): Promise<ListApproval | null> {
+  const { data, error } = await supabaseClient.rpc('newest_list_approval', { program });
+  if (!absent(error?.code)) { if (error) throw plainError(error, 'The approval could not be loaded.'); return data || null; }
+  const [newest] = (await listStored<StoredApproval>('registry_list_approvals')).filter((row) => row.program_id === program).sort((a, b) => b.decided_at.localeCompare(a.decided_at));
+  return newest ? { ...newest, farmers: newest.farmers.map((line) => ({ ...line, name: '', barangay: '' })) } : null;
+}
+/** Why the approved list does not let this farmer receive this much, or nothing. */
+export function approvalProblem(approval: ListApproval | null, key: string, quantity = 0, unit = '') {
+  if (approval?.decision !== 'Approved') return 'The MAO must approve the list of this program first.';
+  const line = approval.farmers.find((entry) => entry.key === key);
+  return !line ? 'This farmer is not on the approved list of this program.' : line.amount !== null && quantity > line.amount + 0.01 ? `The approved list gives this farmer ${line.amount} ${unit}.` : '';
+}
 /** The newest decision on one list. `failed` means it could not be read, so nothing may be assumed. */
 export function useListApproval(program: string) {
   const [state, setState] = useState<{ approval: ListApproval | null; loaded: boolean; failed: string }>({ approval: null, loaded: false, failed: '' });
   const reload = useCallback(async () => {
     if (!program) return;
-    const { data, error } = await supabaseClient.rpc('newest_list_approval', { program });
-    setState({ approval: error ? null : data || null, loaded: true, failed: error ? plainError(error, 'The approval could not be loaded.').message : '' });
+    try { setState({ approval: await newestApproval(program), loaded: true, failed: '' }); }
+    catch (reason) { setState({ approval: null, loaded: true, failed: (reason as Error).message }); }
   }, [program]);
   useEffect(() => { setState({ approval: null, loaded: false, failed: '' }); void reload(); }, [reload]);
   return { ...state, reload };
 }
 export async function decideList(program_id: string, decision: 'Approved' | 'Returned', note: string, farmers: ApprovedLine[]) {
   const { error } = await supabaseClient.from('registry_list_approvals').insert({ program_id, decision, note, farmers });
+  if (absent(error?.code)) return putStored('registry_list_approvals', newStoredId(), { program_id, decision, note, farmers: farmers.map(({ key, amount }) => ({ key, amount })), total: farmers.length, decided_by: await staffName(), decided_at: new Date().toISOString() } satisfies StoredApproval);
   if (error) throw plainError(error);
 }
 export async function issueCard(parcel: string): Promise<{ code: string; pin: string }> {

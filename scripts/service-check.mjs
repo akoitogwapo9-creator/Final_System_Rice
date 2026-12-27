@@ -223,6 +223,13 @@ try {
 
   // Without their own tables, reports, notices and guides are saved in system_settings and still work.
   installed = false; approval = null; await enter(); const kept = (prefix) => Object.entries(settings).filter(([key]) => key.startsWith(prefix)).map(([, value]) => value), done = (text) => page.getByRole('status').filter({ hasText: text }).waitFor();
+  // The list is approved without its own table, no name is kept there, and nobody else can receive.
+  await go('subsidies'); await page.getByText('The MAO has not approved the list yet.').waitFor(); assert.equal(await page.getByRole('button', { name: 'Give', exact: true }).count(), 0);
+  await go('aid_priority'); await page.getByRole('button', { name: /^Prioritize/ }).first().click(); await page.getByText('No one has approved this list yet.').waitFor(); await page.getByRole('button', { name: /^Approve these/ }).click(); await page.getByText(/^Approved, \d+ farmers?\./).waitFor();
+  const [agreed] = kept('silago_list_approval:'); assert.ok(agreed.total > 0 && agreed.decided_by && agreed.decided_at && !JSON.stringify(agreed).includes('SAMPLE'), 'The kept approval is not complete, or holds a name'); await fits('Kept approval');
+  await go('subsidies'); await page.getByRole('button', { name: 'Give', exact: true }).first().waitFor(); assert.equal(await page.getByRole('button', { name: 'Give', exact: true }).count(), agreed.total);
+  // Opened from the name instead of the Give button, the form still refuses a farmer who is not on the list.
+  await page.getByRole('listitem').filter({ hasText: 'Not on the approved list' }).first().getByRole('button').first().click(); await page.getByRole('dialog').getByRole('button', { name: /^Give/ }).click(); await page.getByText('This farmer is not on the approved list of this program.').waitFor(); await shot('kept-give', true); await fits('Not on the list');
   // A delivery keeps its batch and expiry, and an item its own warning level.
   await go('aid_stock'); await page.getByRole('button', { name: 'Add a delivery' }).click(); await page.getByLabel('Item or variety').fill('UREA'); await page.getByLabel(/^(Quantity|How many|Amount)/).fill('3'); await page.getByText('Supplier, batch and expiry (optional)').click(); await page.getByLabel('Supplier').fill('Sample supplier'); await page.getByLabel('Batch or lot number').fill('B-9'); await page.getByLabel('Expiry date').fill(new Date(Date.now() + 6e8).toISOString().slice(0, 10)); await page.getByRole('button', { name: 'Add to stock' }).click(); await page.getByText('Batch B-9 expires on', { exact: false }).first().waitFor();
   assert.deepEqual([kept('silago_delivery:').length, kept('silago_delivery:')[0].id === tables.registry_distribution[0].id, 'batch_no' in tables.registry_distribution[0]], [1, true, false]);
@@ -239,7 +246,7 @@ try {
   await page.goto(origin + '/'); await page.goto(origin + '/farmer'); await page.getByText('Kept notice, edited').waitFor(); await page.getByText('Kept guide').waitFor(); await page.getByAltText('leaf.png').waitFor(); await fits('Farmer page with kept posts'); await shot('kept-farmer', true);
   await page.goto(origin + '/?login=1'); await page.getByRole('button', { name: 'Unpublish' }).click(); await done('Unpublished.'); assert.equal(visitorSees().officeNotices.length, 0);
   await page.getByRole('button', { name: 'More for Kept notice, edited' }).click(); await page.getByRole('menuitem', { name: 'Delete' }).click(); await page.getByRole('button', { name: 'Yes, delete it' }).click(); await done('The notice was deleted.'); assert.equal(kept('silago_notice:').length, 0);
-  await go('dashboard'); await page.getByRole('region', { name: 'Office tasks' }).waitFor(); await go('subsidies'); await page.getByText('The approved list could not be read.').waitFor();
+  await go('dashboard'); await page.getByRole('region', { name: 'Office tasks' }).waitFor(); await go('subsidies'); await page.getByText('Not on the approved list').first().waitFor();
   await page.goto(origin + '/farmer'); await page.getByRole('button', { name: 'English' }).click(); await page.getByText('visit the Municipal Agriculture Office', { exact: false }).waitFor(); assert.equal(await page.getByLabel('PIN').count(), 0, 'The farmer is asked for a card that cannot work'); await page.getByText('Kept guide').waitFor(); await fits('Farmer page without cards'); await shot('farmer-no-card');
   }
   assert.deepEqual(errors, []);

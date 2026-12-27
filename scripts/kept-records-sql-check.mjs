@@ -10,10 +10,10 @@ const denied = (r) => typeof r === 'string' && /row-level security|permission de
 // Supabase gives signed-in people these table rights by default, and the live table had an open policy before the restrictive ones were added.
 await db.exec("alter table system_settings enable row level security; grant select, insert, update, delete on system_settings to authenticated; drop policy if exists sample_open on system_settings; create policy sample_open on system_settings for all to authenticated using (true) with check (true)");
 let r;
-for (const key of ['silago_notice:s-1', 'silago_guide:s-1', 'silago_report:s-1', 'silago_priority_change:s-1', 'silago_analysis:s-1', 'silago_delivery:s-1', 'silago_low_stock:s-1', 'silago_deleted_entry:x']) { r = await put(key, { id: 's-1', title: 'Sample draft' }); ok('the admin saves ' + key, r[0]?.key === key, r); }
+for (const key of ['silago_notice:s-1', 'silago_guide:s-1', 'silago_report:s-1', 'silago_priority_change:s-1', 'silago_analysis:s-1', 'silago_delivery:s-1', 'silago_low_stock:s-1', 'silago_list_approval:s-1', 'silago_deleted_entry:x']) { r = await put(key, { id: 's-1', title: 'Sample draft' }); ok('the admin saves ' + key, r[0]?.key === key, r); }
 r = await put('silago_notice:s-1', { id: 's-1', title: 'Edited' }); ok('the admin edits it', Array.isArray(r), r);
 await as('LFT');
-for (const key of ['silago_notice:s-2', 'silago_notice:s-1', 'silago_priority_change:s-1', 'silago_analysis:s-1', 'silago_delivery:s-1', 'silago_low_stock:s-1', 'silago_deleted_entry:x']) { r = await put(key, { title: 'Changed' }); ok('a technician cannot write ' + key, denied(r), r); }
+for (const key of ['silago_notice:s-2', 'silago_notice:s-1', 'silago_priority_change:s-1', 'silago_analysis:s-1', 'silago_delivery:s-1', 'silago_low_stock:s-1', 'silago_list_approval:s-1', 'silago_deleted_entry:x']) { r = await put(key, { title: 'Changed' }); ok('a technician cannot write ' + key, denied(r), r); }
 r = await run("delete from system_settings where key='silago_notice:s-1' returning key"); ok('a technician cannot delete', denied(r) || !r.length, r);
 r = await run("select value from system_settings where key like 'silago_notice:%'"); ok('a technician reads it, unchanged', r[0]?.value?.title === 'Edited', r);
 await as('none'); r = await run("select value from system_settings where key like 'silago_notice:%'"); ok('a person who is not staff reads nothing', denied(r) || !r.length, r);
