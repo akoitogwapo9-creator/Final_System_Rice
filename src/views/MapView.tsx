@@ -412,6 +412,7 @@ export const MapView: React.FC<MapViewProps> = ({
 
   // Floating Layer Control state
   const [isLayerControlOpen, setIsLayerControlOpen] = useState(false);
+  const [toolsOpen, setToolsOpen] = useState(false);
   const [activeBaseLayer, setActiveBaseLayer] = useState<BaseLayerType>(registryPreferences.mapLayer);
   useEffect(() => setActiveBaseLayer(registryPreferences.mapLayer), [registryPreferences.mapLayer]);
   const [showParcelsLayer, setShowParcelsLayer] = useState(true);
@@ -453,6 +454,12 @@ export const MapView: React.FC<MapViewProps> = ({
     setDigitizerPoints([]);
   }, [isAuthorized]);
 
+  const toggleBarangayColors = () => {
+    if (customizerBarangay) return setCustomizerBarangay(null);
+    const targetName = selectedBarangay !== 'ALL' ? selectedBarangay : 'Laguma';
+    const feature = findSilagoBarangayFeature(targetName) || SILAGO_OFFICIAL_GEOJSON.features[0];
+    setCustomizerBarangay({ name: feature?.properties?.name || targetName, zone: feature?.properties?.zone, terrain: feature?.properties?.terrain, center: feature?.properties?.center, areaHa: feature?.properties?.areaHa });
+  };
   const handleToggleDrawBoundary = () => {
     if (!isAuthorized) {
       setShowAuthWarningModal(true);
@@ -1952,13 +1959,13 @@ export const MapView: React.FC<MapViewProps> = ({
 
               {/* In-Map Search Input */}
               <div className="relative">
-                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gov-muted" />
                 <input
                   type="text"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Search barangay or farm..." aria-label="Search barangay or farm"
-                  className="pl-8 pr-6 py-1.5 w-60 sm:w-40 xl:w-52 2xl:w-56 rounded-xl bg-gov-forest/95 backdrop-blur-md border border-emerald-800 text-white placeholder-slate-400 text-[11px] shadow-lg focus:outline-none focus:ring-1 focus:ring-emerald-500 transition"
+                  placeholder="Find a barangay or farm" aria-label="Search barangay or farm"
+                  style={{ paddingLeft: '2.25rem' }} className="min-h-10 w-64 rounded-lg border border-gov-line bg-white pr-8 text-sm text-gov-ink shadow-md sm:w-56 xl:w-72"
                 />
                 {searchQuery && (
                   <button
@@ -1998,50 +2005,30 @@ export const MapView: React.FC<MapViewProps> = ({
                 </span>
               </button>}
 
-              {/* Heatmap Toggle */}
-              <button
-                type="button"
-                onClick={() => setMapDisplayMode(mapDisplayMode === 'heatmap' ? 'markers' : 'heatmap')}
-                className={`px-2.5 py-1.5 rounded-xl text-[11px] font-bold transition-all flex items-center gap-1.5 cursor-pointer shadow-lg backdrop-blur-md border active:scale-95 whitespace-nowrap ${
-                  mapDisplayMode === 'heatmap'
-                    ? 'bg-amber-600 text-white border-amber-500 ring-2 ring-amber-400/30'
-                    : 'bg-gov-forest/95 hover:bg-gov-green text-slate-200 hover:text-white border-emerald-800'
-                }`}
-                title="Toggle production heatmap gradient"
-              >
-                <Flame className={`w-3.5 h-3.5 ${mapDisplayMode === 'heatmap' ? 'text-white' : 'text-amber-400'}`} />
-                <span>Heatmap</span>
-              </button>
-
               {/* Filters / Overlays Dropdown */}
               <div className="sm:relative">
                 <button
                   type="button"
-                  onClick={() => setIsLayerControlOpen(!isLayerControlOpen)}
-                  className={`px-2.5 py-1.5 rounded-xl text-[11px] font-bold transition-all flex items-center gap-1.5 cursor-pointer shadow-lg backdrop-blur-md border active:scale-95 whitespace-nowrap ${
-                    isLayerControlOpen
-                      ? 'bg-emerald-600 text-white border-emerald-500'
-                      : 'bg-gov-forest/95 hover:bg-gov-green text-slate-200 hover:text-white border-emerald-800'
-                  }`}
-                  title="Filter by ecosystem, variety, and toggle map layer overlays"
+                  aria-expanded={isLayerControlOpen}
+                  onClick={() => { setIsLayerControlOpen(!isLayerControlOpen); setToolsOpen(false); }}
+                  className={'inline-flex min-h-10 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-xs font-semibold shadow-md ' + (isLayerControlOpen ? 'border-gov-green bg-gov-green text-white' : 'border-gov-line bg-white text-gov-ink hover:bg-gov-green-soft')}
                 >
-                  <SlidersHorizontal className="w-3.5 h-3.5 text-slate-300" />
-                  <span>Filters</span>
+                  <SlidersHorizontal className="h-4 w-4" /> Filters
                 </button>
 
                 {isLayerControlOpen && (
-                  <div className="absolute inset-x-0 top-[5.5rem] z-500 sm:left-auto sm:right-0 sm:top-10 sm:w-80 bg-gov-forest backdrop-blur-md border border-slate-700 rounded-2xl p-4 shadow-2xl space-y-3.5 text-white animate-in fade-in zoom-in-95 duration-150">
-                    <div className="flex items-center justify-between border-b border-emerald-800 pb-2">
+                  <div className="absolute inset-x-0 top-24 z-500 sm:left-auto sm:right-0 sm:top-10 sm:w-80 max-h-[60vh] overflow-y-auto border border-gov-line bg-white rounded-xl p-4 shadow-xl space-y-3.5 text-gov-ink animate-in fade-in zoom-in-95 duration-150">
+                    <div className="flex items-center justify-between border-b border-gov-line pb-2">
                       <div className="flex items-center gap-1.5">
-                        <SlidersHorizontal className="w-3.5 h-3.5 text-emerald-400" />
-                        <span className="text-xs font-extrabold uppercase tracking-wider text-slate-200">
-                          Show on the map
+                        <SlidersHorizontal className="w-3.5 h-3.5 text-gov-green" />
+                        <span className="text-xs font-bold text-gov-muted">
+                          Filters
                         </span>
                       </div>
                       <button
                         type="button"
                         onClick={() => setIsLayerControlOpen(false)}
-                        className="text-slate-400 hover:text-white p-0.5 rounded-md hover:bg-gov-green cursor-pointer"
+                        className="text-gov-muted hover:text-gov-ink p-0.5 rounded-md hover:bg-gov-green-soft cursor-pointer"
                         title="Close filters"
                       >
                         <X className="w-3.5 h-3.5" />
@@ -2050,11 +2037,11 @@ export const MapView: React.FC<MapViewProps> = ({
 
                     <label className="block text-xs font-bold">Color the farms by
                       <select value={mapLayer} onChange={(event) => { setMapLayer(event.target.value as MapLayer); setShowParcelsLayer(true); if (mapDisplayMode === 'heatmap') setMapDisplayMode('markers'); setShowMapLegend(true); }} className="mt-1 w-full rounded-lg border border-gov-line bg-white px-2 py-2 text-xs text-gov-ink">{Object.entries(MAP_LAYERS).map(([value, name]) => <option key={value} value={value}>{name}</option>)}</select></label>
-                    <button type="button" onClick={saveGeoJson} disabled={!filteredParcels.length} className="text-xs font-semibold text-emerald-300 hover:underline">Save these farms as GeoJSON ({filteredParcels.length})</button>
+                    <button type="button" onClick={saveGeoJson} disabled={!filteredParcels.length} className="text-xs font-semibold text-gov-green hover:underline">Save these farms as GeoJSON ({filteredParcels.length})</button>
                     {/* Filter Selectors: Ecosystem & Barangay */}
                     <div className="grid grid-cols-2 gap-2 text-xs">
                       <div>
-                        <label className="block text-[10px] uppercase font-bold text-slate-400 mb-1">Ecosystem</label>
+                        <label className="block text-xs font-semibold text-gov-muted mb-1">Ecosystem</label>
                         <select
                           value={selectedEcosystem}
                           onChange={(e) => setSelectedEcosystem(e.target.value)}
@@ -2068,7 +2055,7 @@ export const MapView: React.FC<MapViewProps> = ({
                       </div>
 
                       <div>
-                        <label className="block text-[10px] uppercase font-bold text-slate-400 mb-1">Barangay</label>
+                        <label className="block text-xs font-semibold text-gov-muted mb-1">Barangay</label>
                         <select
                           value={selectedBarangay}
                           onChange={(e) => setSelectedBarangay(e.target.value)}
@@ -2085,67 +2072,74 @@ export const MapView: React.FC<MapViewProps> = ({
                     </div>
 
                     {/* Layer Overlays */}
-                    <div className="space-y-2 pt-1 border-t border-emerald-800">
-                      <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
-                        Visible Layers
+                    <div className="space-y-2 pt-1 border-t border-gov-line">
+                      <span className="text-xs font-semibold text-gov-muted block">
+                        What to show
                       </span>
 
-                      <label className="flex items-center justify-between text-xs text-slate-300 cursor-pointer hover:text-white">
+                      <label className="flex items-center justify-between text-xs text-gov-muted cursor-pointer hover:text-gov-ink">
                         <span>Barangay boundaries</span>
                         <input
                           type="checkbox"
                           checked={showBoundariesLayer}
                           onChange={(e) => setShowBoundariesLayer(e.target.checked)}
-                          className="rounded text-emerald-600 focus:ring-emerald-500 h-4 w-4 border-slate-600 bg-slate-800 cursor-pointer"
+                          className="rounded text-emerald-600 focus:ring-emerald-500 h-4 w-4 border-gov-line cursor-pointer"
                         />
                       </label>
 
-                      <label className="flex items-center justify-between text-xs text-slate-300 cursor-pointer hover:text-white">
-                        <span>Barangay Names</span>
+                      <label className="flex items-center justify-between text-xs text-gov-muted cursor-pointer hover:text-gov-ink">
+                        <span>Barangay names</span>
                         <input
                           type="checkbox"
                           checked={showBarangayLabels}
                           onChange={(e) => setShowBarangayLabels(e.target.checked)}
-                          className="rounded text-emerald-600 focus:ring-emerald-500 h-4 w-4 border-slate-600 bg-slate-800 cursor-pointer"
+                          className="rounded text-emerald-600 focus:ring-emerald-500 h-4 w-4 border-gov-line cursor-pointer"
                         />
                       </label>
 
-                      <label className="flex items-center justify-between text-xs text-slate-300 cursor-pointer hover:text-white">
-                        <span>Rice Farm GPS Pins</span>
+                      <label className="flex items-center justify-between text-xs text-gov-muted cursor-pointer hover:text-gov-ink">
+                        <span>Rice farms</span>
                         <input
                           type="checkbox"
                           checked={showParcelsLayer}
                           onChange={(e) => setShowParcelsLayer(e.target.checked)}
-                          className="rounded text-emerald-600 focus:ring-emerald-500 h-4 w-4 border-slate-600 bg-slate-800 cursor-pointer"
+                          className="rounded text-emerald-600 focus:ring-emerald-500 h-4 w-4 border-gov-line cursor-pointer"
                         />
                       </label>
 
-                      <label className="flex items-center justify-between text-xs text-slate-300 cursor-pointer hover:text-white">
-                        <span>Registered Farmer Locations</span>
+                      <label className="flex items-center justify-between text-xs text-gov-muted cursor-pointer hover:text-gov-ink">
+                        <span>Farmers</span>
                         <input
                           type="checkbox"
                           checked={showFarmerLocations}
                           onChange={(e) => setShowFarmerLocations(e.target.checked)}
-                          className="rounded text-emerald-600 focus:ring-emerald-500 h-4 w-4 border-slate-600 bg-slate-800 cursor-pointer"
+                          className="rounded text-emerald-600 focus:ring-emerald-500 h-4 w-4 border-gov-line cursor-pointer"
                         />
                       </label>
 
-                      <label className="flex items-center justify-between text-xs text-slate-300 cursor-pointer hover:text-white">
-                        <span>MAO Facilities &amp; Landmarks</span>
+                      <label className="flex items-center justify-between text-xs text-gov-muted cursor-pointer hover:text-gov-ink">
+                        <span>Landmarks</span>
                         <input
                           type="checkbox"
                           checked={showFacilitiesLayer}
                           onChange={(e) => setShowFacilitiesLayer(e.target.checked)}
-                          className="rounded text-emerald-600 focus:ring-emerald-500 h-4 w-4 border-slate-600 bg-slate-800 cursor-pointer"
+                          className="rounded text-emerald-600 focus:ring-emerald-500 h-4 w-4 border-gov-line cursor-pointer"
                         />
                       </label>
                     </div>
 
+                    <label className="flex items-center justify-between text-xs text-gov-muted cursor-pointer hover:text-gov-ink">
+                      <span>Heatmap, where the most rice is</span>
+                      <input type="checkbox" checked={mapDisplayMode === 'heatmap'} onChange={(e) => { setMapDisplayMode(e.target.checked ? 'heatmap' : 'markers'); if (e.target.checked) { setMapLayer(''); setShowMapLegend(true); } }} className="h-4 w-4 cursor-pointer rounded border-gov-line" />
+                    </label>
+                    <label className="block border-t border-gov-line pt-3 text-xs font-bold">Map background
+                      <select value={activeBaseLayer} onChange={(e) => setActiveBaseLayer(e.target.value as BaseLayerType)} className="mt-1 w-full rounded-lg border border-gov-line bg-white px-2 py-2 text-xs text-gov-ink"><option value="satellite">Satellite</option><option value="osm">Street</option><option value="topo">Terrain</option><option value="dark">Dark</option></select></label>
+
                     {/* Heatmap settings if active */}
                     {mapDisplayMode === 'heatmap' && (
-                      <div className="space-y-2 border-t border-emerald-800 pt-2">
-                        <label className="flex items-center justify-between gap-3 text-xs text-slate-300">
-                          <span>Heatmap Measure</span>
+                      <div className="space-y-2 border-t border-gov-line pt-2">
+                        <label className="flex items-center justify-between gap-3 text-xs text-gov-muted">
+                          <span>Heatmap measure</span>
                           <select
                             value={heatMetric}
                             onChange={(e) => setHeatMetric(e.target.value as HeatMetric)}
@@ -2156,8 +2150,8 @@ export const MapView: React.FC<MapViewProps> = ({
                             <option value="yield">Projected yield</option>
                           </select>
                         </label>
-                        <label className="block text-[11px] font-medium text-slate-400">
-                          Heatmap opacity <span className="float-right text-white">{Math.round(heatmapOpacity * 100)}%</span>
+                        <label className="block text-xs font-medium text-gov-muted">
+                          Heatmap opacity <span className="float-right text-gov-ink">{Math.round(heatmapOpacity * 100)}%</span>
                           <input
                             type="range"
                             min="0.1"
@@ -2174,156 +2168,36 @@ export const MapView: React.FC<MapViewProps> = ({
                 )}
               </div>
 
-              {/* Segmented Basemap Switcher (Street | Satellite | Terrain | Dark) */}
-              <div className="flex items-center gap-0.5 rounded-xl bg-gov-forest/95 backdrop-blur-md border border-emerald-800 p-0.5 shadow-lg shrink-0">
-                {(['osm', 'satellite', 'topo', 'dark'] as BaseLayerType[]).map((layerKey) => {
-                  const isActive = activeBaseLayer === layerKey;
-                  const label = layerKey === 'osm' ? 'Street' : layerKey === 'satellite' ? 'Satellite' : layerKey === 'topo' ? 'Terrain' : 'Dark';
-                  return (
-                    <button
-                      key={layerKey}
-                      type="button"
-                      onClick={() => setActiveBaseLayer(layerKey)}
-                      className={`px-2 py-1 rounded-lg text-[11px] font-semibold transition cursor-pointer ${
-                        isActive
-                          ? 'bg-[#16a34a] text-white font-bold shadow-xs'
-                          : 'text-slate-300 hover:text-white hover:bg-gov-green/80'
-                      }`}
-                    >
-                      {label}
-                    </button>
-                  );
-                })}
+              {/* Tools used now and then, each with its name */}
+              <div className="sm:relative">
+                <button type="button" aria-expanded={toolsOpen} onClick={() => { setToolsOpen(!toolsOpen); setIsLayerControlOpen(false); }} className={'inline-flex min-h-10 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-lg border px-3 text-xs font-semibold shadow-md ' + (toolsOpen ? 'border-gov-green bg-gov-green text-white' : 'border-gov-line bg-white text-gov-ink hover:bg-gov-green-soft')}>
+                  <Ruler className="h-4 w-4" /> Tools
+                </button>
+                {toolsOpen && <div className="absolute inset-x-0 top-24 z-500 rounded-xl border border-gov-line bg-white p-1.5 text-gov-ink shadow-xl sm:left-auto sm:right-0 sm:top-12 sm:w-64">
+                  {([
+                    [`${isFarmerListOpen ? 'Hide' : 'Show'} the farmer list (${filteredParcels.length})`, () => setIsFarmerListOpen(!isFarmerListOpen)],
+                    [activeTool === 'measure' ? 'Stop measuring' : 'Measure a distance', () => { setMapNotice(activeTool === 'measure' ? '' : 'Click two or more places on the map to measure between them.'); setActiveTool(activeTool === 'measure' ? 'none' : 'measure'); setMeasurePoints([]); setDigitizerPoints([]); }],
+                    ...(isAuthorized ? [[activeTool === 'draw_boundary' || activeTool === 'draw_polygon' ? 'Stop drawing' : 'Draw a farm boundary', handleToggleDrawBoundary]] : []),
+                    [customizerBarangay ? 'Close barangay colors' : 'Change barangay colors', toggleBarangayColors]
+                  ] as [string, () => void][]).map(([name, run]) => <button key={name} type="button" onClick={() => { setToolsOpen(false); run(); }} className="block min-h-11 w-full cursor-pointer rounded-lg px-3 text-left text-sm font-semibold hover:bg-gov-green-soft">{name}</button>)}
+                </div>}
+              </div>
+
+              {/* The two backgrounds used most. The others are under Filters. */}
+              <div role="group" aria-label="Map background" className="flex min-h-10 shrink-0 items-center gap-0.5 rounded-lg border border-gov-line bg-white p-1 shadow-md">
+                {([['satellite', 'Satellite'], ['osm', 'Street']] as [BaseLayerType, string][]).map(([layer, name]) => <button key={layer} type="button" aria-pressed={activeBaseLayer === layer} onClick={() => setActiveBaseLayer(layer)} className={'min-h-8 cursor-pointer rounded-md px-2.5 text-xs font-semibold ' + (activeBaseLayer === layer ? 'bg-gov-green text-white' : 'text-gov-ink hover:bg-gov-green-soft')}>{name}</button>)}
               </div>
             </div>
           </div>
 
-          {/* LEFT VERTICAL TOOL RAIL (Matching Picture 2) */}
-          <div className="absolute top-36 sm:top-24 lg:top-16 left-3 z-400 flex flex-col gap-1.5 pointer-events-auto">
-            {/* Zoom In */}
-            <button
-              type="button"
-              onClick={() => mapInstanceRef.current?.zoomIn()}
-              className="w-9 h-9 rounded-xl bg-gov-forest/95 hover:bg-gov-green text-slate-300 hover:text-white border border-emerald-800 flex items-center justify-center shadow-lg transition-all cursor-pointer backdrop-blur-md active:scale-95"
-              title="Zoom In"
-              aria-label="Zoom In"
-            >
-              <Plus className="w-4 h-4" />
-            </button>
-
-            {/* Zoom Out */}
-            <button
-              type="button"
-              onClick={() => mapInstanceRef.current?.zoomOut()}
-              className="w-9 h-9 rounded-xl bg-gov-forest/95 hover:bg-gov-green text-slate-300 hover:text-white border border-emerald-800 flex items-center justify-center shadow-lg transition-all cursor-pointer backdrop-blur-md active:scale-95"
-              title="Zoom Out"
-              aria-label="Zoom Out"
-            >
-              <Minus className="w-4 h-4" />
-            </button>
-
-            {/* Reset View */}
-            <button
-              type="button"
-              onClick={handleResetView}
-              className="w-9 h-9 rounded-xl bg-gov-forest/95 hover:bg-gov-green text-slate-300 hover:text-emerald-400 border border-emerald-800 flex items-center justify-center shadow-lg transition-all cursor-pointer backdrop-blur-md active:scale-95 group"
-              title="Reset View: Center & view all 15 Silago barangays"
-              aria-label="Reset View"
-            >
-              <RotateCcw className="w-4 h-4 group-hover:-rotate-45 transition-transform duration-200" />
-            </button>
-
-            {/* Draw Boundary */}
-            {isAuthorized && <button
-              type="button"
-              onClick={handleToggleDrawBoundary}
-              className={`w-9 h-9 rounded-xl flex items-center justify-center shadow-lg transition-all cursor-pointer backdrop-blur-md active:scale-95 ${
-                activeTool === 'draw_boundary' || activeTool === 'draw_polygon'
-                  ? 'bg-emerald-600 text-white border-emerald-500 ring-2 ring-emerald-400/40'
-                  : 'bg-gov-forest/95 hover:bg-gov-green text-slate-300 hover:text-white border border-emerald-800'
-              }`}
-              title="Draw Boundary: Click points on the map to define new farm parcel boundaries"
-              aria-label="Draw Boundary"
-            >
-              <PenTool className="w-4 h-4" />
-            </button>}
-
-            {/* Colors */}
-            <button
-              type="button"
-              onClick={() => {
-                if (customizerBarangay) {
-                  setCustomizerBarangay(null);
-                } else {
-                  const targetName = selectedBarangay !== 'ALL' ? selectedBarangay : 'Laguma';
-                  const targetFeature = findSilagoBarangayFeature(targetName) || SILAGO_OFFICIAL_GEOJSON.features[0];
-                  setCustomizerBarangay({
-                    name: targetFeature?.properties?.name || targetName,
-                    zone: targetFeature?.properties?.zone,
-                    terrain: targetFeature?.properties?.terrain,
-                    center: targetFeature?.properties?.center,
-                    areaHa: targetFeature?.properties?.areaHa
-                  });
-                }
-              }}
-              className={`w-9 h-9 rounded-xl flex items-center justify-center shadow-lg transition-all cursor-pointer backdrop-blur-md active:scale-95 ${
-                customizerBarangay
-                  ? 'bg-emerald-600 text-white border-emerald-500 ring-2 ring-emerald-400/40'
-                  : 'bg-gov-forest/95 hover:bg-gov-green text-slate-300 hover:text-white border border-emerald-800'
-              }`}
-              title="Colors: Customize Barangay Boundary Colors & Fill Opacity"
-              aria-label="Colors"
-            >
-              <Palette className="w-4 h-4" />
-            </button>
-
-            {/* Farmers Directory */}
-            <button
-              type="button"
-              onClick={() => setIsFarmerListOpen(!isFarmerListOpen)}
-              className={`w-9 h-9 rounded-xl flex items-center justify-center shadow-lg transition-all cursor-pointer backdrop-blur-md active:scale-95 relative ${
-                isFarmerListOpen
-                  ? 'bg-blue-600 text-white border-blue-500 ring-2 ring-blue-400/40'
-                  : 'bg-gov-forest/95 hover:bg-gov-green text-slate-300 hover:text-white border border-emerald-800'
-              }`}
-              title={isFarmerListOpen ? 'Hide Farmers Directory' : 'Open Farmers Directory Carousel'}
-              aria-label="Farmers Directory"
-            >
-              <Users className="w-4 h-4" />
-              <span className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-emerald-500 text-white text-[9px] font-bold flex items-center justify-center">
-                {filteredParcels.length}
-              </span>
-            </button>
-
-            {/* Measure Distance */}
-            <button
-              type="button"
-              onClick={() => {
-                setActiveTool(activeTool === 'measure' ? 'none' : 'measure');
-                setMeasurePoints([]);
-                setDigitizerPoints([]);
-              }}
-              className={`w-9 h-9 rounded-xl flex items-center justify-center shadow-lg transition-all cursor-pointer backdrop-blur-md active:scale-95 ${
-                activeTool === 'measure'
-                  ? 'bg-amber-600 text-white border-amber-500 ring-2 ring-amber-400/40'
-                  : 'bg-gov-forest/95 hover:bg-gov-green text-slate-300 hover:text-white border border-emerald-800'
-              }`}
-              title="Measure Distance along irrigation canal or road"
-              aria-label="Measure Distance"
-            >
-              <Ruler className="w-4 h-4" />
-            </button>
-
-            {/* Fullscreen */}
-            <button
-              type="button"
-              onClick={toggleFullscreen}
-              className="w-9 h-9 rounded-xl bg-gov-forest/95 hover:bg-gov-green text-slate-300 hover:text-white border border-emerald-800 flex items-center justify-center shadow-lg transition-all cursor-pointer backdrop-blur-md active:scale-95"
-              title={isFullscreen ? 'Exit Fullscreen' : 'View Fullscreen GIS Map'}
-              aria-label="Toggle Fullscreen"
-            >
-              {isFullscreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
-            </button>
+          {/* Moving around the map */}
+          <div className="absolute left-3 top-32 z-400 flex flex-col overflow-hidden rounded-lg border border-gov-line bg-white shadow-md pointer-events-auto sm:top-28 lg:top-16">
+            {([
+              ['Zoom in', Plus, () => mapInstanceRef.current?.zoomIn()],
+              ['Zoom out', Minus, () => mapInstanceRef.current?.zoomOut()],
+              ['Show all of Silago', RotateCcw, handleResetView],
+              [isFullscreen ? 'Leave full screen' : 'Full screen', isFullscreen ? Minimize2 : Maximize2, toggleFullscreen]
+            ] as [string, typeof Plus, () => void][]).map(([name, Icon, run]) => <button key={name} type="button" title={name} aria-label={name} onClick={run} className="flex h-10 w-10 cursor-pointer items-center justify-center border-b border-gov-line text-gov-ink last:border-b-0 hover:bg-gov-green-soft"><Icon className="h-4 w-4" /></button>)}
           </div>
 
             {/* LEAFLET MAP ELEMENT */}
@@ -2334,51 +2208,51 @@ export const MapView: React.FC<MapViewProps> = ({
 
             {/* GIS MAP LEGEND (Bottom Right Floating Card, Matching Picture 2) */}
             {showMapLegend ? (
-              <div className="absolute bottom-6 right-3.5 z-400 w-64 rounded-xl border border-emerald-800 bg-gov-forest p-3.5 text-white shadow-2xl backdrop-blur-md pointer-events-auto animate-in fade-in duration-150">
-                <div className="flex items-center justify-between border-b border-emerald-800 pb-2 mb-2.5">
+              <div className="absolute bottom-6 right-3.5 z-400 w-56 rounded-xl border border-gov-line bg-white p-3 text-gov-ink shadow-lg pointer-events-auto animate-in fade-in duration-150">
+                <div className="flex items-center justify-between border-b border-gov-line pb-2 mb-2.5">
                   <div className="flex items-center gap-1.5">
-                    <MapIcon className="w-3.5 h-3.5 text-emerald-400" />
-                    <span className="text-xs font-bold text-white">
+                    <MapIcon className="w-3.5 h-3.5 text-gov-green" />
+                    <span className="text-xs font-bold">
                       What the colors mean
                     </span>
                   </div>
                   <button
                     type="button"
                     onClick={() => setShowMapLegend(false)}
-                    className="text-slate-400 hover:text-white p-0.5 rounded cursor-pointer"
+                    className="text-gov-muted hover:text-gov-ink p-0.5 rounded cursor-pointer"
                     title="Hide legend"
                   >
                     <X className="w-3 h-3" />
                   </button>
                 </div>
 
-                {mapLayer && <div aria-label="Colors on the map" className="mb-3 space-y-1.5 border-b border-emerald-800 pb-3 text-xs"><strong className="block">{MAP_LAYERS[mapLayer]}</strong>{layerError ? <p role="alert">{layerError}</p> : !layerColors ? <p role="status">Loading…</p> : layerLegend.map(([label, group]) => <div key={label} className="flex items-center gap-2"><span className="h-3 w-3 shrink-0 rounded-full border border-white" style={{ background: group.color }} />{label} ({group.count})</div>)}{LAYER_NOTE[mapLayer] && <p className="text-slate-300">{LAYER_NOTE[mapLayer]}</p>}</div>}
-                <div className="space-y-2 text-[11px] text-slate-300">
+                {mapLayer && <div aria-label="Colors on the map" className="mb-3 space-y-1.5 border-b border-gov-line pb-3 text-xs"><strong className="block">{MAP_LAYERS[mapLayer]}</strong>{layerError ? <p role="alert">{layerError}</p> : !layerColors ? <p role="status">Loading…</p> : layerLegend.map(([label, group]) => <div key={label} className="flex items-center gap-2"><span className="h-3 w-3 shrink-0 rounded-full border border-white" style={{ background: group.color }} />{label} ({group.count})</div>)}{LAYER_NOTE[mapLayer] && <p className="text-gov-muted">{LAYER_NOTE[mapLayer]}</p>}</div>}
+                <div className="space-y-2 text-xs text-gov-muted">
                   <div className="flex items-center gap-2.5">
                     <span className="w-3.5 h-3 rounded-xs border border-emerald-400 bg-emerald-500/30 shrink-0" />
-                    <span>Barangay boundary</span>
+                    <span>Barangay border</span>
                   </div>
 
                   <div className="flex items-center gap-2.5">
                     <span className="w-3 h-3 rounded-full bg-emerald-500 border border-white shrink-0 shadow" />
-                    <span>Rice Farm Lot (GPS Pin)</span>
+                    <span>Rice farm</span>
                   </div>
 
                   <div className="flex items-center gap-2.5">
                     <span className="w-3 h-3 rounded-full bg-blue-500 border border-white shrink-0 shadow" />
-                    <span>Farmer location</span>
+                    <span>Farmer</span>
                   </div>
 
                   <div className="flex items-center gap-2.5">
                     <span className="w-3 h-3 rounded-full bg-amber-400 border border-white shrink-0 shadow" />
-                    <span>Irrigation and office places</span>
+                    <span>Landmark</span>
                   </div>
 
                   {mapDisplayMode !== 'markers' && (
-                    <div className="pt-2 border-t border-emerald-800 text-[10px] space-y-1">
-                      <div className="text-slate-400 flex justify-between">
-                        <span>Heatmap: {heatMetric}</span>
-                        <span className="text-emerald-400 font-medium">Low → High</span>
+                    <div className="pt-2 border-t border-gov-line text-xs space-y-1">
+                      <div className="text-gov-muted flex justify-between">
+                        <span>Heatmap</span>
+                        <span className="text-gov-green font-medium">Low → High</span>
                       </div>
                       <div className="h-1.5 w-full rounded-full bg-gradient-to-r from-emerald-500 via-amber-400 to-red-600" />
                     </div>
@@ -2389,11 +2263,11 @@ export const MapView: React.FC<MapViewProps> = ({
               <button
                 type="button"
                 onClick={() => setShowMapLegend(true)}
-                className="absolute bottom-6 right-3.5 z-400 px-3 py-1.5 rounded-xl border border-emerald-800 bg-gov-forest/95 hover:bg-gov-green text-slate-200 hover:text-white text-[11px] font-bold shadow-xl backdrop-blur-md flex items-center gap-1.5 cursor-pointer pointer-events-auto"
-                title="Show GIS Map Legend"
+                className="absolute bottom-6 right-3.5 z-400 px-3 py-1.5 rounded-xl border border-gov-line bg-white hover:bg-gov-green-soft text-gov-muted hover:text-gov-ink text-xs font-bold shadow-xl backdrop-blur-md flex items-center gap-1.5 cursor-pointer pointer-events-auto"
+                title="What the colors mean"
               >
-                <MapIcon className="w-3.5 h-3.5 text-emerald-400" />
-                <span>Legend</span>
+                <MapIcon className="w-3.5 h-3.5 text-gov-green" />
+                <span>What the colors mean</span>
               </button>
             )}
 

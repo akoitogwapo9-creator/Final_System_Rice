@@ -342,9 +342,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
       {/* Primary KPI Summary Strip */}
       <OfficeKpiStrip items={kpiItems} animate />
+      <BarangayField plants={plants} selected={selectedBarangay} onSelect={(name) => setSelectedBarangay(selectedBarangay === name ? 'ALL' : name)} />
       <OfficeTasks parcels={visibleParcels} programs={subsidyPrograms} onNavigate={onNavigateToTab} />
       <StartHere isAdmin onNavigate={onNavigateToTab} onRegister={permissions.canAddParcels ? onOpenAddParcel : undefined} onPlanting={permissions.canAddParcels ? onOpenCropPlanting : undefined} />
-      <BarangayField plants={plants} selected={selectedBarangay} onSelect={(name) => setSelectedBarangay(selectedBarangay === name ? 'ALL' : name)} />
       {/* Official Harvest Schedule Table */}
       <OfficePanel
         title="Harvest schedule"

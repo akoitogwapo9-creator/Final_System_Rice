@@ -278,6 +278,9 @@ try {
     page.off('request', note);
     await fits('Map');
     await shot('map');
+    // The tools have names, and only one menu is open at a time.
+    await page.getByRole('button', { name: 'Filters', exact: true }).click(); await page.getByLabel('Map background').and(page.locator('select')).waitFor(); await fits('Map filters'); await shot('map-filters'); await page.getByRole('button', { name: 'Tools', exact: true }).click(); assert.equal(await page.getByLabel('Color the farms by').count(), 0); await shot('map-tools');
+    await page.getByRole('button', { name: 'Measure a distance' }).click(); await page.getByRole('button', { name: 'Tools', exact: true }).click(); await page.getByRole('button', { name: 'Stop measuring' }).click(); await page.getByRole('button', { name: 'Street', exact: true }).click(); assert.equal(await page.getByRole('button', { name: 'Street', exact: true }).getAttribute('aria-pressed'), 'true'); await page.getByRole('button', { name: 'Satellite', exact: true }).click();
     // One button starts a registration, and the place is chosen on the map.
     await page.getByRole('button', { name: 'Register a farm', exact: true }).click();
     await page.getByText('Click anywhere on the map to pin and select farm location').waitFor();
@@ -347,7 +350,7 @@ try {
     await fits('Saved analyses');
     await shot('forecast-saved');
     // Registration asks for the name first, without repeated N/A boxes or a chat button over the form.
-    await page.getByRole('button', { name: 'Register a farmer or a farm' }).click();
+    await page.locator('details', { hasText: 'What do you want to do?' }).evaluate(node => { node.open = true; }); await page.getByRole('button', { name: 'Register a farmer or a farm' }).click();
     await page.getByPlaceholder('e.g. ALAS').waitFor();
     assert.equal(await page.getByRole('checkbox', { name: /N\/A/ }).count(), 0, 'Optional fields still ask for N/A');
     const top = async field => (await page.locator('[data-registration="' + field + '"]').boundingBox()).y;
@@ -404,7 +407,7 @@ try {
     await shot('register-farm');
     await page.getByRole('button', { name: 'Close form' }).click();
     // Planting: one search, the farm's own details filled in, then a clear next step.
-    await page.getByRole('button', { name: 'Record what was planted' }).click();
+    await page.locator('details', { hasText: 'What do you want to do?' }).evaluate(node => { node.open = true; }); await page.getByRole('button', { name: 'Record what was planted' }).click();
     const planting = page.locator('.easy-form');
     // The farms and the crop fields are on screen before anything is typed.
     await planting.getByRole('heading', { name: 'Crop registry' }).waitFor();
@@ -471,7 +474,7 @@ try {
     await page.getByText('Farmers already received from it, so it cannot be deleted.', { exact: false }).waitFor();
     // The list opens only after Prioritize, here or on its own page.
     await open('Dashboard'); await unfold('Harvest forecast and crop analysis');
-    await page.getByRole('button', { name: 'Decide who goes first' }).click();
+    await page.locator('details', { hasText: 'What do you want to do?' }).evaluate(node => { node.open = true; }); await page.getByRole('button', { name: 'Decide who goes first' }).click();
     await page.getByRole('button', { name: 'Prioritize', exact: true }).waitFor();
     assert.equal(await page.getByRole('heading', { name: 'Farmers in order of need' }).count(), 0, 'The list shows before Prioritize');
     await shot('prioritize-start');
