@@ -72,14 +72,14 @@ export function FarmerAidDialog({ parcel, onClose, onGive, onAdd, onChanged }: {
       {failed ? <p role="alert" className="text-sm text-red-800">The signed releases could not be loaded. Check the connection before giving anything.</p> :
         !releases ? <p role="status" className="text-sm">Loading what was received…</p> :
         <section aria-label="Received"><h3 className="font-bold">{rows.length ? `Received ${rows.length} ${rows.length === 1 ? 'time' : 'times'}` : 'Has not received anything yet'}</h3>
-          {rows.length > 0 && <div className="mt-2 overflow-x-auto"><table className="w-full min-w-[520px] text-left text-sm">
+          {rows.length > 0 && <div className="mt-2 overflow-x-auto"><table className="stack-table w-full min-w-[520px] text-left text-sm">
             <thead className="bg-slate-100"><tr>{['Date', 'What was given', 'Receipt', ...(isAdmin ? [''] : [])].map((name) => <th key={name} scope="col" className="p-3">{name || <span className="sr-only">Action</span>}</th>)}</tr></thead>
             <tbody>{rows.map((entry) => { const release = signed.get(entry.id); return <tr key={entry.id} className="border-b border-gov-line align-top">
               <td className="whitespace-nowrap p-3 tabular-nums">{dayText(entry.date) || 'No date'}</td>
               <td className="p-3"><strong>{entry.item}</strong>{entry.quantity && `, ${entry.quantity}`}<span className="block text-gov-muted">{subsidyPrograms.find((program) => program.id === entry.programId)?.title || entry.category}</span>
                 {entry.person !== parcel && <span className="block text-amber-900">Under the record in {entry.person.barangay}</span>}</td>
               <td className="p-3">{entry.receipt || 'None recorded'}{release?.recipient && release.recipient !== parcel.raiserName && <span className="block text-gov-muted">Received by {release.recipient}</span>}{release?.recorded_by && <span className="block text-gov-muted">Recorded by {release.recorded_by}</span>}</td>
-              {isAdmin && <td className="p-3 text-right"><DeleteRecord about={`${entry.item}, ${entry.date || 'no date'}`} signed={signed.has(entry.id)} onDelete={(why) => remove(entry.id, why)} /></td>}
+              {isAdmin && <td className="p-3 text-right"><DeleteRecord about={`${entry.item}, ${dayText(entry.date) || 'no date'}`} signed={signed.has(entry.id)} onDelete={(why) => remove(entry.id, why)} /></td>}
             </tr>; })}</tbody></table></div>}
           {!isAdmin && <p className="mt-2 text-sm text-gov-muted">Older manual records are kept by the MAO.</p>}</section>}
       {!parcel.isArchived && (onGive || onAdd) && <div className="flex flex-wrap gap-2">
@@ -104,17 +104,16 @@ export function AidFarmersTable({ parcels, lines, onOpen }: { parcels: FarmParce
   const visible = views.find(([value]) => value === view)![2];
   return <section aria-label="All farmers" className="overflow-hidden rounded-lg border border-gov-line bg-white">
     <div className="space-y-3 border-b border-gov-line p-4">
-      <p className="text-sm">Click a farmer to see everything that farmer received.</p>
       <div className="flex flex-wrap gap-2" role="group" aria-label="Filter farmers">{views.map(([value, name, list]) => <button key={value} type="button" aria-pressed={view === value} onClick={() => { setView(value); setShown(PAGE); }} className={`gov-btn ${view === value ? 'gov-btn-primary' : 'gov-btn-secondary'}`}>{name} {list.length}</button>)}</div>
       <div className="grid max-w-2xl gap-3 sm:grid-cols-2"><label className="block text-sm font-semibold">Find a farmer<input type="search" value={query} onChange={(event) => { setQuery(event.target.value); setShown(PAGE); }} className={field} /></label>
         <label className="block text-sm font-semibold">Barangay<select value={barangay} onChange={(event) => { setBarangay(event.target.value); setShown(PAGE); }} className={field}><option value="">All barangays</option>{places.map((name) => <option key={name}>{name}</option>)}</select></label></div>
     </div>
-    {!visible.length ? <p className="p-4 text-sm">No farmer matches. Clear the search or choose Everyone.</p> : <div className="overflow-x-auto"><table className="w-full min-w-[680px] text-left text-sm">
+    {!visible.length ? <p className="p-4 text-sm">No farmer matches. Clear the search or choose Everyone.</p> : <div className="overflow-x-auto"><table className="stack-table w-full min-w-[680px] text-left text-sm">
       <thead className="bg-slate-100"><tr>{['Farmer', 'Seed', 'Fertilizer', 'Pesticide', 'Input pack or cash', 'Times'].map((name) => <th key={name} scope="col" className="p-3">{name}</th>)}</tr></thead>
       <tbody>{visible.slice(0, shown).map((row) => <tr key={row.key} onClick={() => row.parcel && onOpen(row.parcel)} className={`border-t border-gov-line align-top ${row.parcel ? 'cursor-pointer hover:bg-gov-green-soft' : ''}`}>
         <td className="p-3">{row.parcel ? <button type="button" className="cursor-pointer text-left font-bold text-gov-green underline">{row.name}</button> : <strong>{row.name}</strong>}<span className="block text-gov-muted">{row.barangay}{!row.listed && ', no longer in the active list'}</span></td>
-        <td className="p-3"><Got line={row.seed} /></td><td className="p-3"><Got line={row.fertilizer} /></td><td className="p-3">{row.pesticide ? <Got line={row.pesticide} /> : <span className="text-gov-muted">None</span>}</td><td className="p-3">{row.other ? <Got line={row.other} /> : <span className="text-gov-muted">None</span>}</td>
-        <td className="p-3 text-lg font-bold tabular-nums">{row.count}</td></tr>)}</tbody></table></div>}
+        <td data-label="Seed" className="p-3"><Got line={row.seed} /></td><td data-label="Fertilizer" className="p-3"><Got line={row.fertilizer} /></td><td data-label="Pesticide" className="p-3">{row.pesticide ? <Got line={row.pesticide} /> : <span className="text-gov-muted">None</span>}</td><td data-label="Input pack or cash" className="p-3">{row.other ? <Got line={row.other} /> : <span className="text-gov-muted">None</span>}</td>
+        <td data-label="Times" className="p-3 font-bold md:text-lg tabular-nums">{row.count}</td></tr>)}</tbody></table></div>}
     {visible.length > shown && <button type="button" className="gov-btn gov-btn-secondary m-4" onClick={() => setShown(shown + PAGE)}>Show more ({visible.length - shown} left)</button>}
   </section>;
 }
@@ -125,8 +124,8 @@ export function DeletedRecords({ version }: { version: number }) {
   useEffect(() => { let active = true; void loadCancelled().then((list) => { if (active) setRows(list); }).catch(() => {}); return () => { active = false; }; }, [version]);
   if (!rows.length) return null;
   return <details className="rounded-lg border border-gov-line bg-white text-sm"><summary className="cursor-pointer px-4 py-3 font-semibold text-gov-green">Deleted records ({rows.length})</summary>
-    <div className="overflow-x-auto border-t border-gov-line"><table className="w-full min-w-[640px] text-left"><thead className="bg-slate-100"><tr>{['Deleted on', 'Record', 'Why', 'Deleted by'].map((name) => <th key={name} scope="col" className="p-3">{name}</th>)}</tr></thead>
-      <tbody>{rows.map(({ id, entry, reason, cancelled_at, cancelled_by }) => <tr key={id} className="border-t border-gov-line align-top"><td className="whitespace-nowrap p-3">{releaseDate(cancelled_at)}</td>
-        <td className="p-3"><strong>{entry.entry_type === 'Restock' ? 'Delivery' : entry.farmer_name}</strong><span className="block text-gov-muted">{entry.entry_type === 'Request' && 'Request, '}{entry.item}, {entry.quantity} {entry.unit}, {releaseDate(entry.recorded_at)}{entry.acknowledgment && `, receipt ${entry.acknowledgment}`}</span></td>
-        <td className="p-3">{reason}</td><td className="p-3">{cancelled_by}</td></tr>)}</tbody></table></div></details>;
+    <div className="overflow-x-auto border-t border-gov-line"><table className="stack-table w-full min-w-[640px] text-left"><thead className="bg-slate-100"><tr>{['Deleted on', 'Record', 'Why', 'Deleted by'].map((name) => <th key={name} scope="col" className="p-3">{name}</th>)}</tr></thead>
+      <tbody>{rows.map(({ id, entry, reason, cancelled_at, cancelled_by }) => <tr key={id} className="border-t border-gov-line align-top"><td data-label="Deleted on" className="whitespace-nowrap p-3">{dayText(releaseDate(cancelled_at))}</td>
+        <td className="p-3"><strong>{entry.entry_type === 'Restock' ? 'Delivery' : entry.farmer_name}</strong><span className="block text-gov-muted">{entry.entry_type === 'Request' && 'Request, '}{entry.item}, {entry.quantity} {entry.unit}, {dayText(releaseDate(entry.recorded_at))}{entry.acknowledgment && `, receipt ${entry.acknowledgment}`}</span></td>
+        <td data-label="Why" className="p-3">{reason}</td><td data-label="Deleted by" className="p-3">{cancelled_by}</td></tr>)}</tbody></table></div></details>;
 }

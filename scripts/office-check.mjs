@@ -640,7 +640,7 @@ try {
     await repeats.getByRole('button', { name: /^Delete / }).first().waitFor();
     await fits('Duplicates');
     await shot('duplicates');
-    await repeats.getByRole('button', { name: 'Minimize' }).click();
+    await repeats.getByRole('button', { name: 'Hide duplicates' }).click();
     assert.equal(await repeats.getByRole('listitem').count(), 0, 'The duplicates are not minimized');
     await repeats.getByRole('button', { name: 'Show duplicates' }).click();
     // Every farmer is in one table, and one click opens the history.

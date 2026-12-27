@@ -2,7 +2,7 @@ import { useDeferredValue, useEffect, useMemo, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
 import { Download } from 'lucide-react';
 import { useApp } from '../context/AppContext';
-import { matchesWords, rankBeneficiaries, releaseDate } from '../data/aidPriority';
+import { matchesWords, rankBeneficiaries, releaseDate, dayText } from '../data/aidPriority';
 import { BARANGAYS, getBarangayLabel, getBarangayPublicSector, getBarangayZone, matchBarangay } from '../data/barangays';
 import { analyseFarm, limitsOf, NOT_ENOUGH, pestReports, REFERENCES, sacksOf, seedPlan, stockFor } from '../data/cropAnalysis';
 import type { FarmAnalysis } from '../data/cropAnalysis';
@@ -251,7 +251,7 @@ function OneFarm({ analysis, sackKg, tested, stock, busy, onSave, onChange, save
     <details className={box}><summary className="cursor-pointer text-base font-bold text-gov-green">Compare Recommendations</summary>{compare}</details>
     <details className={box}><summary className="cursor-pointer text-base font-bold text-gov-green">Assistance for this farmer</summary>{assistance}</details>
     <div className="flex flex-wrap items-center gap-4"><button type="button" className="gov-btn gov-btn-primary min-h-11" disabled={!!busy || !canSave} onClick={onSave}>{busy === 'save' ? 'Saving…' : 'Save for review'}</button>
-      <p>{!canSave ? 'Only the administrator can save an analysis.' : saved ? <>Last saved {releaseDate(saved.created_at)}: <strong>{statusName[saved.status]}</strong></> : <>Prediction status: <strong>not saved yet</strong></>}</p></div>
+      <p>{!canSave ? 'Only the administrator can save an analysis.' : saved ? <>Last saved {dayText(releaseDate(saved.created_at))}: <strong>{statusName[saved.status]}</strong></> : <>Prediction status: <strong>not saved yet</strong></>}</p></div>
   </div>;
 }
 
@@ -301,7 +301,7 @@ function SavedList({ rows, ready, parcels, onReview, busy }: { rows: SavedAnalys
     {done.length > 0 && <p>{many(done.length, 'saved estimate has', 'saved estimates have')} a final harvest. The average difference is {num(done.reduce((sum, value) => sum + value, 0) / done.length)} MT per farm.</p>}
     {!shown.length ? <p>{rows.length ? 'Nothing matches this search.' : 'Nothing saved yet. Open Check one farm, then click Save for review.'}</p> : <div className="overflow-x-auto"><table aria-label="Saved analyses" className="w-full min-w-[860px] text-left"><thead><tr className="border-b border-gov-line">{['Farmer', 'Estimate', 'Recommended', 'Final harvest', 'Status', ''].map((name) => <th key={name} scope="col" className="py-2 pr-3">{name || <span className="sr-only">Action</span>}</th>)}</tr></thead><tbody>{shown.slice(0, 100).flatMap((row) => {
       const result = outcome(row, parcels);
-      return [<tr key={row.id} className="border-b border-gov-line align-top"><td className="py-3 pr-3"><strong>{row.farmer_name}</strong><span className="block text-gov-muted">{row.barangay}, {row.season}. Saved {releaseDate(row.created_at)} by {row.created_name}</span></td><td className="py-3 pr-3 tabular-nums">{row.estimated_mt === null ? 'Not enough data' : <>{num(Number(row.estimated_mt))} MT<span className="block">{whole(Number(row.sacks))} sacks</span></>}<span className="block text-gov-muted">{many(row.records_used, 'record')}</span></td>
+      return [<tr key={row.id} className="border-b border-gov-line align-top"><td className="py-3 pr-3"><strong>{row.farmer_name}</strong><span className="block text-gov-muted">{row.barangay}, {row.season}. Saved {dayText(releaseDate(row.created_at))} by {row.created_name}</span></td><td className="py-3 pr-3 tabular-nums">{row.estimated_mt === null ? 'Not enough data' : <>{num(Number(row.estimated_mt))} MT<span className="block">{whole(Number(row.sacks))} sacks</span></>}<span className="block text-gov-muted">{many(row.records_used, 'record')}</span></td>
         <td className="max-w-xs py-3 pr-3">{row.seed || 'Seed: ask the officer'}<span className="block text-gov-muted">{row.fertilizer}</span></td><td className="py-3 pr-3 tabular-nums">{!result ? 'Not harvested yet' : result.damaged ? 'Crop damaged' : <>{num(result.actual)} MT{result.error !== null && <span className="block text-gov-muted">{result.error >= 0 ? '+' : ''}{num(result.error)} MT from the estimate</span>}</>}</td>
         <td className="py-3 pr-3"><strong>{statusName[row.status]}</strong>{row.reviewed_by && <span className="block text-gov-muted">by {row.reviewed_by}</span>}{row.review_note && <span className="block">{row.review_note}</span>}</td><td className="py-3 text-right"><button type="button" aria-expanded={open === row.id} aria-label={`Review ${row.farmer_name}`} className="gov-btn gov-btn-secondary" onClick={() => setOpen(open === row.id ? '' : row.id)}>Review</button></td></tr>,
         ...(open === row.id ? [<tr key={row.id + 'review'}><td colSpan={6} className="bg-gov-canvas p-4"><form onSubmit={(event: FormEvent<HTMLFormElement>) => { event.preventDefault(); const data = new FormData(event.currentTarget, (event.nativeEvent as SubmitEvent).submitter); void onReview(row.id, data.get('status') as SavedAnalysis['status'], String(data.get('note') || '').trim()).then(() => setOpen('')); }}>

@@ -262,7 +262,7 @@ export function OfficeDistributionView({ onOpen, target, section = 'release' }: 
     if (!entry.item || !Number.isFinite(entry.quantity) || entry.quantity <= 0 || (entryType !== 'Restock' && (!parcel || !entry.season))) {
       setError('Fill in the farm, item, quantity and season first.'); return;
     }
-    if (asked) { setError(`${chosen?.raiserName} already has a ${delivery.category.toLowerCase()} request from ${releaseDate(asked.entry.recorded_at)}. It is still waiting.`); return; }
+    if (asked) { setError(`${chosen?.raiserName} already has a ${delivery.category.toLowerCase()} request from ${dayText(releaseDate(asked.entry.recorded_at))}. It is still waiting.`); return; }
     if (release) {
       const problem = !navigator.onLine ? 'You are offline. A release can only be saved with an internet connection, so the past records can be checked.' :
         settle ? settle : blocked ? 'This farmer already received this input. It cannot be saved again.' :
@@ -388,8 +388,8 @@ export function OfficeDistributionView({ onOpen, target, section = 'release' }: 
     {section === 'release' && release && !chosen && loaded && requests.length > 0 && <section aria-labelledby="requests-title" className="overflow-hidden rounded-lg border border-gov-line bg-white">
       <div className="border-b border-gov-line p-4"><h2 id="requests-title" className="text-lg font-bold">Requests waiting for an answer ({requests.length})</h2><p className="text-sm text-gov-muted">Oldest first. A request leaves this list when the farmer receives the item.</p></div>
       <ul className="max-h-96 divide-y divide-gov-line overflow-auto">{requests.map(({ entry, parcel: farm, received: got }) => { const open = programFor(entry.category, farm.barangay); return <li key={entry.id} className="flex flex-wrap items-center justify-between gap-3 p-4 text-sm">
-        <span><strong className="text-base">{farm.raiserName}</strong><span className="block text-gov-muted">{farm.barangay}, asked on {releaseDate(entry.recorded_at)}</span><span className="mt-1 block">{entry.item}, {amountText(entry.quantity, entry.unit)}</span>
-          {got ? <span className="block font-semibold text-amber-900">Already received {got.item} this season, on {releaseDate(got.recorded_at)}</span> : !open && <span className="block font-semibold text-amber-900">No open program for {entry.category.toLowerCase()} yet</span>}</span>
+        <span><strong className="text-base">{farm.raiserName}</strong><span className="block text-gov-muted">{farm.barangay}, asked on {dayText(releaseDate(entry.recorded_at))}</span><span className="mt-1 block">{entry.item}, {amountText(entry.quantity, entry.unit)}</span>
+          {got ? <span className="block font-semibold text-amber-900">Already received {got.item} this season, on {dayText(releaseDate(got.recorded_at))}</span> : !open && <span className="block font-semibold text-amber-900">No open program for {entry.category.toLowerCase()} yet</span>}</span>
         {open && <button type="button" className={`gov-btn ${got ? 'gov-btn-secondary' : 'gov-btn-primary'}`} onClick={() => { if (managed) { setProgram(open.id); setFocus(farm.tagNumber); return; } choose(farmerKey(farm)); setProgram(open.id); setParcelId(farm.tagNumber); setBasis(got ? '' : reasons[3]); }}>{got ? 'Check' : 'Give now'}</button>}
         {isAdmin && <DeleteRecord about={`the request of ${farm.raiserName}`} signed onDelete={(why) => removeEntry(entry.id, why)} />}</li>; })}</ul>
     </section>}
@@ -414,7 +414,7 @@ export function OfficeDistributionView({ onOpen, target, section = 'release' }: 
         {twins.length > 0 && <div role="alert" className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950"><strong className="block">This person may be registered twice.</strong>
           Also in the list as {twins.map((entry) => `${entry.raiserName}, ${entry.barangay} (${entry.tagNumber})`).join('; ')}. What either record received counts for both.</div>}
         {!loading && loaded && thisSeason.some(({ entry }) => entry) && <dl aria-label="This season" className="grid gap-3 text-sm sm:grid-cols-2">{thisSeason.map(({ kind, entry }) => <div key={kind} className="border-l-4 pl-3" style={{ borderColor: entry ? '#b45309' : '#15803d' }}><dt className="font-semibold">{kind}, {season}</dt>
-          <dd>{entry ? `Received ${entry.item}, ${amountText(entry.quantity, entry.unit)}, on ${releaseDate(entry.recorded_at)}` : 'Not yet received'}</dd></div>)}</dl>}
+          <dd>{entry ? `Received ${entry.item}, ${amountText(entry.quantity, entry.unit)}, on ${dayText(releaseDate(entry.recorded_at))}` : 'Not yet received'}</dd></div>)}</dl>}
         {loading ? <p role="status" className="text-sm">Checking past assistance…</p> : <div role="status" className={`rounded-lg border p-3 text-sm ${recent.length ? 'border-amber-300 bg-amber-50 text-amber-950' : 'border-emerald-200 bg-emerald-50 text-emerald-950'}`}>
           <strong>{recent.length ? 'Received in the last 6 months' : received.length ? 'Nothing received in the last 6 months' : 'No assistance recorded for this farmer'}</strong>
           {recent.length > 0 && <ul className="mt-1 list-disc pl-5">{recent.map((entry) => <li key={entry.id}>{entry.item}{entry.quantity && ', ' + entry.quantity}, {dayText(entry.date) || 'no date'}{entry.receipt && ', receipt ' + entry.receipt}</li>)}</ul>}
@@ -445,7 +445,7 @@ export function OfficeDistributionView({ onOpen, target, section = 'release' }: 
             </fieldset>
             {blocked ? <div role="alert" className="rounded-lg border border-red-300 bg-red-50 p-4 text-red-950">
               <strong className="block text-lg">{settle ? 'Settle this first.' : 'Stop. Do not give this again.'}</strong>
-              {settle ? <>{settle}{isAdmin ? <button type="button" className="gov-btn gov-btn-secondary mt-3 block" onClick={() => { try { sessionStorage.setItem('silago_prioritize', program!.id); } catch {} onOpen('aid_priority'); }}>Open the priority list</button> : ' Ask the Central Admin.'}</> : duplicate ? 'This farmer already received this input under this program.' : twinRelease ? `${twinRelease.farmer_name}, ${twinRelease.barangay} looks like the same person and already received ${twinRelease.item} on ${releaseDate(twinRelease.recorded_at)}.` : `This farmer already received ${sameSeason[0].item} this season from another program. Only the Central Admin can approve another release.`}
+              {settle ? <>{settle}{isAdmin ? <button type="button" className="gov-btn gov-btn-secondary mt-3 block" onClick={() => { try { sessionStorage.setItem('silago_prioritize', program!.id); } catch {} onOpen('aid_priority'); }}>Open the priority list</button> : ' Ask the Central Admin.'}</> : duplicate ? 'This farmer already received this input under this program.' : twinRelease ? `${twinRelease.farmer_name}, ${twinRelease.barangay} looks like the same person and already received ${twinRelease.item} on ${dayText(releaseDate(twinRelease.recorded_at))}.` : `This farmer already received ${sameSeason[0].item} this season from another program. Only the Central Admin can approve another release.`}
             </div> : program && (!inStock.length ? <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-950">No {program.category === 'Fertilizer' ? 'fertilizer' : program.category === 'Seedlings / Seeds' ? 'seed' : 'item'} is left in stock. {isAdmin ? 'Add the delivery in Stock first.' : 'Ask the MAO to add the delivery first.'}</p> :
               <div className="grid gap-4 sm:grid-cols-2">
                 <label className={label}>Item<select required value={item ? stockKey(item) : ''} onChange={(event) => { setItem(event.target.value); setAmount(null); }} className={field}>
@@ -478,7 +478,7 @@ export function OfficeDistributionView({ onOpen, target, section = 'release' }: 
       </> : <Step title="What is the farmer asking for?">
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">{itemFields}{quantityField()}{unitField}
           <label className={label}>Season<input name="season" required defaultValue={season} list="distribution-seasons" className={field} /><datalist id="distribution-seasons">{getParcelSeasonOptions([parcel]).map((season) => <option key={season} value={season} />)}</datalist></label></div>
-        {asked && <p className="mt-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-950">This farmer already asked for {asked.entry.item} on {releaseDate(asked.entry.recorded_at)}. That request is still waiting, so there is no need for another.</p>}
+        {asked && <p className="mt-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-950">This farmer already asked for {asked.entry.item} on {dayText(releaseDate(asked.entry.recorded_at))}. That request is still waiting, so there is no need for another.</p>}
         <button className="gov-btn gov-btn-primary mt-4 min-h-11" disabled={busy || !!asked}>{busy ? 'Saving…' : 'Save request'}</button>
       </Step>}
     </form>}

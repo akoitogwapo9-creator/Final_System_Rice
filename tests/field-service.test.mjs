@@ -57,5 +57,5 @@ test('stock alerts use the level that was set, and warn about old batches', () =
   const item = (over = {}) => ({ item: 'UREA', category: 'Fertilizer', unit: 'bag', quantity: 10, ...over }), log = [{ entry_type: 'Restock', item: 'UREA', category: 'Fertilizer', unit: 'bag', quantity: 40, batch_no: 'B1', expires_on: '2027-01-20' }];
   assert.equal(stockAlerts(item(), log, '2026-12-26').state, ''); assert.equal(stockAlerts(item({ low_at: 12 }), log, '2026-12-26').state, 'Running low'); assert.equal(stockAlerts(item({ quantity: 8 }), log, '2026-12-26').state, 'Running low');
   assert.equal(stockAlerts(item({ quantity: 8, low_at: 5 }), log, '2026-12-26').state, ''); assert.equal(stockAlerts(item({ quantity: 0 }), log, '2026-12-26').state, 'None left'); assert.equal(stockAlerts(item({ quantity: 0 }), log, '2026-12-26').expiring, undefined);
-  assert.match(stockAlerts(item(), log, '2026-12-26').expiring, /Batch B1 expires on 2027-01-20/); assert.match(stockAlerts(item(), log, '2027-02-01').expiring, /expired/); assert.equal(stockAlerts(item(), log, '2026-10-01').expiring, undefined);
+  assert.match(stockAlerts(item(), log, '2026-12-26').expiring, /Batch B1 expires on Jan 20, 2027/); assert.match(stockAlerts(item(), log, '2027-02-01').expiring, /expired/); assert.equal(stockAlerts(item(), log, '2026-10-01').expiring, undefined);
 });
