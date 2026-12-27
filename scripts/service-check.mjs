@@ -104,6 +104,14 @@ try {
   await enter();
   const openFarm = async (id) => { const row = page.locator('tr, li, article').filter({ hasText: id }).filter({ visible: true }).first(); await row.getByRole('button', { name: /Actions|More/i }).first().click(); await page.getByRole('menuitem', { name: 'View Details' }).click(); };
 
+  // The certificate says a farm was checked only when the office checked it.
+  if (!process.argv.includes('--details')) { await go('eartags'); await openFarm('TEST-3'); const says = page.locator('#printable-certificate-document');
+    await page.getByRole('region', { name: 'Farmer profile and land details' }).waitFor(); await page.waitForTimeout(400); await shot('record');
+    const mark = async (status) => { await page.getByLabel('parcel verification status').selectOption(status); await page.getByRole('button', { name: 'Save status' }).last().click(); await page.getByText('Verification saved.').waitFor(); };
+    await page.getByRole('button', { name: 'Certificate', exact: true }).click(); await says.getByText('was checked by the Municipal Agriculture Office', { exact: false }).waitFor(); await shot('certificate'); await page.getByRole('button', { name: 'Back to the record' }).click();
+    await mark('Pending Verification'); await page.getByRole('button', { name: 'Certificate', exact: true }).click(); await says.getByText('has not checked this farm yet', { exact: false }).waitFor(); await page.getByRole('button', { name: 'Back to the record' }).click();
+    await mark('Verified by MAO'); await fits('Farm record'); await page.getByRole('button', { name: 'Close', exact: true }).click(); }
+
   if (process.argv.includes('--details')) { page.setDefaultTimeout(9000); page.setDefaultNavigationTimeout(25000); // Sex, email, GPS, documents, rejection, water depth, pest and disease maps.
   const record = page.getByRole('region', { name: 'Farmer profile and land details' }), fact = (name) => record.locator('div').filter({ has: page.locator('dt', { hasText: new RegExp('^' + name + '$') }) }).last().locator('dd');
   await go('eartags'); await openFarm('TEST-3'); assert.equal(await fact('GPS Accuracy').innerText(), 'Not known'); await record.getByText(/not filled in yet/).click(); await record.getByText(/Sex.*Email.*Tenure/).waitFor(); assert.equal(await record.getByText('N/A', { exact: true }).count(), 0);

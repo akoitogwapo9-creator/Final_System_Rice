@@ -1,3 +1,4 @@
+import { dayText } from '../data/aidPriority';
 import { publishedLanding } from '../data/publicLanding';
 import { FairShare } from './FairShare';
 import { PopularRice } from './PopularRice';
@@ -178,7 +179,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
             <h2 className="font-serif font-bold text-2xl sm:text-3xl text-gov-ink tracking-tight mt-1">
               {t(landingPageConfig?.coverageTitle || 'All 15 Barangays of Silago')}
             </h2>
-            <p className="text-xs text-gov-muted mt-1">
+            <p className="text-sm text-gov-muted mt-1">
               {t('Explore the barangays by coastal or inland sector.')}
             </p>
           </div>
@@ -205,22 +206,17 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               >
                 {/* Top: Name & Dynamic Ecosystem Status Dot */}
                 <span className="flex items-start justify-between gap-2">
-                  <span className="font-semibold text-xs sm:text-sm text-gov-ink group-hover:text-gov-green transition">
+                  <span className="font-semibold text-base text-gov-ink">
                     {getBarangayLabel(b.name, barangayProfiles)}
-                    <span className="mt-1 block text-xs font-medium text-gov-muted">{t(getBarangayZone(b.name, barangayProfiles))}</span>
+                    <span className="mt-1 block text-sm font-normal text-gov-muted">{t(getBarangayZone(b.name, barangayProfiles))}</span>
                   </span>
                 </span>
 
-                {!!b.purokNames?.length && <details className="text-xs text-emerald-900">
+                {!!b.purokNames?.length && <details className="text-sm text-gov-green">
                   <summary className="cursor-pointer font-semibold">{t('View purok names')} ({b.purokNames.length})</summary>
                   <ul className="mt-2 list-disc pl-4 space-y-1">{b.purokNames.map(n=><li className="break-words" key={n}>{n}</li>)}</ul>
                 </details>}
-                {/* Bottom: Puroks & Dynamic Ecosystem Pill Badge */}
-                <span className="flex flex-wrap items-center justify-between gap-2 text-xs pt-2 border-t border-gov-line/60">
-                  <span className="text-gov-muted font-medium">
-                    {b.puroks > 0 && <>{b.puroks} {b.puroks === 1 || language === 'CEB' ? 'Purok' : 'Puroks'}</>}
-                  </span>
-                </span>
+                {b.puroks > 0 && !b.purokNames?.length && <span className="text-sm text-gov-muted">{b.puroks} {b.puroks === 1 || language === 'CEB' ? 'Purok' : 'Puroks'}</span>}
               </article>
             );
           })}
@@ -228,16 +224,14 @@ export const LandingPage: React.FC<LandingPageProps> = ({
       </section>
       ),
     laws: registryPreferences.showLegalRepository && (
-      <section id="legal-decrees-section" className="border-t border-slate-200/80 bg-white py-12 px-4 sm:px-6 w-full">
-        <div className="max-w-7xl mx-auto space-y-6">
+      <section id="legal-decrees-section" className="mx-auto w-full max-w-7xl px-4 py-10 sm:px-6">
+        <div className="space-y-6">
           <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
             <div>
-              <h2 className="font-serif font-black text-2xl sm:text-3xl text-[#173b2c] tracking-tight mt-1">
+              <h2 className="font-serif font-bold text-2xl sm:text-3xl text-gov-ink tracking-tight mt-1">
                 {t('Rice Legal Decrees & Ordinances')}
               </h2>
-              <p className="text-xs text-slate-500 mt-1 max-w-2xl">
-                {t("Enacted municipal ordinances, executive orders, Sangguniang Bayan resolutions, and DA mandates governing Silago's rice farms, irrigation buffers, and certified seed programs.")}
-              </p>
+              <p className="mt-1 max-w-2xl text-sm text-gov-muted">{t('Laws and ordinances about rice farming. Open one to read it.')}</p>
             </div>
 
             <div className="flex flex-wrap items-center gap-2.5">
@@ -247,8 +241,9 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                   type="text"
                   value={decreeQuery}
                   onChange={(e) => setDecreeQuery(e.target.value)}
+                  aria-label={t('Search ordinance or law...')}
                   placeholder={t('Search ordinance or law...')}
-                  className="pl-8 pr-3 py-2 w-56 rounded-xl border border-slate-200 bg-slate-50 text-xs text-slate-800 placeholder:text-slate-400 focus:bg-white focus:border-emerald-500 focus:outline-none"
+                  className="pl-9 pr-3 py-2.5 w-64 max-w-full rounded-lg border border-gov-line bg-white text-sm text-slate-800 placeholder:text-slate-400 focus:bg-white focus:border-emerald-500 focus:outline-none"
                 />
               </div>
               
@@ -257,19 +252,10 @@ export const LandingPage: React.FC<LandingPageProps> = ({
 
           {/* Category Filter Pills */}
           <div className="flex items-center gap-2 overflow-x-auto pb-1">
-            {DECREE_CATEGORIES.filter((c) => c !== 'Archive').map((cat) => (
-              <button
-                key={cat}
-                type="button"
-                onClick={() => setDecreeCategory(cat)}
-                className={`shrink-0 px-3.5 py-1.5 rounded-full text-xs font-bold border transition cursor-pointer ${
-                  decreeCategory === cat
-                    ? 'bg-emerald-700 text-white border-emerald-700 shadow-2xs'
-                    : 'bg-slate-50 text-slate-600 border-slate-200 hover:border-emerald-300'
-                }`}
-              >
-                {t(cat)}
-              </button>
+            {/* Only the kinds that have a document. An empty choice helps no one. */}
+            {DECREE_CATEGORIES.filter((cat) => cat !== 'Archive' && (cat === 'All Documents' || (legalDecrees || []).some((decree) => decree.category === cat))).map((cat) => (
+              <button key={cat} type="button" aria-pressed={decreeCategory === cat} onClick={() => setDecreeCategory(cat)}
+                className={`shrink-0 cursor-pointer rounded-full border px-4 py-2 text-sm font-semibold ${decreeCategory === cat ? 'border-gov-forest bg-gov-forest text-white' : 'border-slate-300 bg-white text-slate-800 hover:border-gov-green'}`}>{t(cat)}</button>
             ))}
           </div>
 
@@ -277,35 +263,11 @@ export const LandingPage: React.FC<LandingPageProps> = ({
           {filteredDecrees.length > 0 ? (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
               {filteredDecrees.map((decree) => (
-                <article
-                  key={decree.id}
-                  onClick={() => setSelectedDecreeModal(decree)}
-                  className="bg-[#f8faf7] hover:bg-white border border-slate-200/90 hover:border-emerald-400 rounded-2xl p-5 shadow-2xs hover:shadow-md transition cursor-pointer flex flex-col justify-between space-y-3 group"
-                >
-                  <div className="space-y-2">
-                    <div className="flex items-center justify-between gap-2 flex-wrap">
-                      <span className="px-2.5 py-0.5 rounded-md bg-emerald-100 text-emerald-900 border border-emerald-200 text-[10px] font-bold">
-                        {decree.number || decree.category}
-                      </span>
-                      {decree.dateEnacted && (
-                        <span className="text-[10px] font-medium text-slate-400">
-                          {decree.dateEnacted}
-                        </span>
-                      )}
-                    </div>
-                    <h3 className="font-serif font-bold text-sm sm:text-base text-[#173b2c] group-hover:text-emerald-700 transition leading-snug">
-                      {decree.title}
-                    </h3>
-                    <p className="text-xs text-slate-600 leading-relaxed line-clamp-3">
-                      {decree.summary || decree.text}
-                    </p>
-                  </div>
-                  <div className="pt-2.5 border-t border-slate-200/70 flex items-center justify-between text-[11px] font-bold text-emerald-700">
-                    <span>{t(decree.category)}</span>
-                    <span className="inline-flex items-center gap-1 group-hover:translate-x-0.5 transition">
-                      {t('Read Provisions')} <ArrowRight className="w-3 h-3" />
-                    </span>
-                  </div>
+                <article key={decree.id} className="flex flex-col items-start gap-2 rounded-lg border border-gov-line bg-white p-5 text-sm">
+                  <span className="text-gov-muted">{[t(decree.category), decree.number, dayText(decree.dateEnacted)].filter(Boolean).join(', ')}</span>
+                  <h3 className="text-base font-bold leading-snug text-gov-ink">{decree.title}</h3>
+                  <p className="line-clamp-3 leading-relaxed text-slate-700">{decree.summary || decree.text}</p>
+                  <button type="button" aria-label={`${t('Read Provisions')}: ${decree.title}`} onClick={() => setSelectedDecreeModal(decree)} className="mt-auto cursor-pointer pt-2 font-semibold text-gov-green underline">{t('Read Provisions')}</button>
                 </article>
               ))}
             </div>

@@ -1,3 +1,4 @@
+import { dayText } from '../data/aidPriority';
 import { OfficeRegistryVerification } from './OfficeRegistryVerification';
 import { displayFarmerReference, farmerKey, farmLabel } from '../data/officeRegistry';
 import { formatRegistryDate, formatRegistryName } from '../data/registryPreferences';
@@ -78,13 +79,9 @@ export const ParcelDetailModal: React.FC<ParcelDetailModalProps> = ({
   // Safe field extractions with comprehensive fallbacks
   const seasonalRecords = Array.isArray(parcel?.seasonalRecords) ? parcel.seasonalRecords : [];
   const areaHa = Number(parcel.weightKg ?? parcel.areaHa ?? parcel.farm_area_ha ?? 0);
-  const latVal = typeof parcel?.lat === 'number' && !isNaN(parcel.lat) ? parcel.lat : (parcel as any)?.coordinates?.lat ?? 10.53;
-  const lngVal = typeof parcel?.lng === 'number' && !isNaN(parcel.lng) ? parcel.lng : (parcel as any)?.coordinates?.lng ?? 125.16;
-
-  const formatCoords = (num?: number, fallback = 0) => {
-    const val = typeof num === 'number' && !isNaN(num) ? num : fallback;
-    return val.toFixed(5);
-  };
+  // A missing location stays blank. It never borrows the middle of the town.
+  const place = Number.isFinite(parcel.lat) && Number.isFinite(parcel.lng) && (parcel.lat || parcel.lng) ? `${Number(parcel.lat).toFixed(5)}, ${Number(parcel.lng).toFixed(5)}` : '';
+  const checked = parcel.parcelVerificationStatus === 'Verified by MAO';
 
   const cropStage = parcel.plantingDate && parcel.breed
     ? calculateCropGrowthStage(parcel.plantingDate, parcel.breed)
@@ -100,7 +97,7 @@ export const ParcelDetailModal: React.FC<ParcelDetailModalProps> = ({
     ['Farm Barangay', parcel.barangay],
     ['Purok / Sitio', parcel.purok],
     ['Farm Area', areaHa ? `${areaHa.toFixed(registryPreferences.areaPrecision)} ha` : ''],
-    ['GPS Coordinates', `${formatCoords(latVal)}, ${formatCoords(lngVal)}`],
+    ['GPS Coordinates', place],
     ['GPS Accuracy', gpsAccuracyText(parcel)],
     ['Rice Variety', getRecordedCropValue(parcel.breed)],
     ['Seed Type', getRecordedCropValue(parcel.seedType)],
@@ -172,19 +169,19 @@ export const ParcelDetailModal: React.FC<ParcelDetailModalProps> = ({
             }`}
           >
             <User className="w-3.5 h-3.5 text-gov-green" />
-            <span>Farmer Record</span>
+            <span>Farm record</span>
           </button>
           <button
             type="button"
             onClick={() => setActiveTab('certificate')}
-            className={`px-3.5 py-2 font-bold rounded-t-xl transition cursor-pointer flex items-center gap-1.5 whitespace-nowrap text-xs ${
+            className={`px-3.5 py-2 font-bold rounded-t transition cursor-pointer flex items-center gap-1.5 whitespace-nowrap text-xs ${
               activeTab === 'certificate'
                 ? 'bg-white text-slate-900 shadow-xs'
                 : 'text-slate-300 hover:text-white hover:bg-white/10'
             }`}
           >
             <ShieldCheck className="w-3.5 h-3.5 text-amber-500" />
-            <span>📜 Certificate</span>
+            <span>Certificate</span>
           </button>
         </div>
 
@@ -199,7 +196,7 @@ export const ParcelDetailModal: React.FC<ParcelDetailModalProps> = ({
                 onClick={() => setActiveTab('profile')}
                 className="absolute top-3 right-3 text-xs text-slate-500 hover:text-slate-800 underline font-sans cursor-pointer"
               >
-                Back to Dossier
+                Back to the record
               </button>
 
               <OfficialSealsTrio className="justify-center" />
@@ -212,32 +209,32 @@ export const ParcelDetailModal: React.FC<ParcelDetailModalProps> = ({
                   Official Certificate of Rice Parcel Georeferencing
                 </h3>
                 <p className="text-[11px] text-slate-500 italic">
-                  Registry System for Basic Sectors in Agriculture (RSBSA) Validation
+                  From the rice farm registry of the Municipal Agriculture Office
                 </p>
               </div>
 
               <div className="border-t border-b border-amber-200/80 py-4 text-left text-xs space-y-2 font-sans">
                 <p>
-                  This certifies that the palay cultivation parcel designated under Tag ID{' '}
+                  This certifies that the rice farm with Parcel ID{' '}
                   <strong className="font-mono text-emerald-800">{parcel.tagNumber}</strong>,
-                  registered to farmer-tiller <strong className="text-slate-900">{formatRegistryName(parcel.raiserName, registryPreferences.uppercaseNames)}</strong>,
-                  located at <strong>{parcel.address}</strong>, has been officially georeferenced and field-surveyed.
+                  registered to <strong className="text-slate-900">{formatRegistryName(parcel.raiserName, registryPreferences.uppercaseNames)}</strong>,
+                  located at <strong>{parcel.address}</strong>, {checked ? 'is in the registry and was checked by the Municipal Agriculture Office.' : 'is in the registry. The Municipal Agriculture Office has not checked this farm yet.'}
                 </p>
                 <div className="grid grid-cols-2 gap-2 bg-white/70 p-3 rounded-xl border border-amber-200">
                   <div>
-                    <span className="text-[10px] text-slate-500 block">Cultivated Rice Variety:</span>
-                    <strong className="text-slate-800">{parcel.breed}</strong>
+                    <span className="text-[10px] text-slate-500 block">Rice variety:</span>
+                    <strong className="text-slate-800">{getRecordedCropValue(parcel.breed) || 'Not recorded'}</strong>
                   </div>
                   <div>
-                    <span className="text-[10px] text-slate-500 block">Surveyed Hectarage:</span>
+                    <span className="text-[10px] text-slate-500 block">Farm area:</span>
                     <strong className="text-emerald-700">{parcel.weightKg} Hectares</strong>
                   </div>
                   <div>
-                    <span className="text-[10px] text-slate-500 block">Tenurial Classification:</span>
+                    <span className="text-[10px] text-slate-500 block">Tenure:</span>
                     <strong className="text-slate-800">{getRecordedCropValue(parcel.sex) || 'N/A'}</strong>
                   </div>
                   <div>
-                    <span className="text-[10px] text-slate-500 block">Agro-Ecosystem / NIA:</span>
+                    <span className="text-[10px] text-slate-500 block">Kind of field:</span>
                     <strong className="text-slate-800">{getRecordedCropValue(parcel.purpose) || 'N/A'}</strong>
                   </div>
                   {parcel.irrigationAssociation && (
@@ -247,14 +244,14 @@ export const ParcelDetailModal: React.FC<ParcelDetailModalProps> = ({
                     </div>
                   )}
                   <div>
-                    <span className="text-[10px] text-slate-500 block">Survey Coordinates:</span>
+                    <span className="text-[10px] text-slate-500 block">Location:</span>
                     <span className="font-mono text-[11px] text-slate-700">
-                      {formatCoords(latVal)}, {formatCoords(lngVal)}
+                      {place || 'Not recorded'}
                     </span>
                   </div>
                   <div>
                     <span className="text-[10px] text-slate-500 block">Insurance Status:</span>
-                    <strong className="text-blue-700">{parcel.vaccinationStatus}</strong>
+                    <strong className="text-gov-green">{parcel.vaccinationStatus}</strong>
                   </div>
                 </div>
               </div>
@@ -279,9 +276,9 @@ export const ParcelDetailModal: React.FC<ParcelDetailModalProps> = ({
               </div>
             </div>
           ) : (
-            <article className="overflow-hidden rounded-lg border border-blue-200 bg-white">
-              <header className="flex items-start gap-4 border-b border-blue-200 bg-blue-50 px-4 py-4 sm:px-5">
-                <SafeImage src={farmerPhoto} alt={formatRegistryName(parcel.raiserName, registryPreferences.uppercaseNames)} fallbackType="farmer" className="h-16 w-16 rounded border border-blue-200 object-cover" containerClassName="shrink-0" />
+            <article className="overflow-hidden rounded-lg border border-gov-line bg-white">
+              <header className="flex items-start gap-4 border-b border-gov-line bg-gov-green-soft px-4 py-4 sm:px-5">
+                <SafeImage src={farmerPhoto} alt={formatRegistryName(parcel.raiserName, registryPreferences.uppercaseNames)} fallbackType="farmer" className="h-16 w-16 rounded border border-gov-line object-cover" containerClassName="shrink-0" />
                 <div className="min-w-0">
                   <h3 className="font-serif text-lg font-bold text-slate-900">{formatRegistryName(parcel.raiserName, registryPreferences.uppercaseNames)}</h3>
                   <p className="mt-1 text-xs text-slate-600">{parcel.residential_address || parcel.address || 'N/A'}</p>
@@ -289,93 +286,47 @@ export const ParcelDetailModal: React.FC<ParcelDetailModalProps> = ({
               </header>
 
               <section className="p-4 sm:p-5" aria-label="Farmer profile and land details">
-                <h4 className="mb-3 text-sm font-semibold text-blue-950">Farmer Profile &amp; Land Details</h4>
-                <dl className="grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-3">
+                <h4 className="mb-3 text-sm font-semibold text-gov-ink">Farmer and farm</h4>
+                <dl className="grid grid-cols-2 gap-x-4 gap-y-3 ">
                   {known.map(([label, value], index) => (
                     <div key={`${label}-${index}`} className="min-w-0 border-t border-slate-100 pt-2">
-                      <dt className="text-[10px] font-semibold uppercase text-slate-600">{label}</dt>
-                      <dd className="mt-0.5 break-words text-xs font-medium text-slate-900">{value || 'N/A'}</dd>
+                      <dt className="text-sm text-gov-muted">{label}</dt>
+                      <dd className="mt-0.5 break-words text-sm font-semibold text-gov-ink">{value || 'N/A'}</dd>
                     </div>
                   ))}
                 </dl>
                 {blank.length > 0 && <details className="mt-4 text-sm"><summary className="cursor-pointer font-semibold text-gov-green">{blank.length} not filled in yet</summary><p className="mt-1 text-slate-700">{blank.map(([label]) => label).join(', ')}</p></details>}
               </section>
 
-              <section className="border-t border-blue-200" aria-label="Seasonal harvest history">
-                <header className="flex flex-wrap items-center justify-between gap-2 bg-blue-50 px-4 py-3 sm:px-5">
-                  <h4 className="text-sm font-semibold text-blue-950">Seasonal Harvest History</h4>
+              <section className="border-t border-gov-line" aria-label="Seasonal harvest history">
+                <header className="flex flex-wrap items-center justify-between gap-2 bg-gov-green-soft px-4 py-3 sm:px-5">
+                  <h4 className="text-sm font-semibold text-gov-ink">Harvests by season</h4>
                   {canRecordHarvest && (
                     <button type="button" onClick={() => {
                       setEditingRecord(null);
                       setSeasonalModalOpen(true);
-                    }} className="inline-flex items-center gap-1.5 rounded bg-blue-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-800">
+                    }} className="gov-btn gov-btn-secondary">
                       <PlusCircle className="h-3.5 w-3.5" />
-                      Log Harvest
+                      Add a harvest
                     </button>
                   )}
                 </header>
 
-                {seasonalRecords.length === 0 ? (
-                  <p className="px-4 py-4 text-xs text-slate-600 sm:px-5">N/A · No planting or harvest records yet.</p>
-                ) : (
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-left text-xs">
-                      <thead className="border-y border-blue-100 bg-white text-[10px] font-semibold uppercase text-slate-600">
-                        <tr>
-                          <th scope="col" className="px-4 py-2">Season</th>
-                          <th scope="col" className="px-4 py-2">Variety / Seed Type</th>
-                          <th scope="col" className="px-4 py-2">Planting Date</th>
-                          <th scope="col" className="px-4 py-2">Harvest Date</th>
-                          <th scope="col" className="px-4 py-2 text-right">Production (MT)</th>
-                          <th scope="col" className="px-4 py-2 text-right">Yield (MT/ha)</th>
-                          <th scope="col" className="px-4 py-2 text-right">Gross Income</th>
-                          <th scope="col" className="px-4 py-2">Status</th>
-                          {canRecordHarvest && <th scope="col" className="px-4 py-2">Action</th>}
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-100 text-slate-800">
-                        {seasonalRecords.map((record) => {
-                          const actual = hasActualProduction(record);
-                          return (
-                            <tr key={record.id} className="hover:bg-blue-50/50">
-                              <td className="px-4 py-2">{getRecordedCropValue(record.seasonName || record.season) || 'N/A'}</td>
-                              <td className="px-4 py-2">
-                                <div className="font-semibold">{getRecordedCropValue(record.seedVariety) || 'N/A'}</div>
-                                <div className="text-[10px] text-slate-600">{getRecordedCropValue(record.seedType) || 'N/A'}</div>
-                              </td>
-                              <td className="whitespace-nowrap px-4 py-2">{record.plantingDate || 'N/A'}</td>
-                              <td className="whitespace-nowrap px-4 py-2">{record.actualHarvestDate || (actual ? record.harvestDate : '') || 'N/A'}</td>
-                              <td className="px-4 py-2 text-right tabular-nums">
-                                {actual ? record.actualProductionVolumeMt.toFixed(2) : 'N/A'}
-                                {actual && record.actualProductionBags != null && (
-                                  <div className="whitespace-nowrap text-[10px] text-slate-600">{record.actualProductionBags} bags</div>
-                                )}
-                              </td>
-                              <td className="px-4 py-2 text-right tabular-nums">{actual ? record.yieldMtPerHa.toFixed(2) : 'N/A'}</td>
-                              <td className="px-4 py-2 text-right tabular-nums">
-                                {actual && record.grossIncome != null ? `₱${record.grossIncome.toLocaleString()}` : 'N/A'}
-                              </td>
-                              <td className="px-4 py-2">{getRecordedCropValue(record.productionStatus) || 'N/A'}
-                                <details><summary className="cursor-pointer text-emerald-800">Field log</summary>
-                                  <p>{record.lftOfficerName} · {record.recordedAt && new Date(record.recordedAt).toLocaleString()}</p>
-                                  {Object.entries(record.fieldNotes || {}).filter(([,v])=>v).map(([k,v])=><p key={k}>{k} · {v}</p>)}
-                                  <p>{record.remarks}</p>
-                                </details></td>
-                              {canRecordHarvest && (
-                                <td className="px-4 py-2">
-                                  <button type="button" onClick={() => {
-                                    setEditingRecord(record);
-                                    setSeasonalModalOpen(true);
-                                  }} className="font-semibold text-blue-700 hover:underline">Edit</button>
-                                </td>
-                              )}
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
-                  </div>
-                )}
+                {seasonalRecords.length === 0 ? <p className="px-4 py-4 text-sm sm:px-5">No planting or harvest is recorded yet.</p> :
+                  <ul className="divide-y divide-gov-line text-sm">{seasonalRecords.map((record) => {
+                    const actual = hasActualProduction(record);
+                    const facts = [['Planted', dayText(record.plantingDate)], ['Harvested', dayText(record.actualHarvestDate || (actual ? record.harvestDate : ''))],
+                      ['Harvest', actual ? `${record.actualProductionVolumeMt.toFixed(2)} MT${record.actualProductionBags != null ? `, ${record.actualProductionBags} bags` : ''}` : ''],
+                      ['Per hectare', actual ? `${record.yieldMtPerHa.toFixed(2)} MT` : ''], ['Gross income', actual && record.grossIncome != null ? `₱${record.grossIncome.toLocaleString()}` : '']].filter(([, value]) => value);
+                    return <li key={record.id} className="px-4 py-4 sm:px-5">
+                      <div className="flex flex-wrap items-start justify-between gap-3"><div><strong className="block">{getRecordedCropValue(record.seasonName || record.season) || 'Season not recorded'}</strong>
+                        <span className="text-gov-muted">{[getRecordedCropValue(record.seedVariety), getRecordedCropValue(record.seedType)].filter(Boolean).join(', ') || 'Variety not recorded'}. {getRecordedCropValue(record.productionStatus) || 'Status not recorded'}</span></div>
+                        {canRecordHarvest && <button type="button" className="gov-btn gov-btn-secondary" onClick={() => { setEditingRecord(record); setSeasonalModalOpen(true); }}>Edit</button>}</div>
+                      {facts.length > 0 && <dl className="mt-3 grid grid-cols-2 gap-3">{facts.map(([label, value]) => <div key={label}><dt className="text-gov-muted">{label}</dt><dd className="font-semibold tabular-nums">{value}</dd></div>)}</dl>}
+                      <details className="mt-3"><summary className="cursor-pointer font-semibold text-gov-green">Field log</summary>
+                        <p className="mt-1">{[record.lftOfficerName, record.recordedAt && new Date(record.recordedAt).toLocaleString('en-PH', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Manila' })].filter(Boolean).join(', ')}</p>
+                        {Object.entries(record.fieldNotes || {}).filter(([, value]) => value).map(([name, value]) => <p key={name}>{name}: {value}</p>)}
+                        {record.remarks && <p>{record.remarks}</p>}</details></li>; })}</ul>}
               </section>
               {currentUser && <AidHistory parcel={parcel} />}
               {currentUser && <FarmerDocuments parcel={parcel.tagNumber} farms={[...new Set([parcel.tagNumber, ...parcels.filter((item) => farmerKey(item) === farmerKey(parcel)).map((item) => item.tagNumber)])].sort()} isAdmin={permissions.isCentralAdmin} />}
@@ -447,7 +398,7 @@ export const ParcelDetailModal: React.FC<ParcelDetailModalProps> = ({
                 className="gov-btn gov-btn-secondary text-xs"
               >
                 <Edit2 className="w-3.5 h-3.5 text-gov-green" />
-                <span>Edit Registration</span>
+                <span>Edit record</span>
               </button>
             )}
             {onDelete && !confirmDelete && permissions.canDeleteParcels && (
@@ -457,7 +408,7 @@ export const ParcelDetailModal: React.FC<ParcelDetailModalProps> = ({
                 className="text-xs font-semibold text-rose-700 hover:text-rose-900 hover:underline px-2 py-1 transition cursor-pointer"
                 title="Delete this farm registration"
               >
-                Delete Record
+                Delete record
               </button>
             )}
           </div>

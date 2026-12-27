@@ -725,7 +725,7 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
                   Certificate of Rice Parcel Georeferencing
                 </h4>
                 <p className="text-[11px] text-slate-500 font-medium">
-                  Verified against the Registry System for Basic Sectors in Agriculture (RSBSA) &amp; Municipal GIS Boundary Records
+                  From the rice farm registry of the Municipal Agriculture Office
                 </p>
                 <div className="inline-block px-3 py-0.5 mt-1 rounded-full text-[10px] font-extrabold bg-emerald-100 text-emerald-800 border border-emerald-300 uppercase">
                   Certificate No: SIL-RICE-2026-{certificateParcel.tagNumber.replace(/[^0-9]/g, '').slice(-4) || certificateParcel.tagNumber}
@@ -750,7 +750,7 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
                   <div>
                     <span className="text-[10px] font-bold text-slate-400 uppercase block">Location (Barangay &amp; Purok)</span>
                     <span className="font-bold text-slate-800">
-                      Brgy. {certificateParcel.barangay}, {certificateParcel.purok}
+                      Brgy. {[certificateParcel.barangay, certificateParcel.purok].filter(Boolean).join(', ')}
                     </span>
                   </div>
                 </div>
@@ -761,7 +761,7 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
                     <span className="font-mono font-bold text-blue-900">{certificateParcel.tagNumber}</span>
                   </div>
                   <div>
-                    <span className="text-[10px] font-bold text-slate-400 uppercase block">Surveyed Physical Rice Area</span>
+                    <span className="text-[10px] font-bold text-slate-400 uppercase block">Rice area</span>
                     <span className="font-bold text-slate-900 text-sm">{Number(certificateParcel.areaHa || certificateParcel.weightKg || 0).toFixed(2)} ha</span>
                   </div>
                   <div>
@@ -780,6 +780,8 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
                   </div>
                 </div>
               </div>
+
+              <p className="text-center text-sm">{certificateParcel.parcelVerificationStatus === 'Verified by MAO' ? 'This farm was checked by the Municipal Agriculture Office.' : 'The Municipal Agriculture Office has not checked this farm yet.'}</p>
 
               {/* Signatories Row */}
               <div className="pt-6 grid grid-cols-2 gap-2 text-center text-[10.5px]">

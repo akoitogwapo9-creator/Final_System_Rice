@@ -149,7 +149,7 @@ export function CropAdvisorView({ farm }: { farm?: string }) {
     {error && <p role="alert" className="rounded-lg border border-red-300 bg-red-50 p-4 text-sm font-semibold text-red-900">{error}</p>}
 
     {tab !== 'history' && <OfficePanel title={t('Which farm?')} subtitle={t('Choosing a farm fills in its size, field and crop stage. You can also leave it blank.')}>
-      <div className="grid gap-5 text-sm lg:grid-cols-2">
+      <div className="grid gap-x-8 gap-y-5 text-sm lg:grid-cols-[2fr_3fr]">
         <div>{parcel ? <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-gov-green-soft p-3"><span><strong className="block">{parcel.raiserName}</strong>{farmLabel(parcel)}, {parcel.barangay}</span>
           <button type="button" className="gov-btn gov-btn-secondary" onClick={() => pick('')}>{t('Change')}</button></div> : <>
           <label className="block font-semibold">{t('Type the farmer’s name')}<input type="search" value={search} onChange={(event) => setSearch(event.target.value)} className={field} /></label>

@@ -228,8 +228,7 @@ export const CEBUANO: Record<string, string> = {
   // Legal documents. Titles and provisions stay in their official language.
   'OFFICIAL LAW & POLICY REGISTRY': 'OPISYAL NGA REHISTRO SA BALAOD UG POLISIYA',
   'Rice Legal Decrees & Ordinances': 'Mga Balaod ug Ordinansa sa Humay',
-  "Enacted municipal ordinances, executive orders, Sangguniang Bayan resolutions, and DA mandates governing Silago's rice farms, irrigation buffers, and certified seed programs.":
-    'Mga ordinansa sa munisipyo, executive order, resolusyon sa Sangguniang Bayan, ug mando sa DA alang sa humayan, irigasyon, ug programa sa sertipikadong binhi sa Silago.',
+  'Laws and ordinances about rice farming. Open one to read it.': 'Mga balaod ug ordinansa bahin sa pagpanguma og humay. Ablihi ang usa aron mabasa.',
   'Search ordinance or law...': 'Pangitaa ang ordinansa o balaod...',
   'All Documents': 'Tanang Dokumento',
   'Municipal Ordinances': 'Mga Ordinansa sa Munisipyo',
