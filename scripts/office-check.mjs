@@ -817,9 +817,10 @@ try {
     await shot('harvest');
 
     await open('Barangay Crop Health');
-    await page.getByRole('button', { name: 'Yellow', exact: true }).click();
-    await page.getByRole('heading', { name: 'Catmon' }).waitFor();
-    await page.getByRole('button', { name: 'All levels' }).click();
+    await page.getByRole('button', { name: /^Needs a field check/ }).click();
+    await page.getByRole('row', { name: /Catmon/ }).waitFor(); assert.equal(await page.getByRole('row', { name: /Balagawan/ }).count(), 0);
+    await page.getByRole('button', { name: /^All \(/ }).click();
+    await page.getByRole('row', { name: /Balagawan/ }).waitFor(); await page.getByText(/^No farm is registered yet in .*Hingatungan/).waitFor();
     await fits('Crop health');
     await shot('health');
 

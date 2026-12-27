@@ -2,7 +2,7 @@ import { farmLabel } from '../data/officeRegistry';
 import React, { useEffect, useMemo, useState } from 'react';
 import { getParcelSeasonOptions, getRecordedCropValue, getSeasonRecord, hasActualProduction, matchesSeasonFilter, normalizeSeasonalRecord, seasonOrder } from '../data/seasonalProduction';
 import { FarmParcel, SeasonalProductionRecord } from '../types';
-import { matchesWords } from '../data/aidPriority';
+import { dayText, matchesWords } from '../data/aidPriority';
 import { useApp } from '../context/AppContext';
 import { isUserAuthorizedForBarangay } from '../data/barangays';
 import { calculateCropGrowthStage, SEED_TYPE_LABELS } from '../data/riceVarieties';
@@ -285,14 +285,14 @@ export const CropPlantingModal: React.FC<CropPlantingModalProps> = ({
                   <div className="rounded-lg bg-gov-green-soft p-3"><strong className="block text-base">{selectedParcel.raiserName}</strong><span className="block">{farmLabel(selectedParcel)}, {selectedParcel.barangay}</span><span className="block">{Number(selectedParcel.weightKg || selectedParcel.areaHa || 0).toFixed(2)} ha</span></div>
                   <button type="button" className="gov-btn gov-btn-secondary self-start" onClick={() => { setSelectedParcel(null); setCropData({ ...EMPTY_CROP_DATA }); setCustomValues({}); setError(null); }}>Change farm</button>
                   <div className="max-lg:hidden"><h4 className="font-semibold">Crops recorded here</h4>
-                    {selectedParcel.seasonalRecords?.length ? <ul className="mt-1 divide-y divide-gov-line">{selectedParcel.seasonalRecords.slice(0, 6).map((record) => <li key={record.id} className="py-2">{record.season || 'No season'}<span className="block text-gov-muted">{getRecordedCropValue(record.seedVariety) || 'No variety'}{record.plantingDate && `, planted ${record.plantingDate}`}</span></li>)}</ul> : <p className="mt-1 text-gov-muted">None yet.</p>}</div>
+                    {selectedParcel.seasonalRecords?.length ? <ul className="mt-1 divide-y divide-gov-line">{selectedParcel.seasonalRecords.slice(0, 6).map((record) => <li key={record.id} className="py-2">{record.season || 'No season'}<span className="block text-gov-muted">{getRecordedCropValue(record.seedVariety) || 'No variety'}{record.plantingDate && `, planted ${dayText(record.plantingDate)}`}</span></li>)}</ul> : <p className="mt-1 text-gov-muted">None yet.</p>}</div>
                 </> : <>
                   <label className="block font-semibold">Type the farmer’s name<input type="search" autoFocus value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} className={`${OFFICE_INPUT_CLASS} mt-1`} /></label>
                   <div role="group" aria-label="Show farms" className="grid grid-cols-3 gap-1 rounded-lg bg-slate-100 p-1">{([['', 'All', authorizedFarmers.length], ['none', 'No crop', without], ['some', 'With crop', authorizedFarmers.length - without]] as const).map(([value, name, total]) =>
                     <button key={name} type="button" aria-pressed={cropFilter === value} onClick={() => setCropFilter(value)} className={`min-h-11 cursor-pointer rounded-md px-1 leading-tight ${cropFilter === value ? 'bg-gov-forest font-bold text-white' : 'hover:bg-white'}`}>{name}<span className="block tabular-nums">{total}</span></button>)}</div>
                   <ul aria-label="Farms" className="max-h-72 min-h-0 flex-1 divide-y divide-gov-line overflow-y-auto rounded-lg border border-gov-line lg:max-h-none">{found.slice(0, 50).map((p) => <li key={p.tagNumber}>
                     <button type="button" onClick={() => handleSelectFarmer(p)} className="w-full cursor-pointer px-3 py-2.5 text-left hover:bg-gov-green-soft"><strong className="block">{p.raiserName}</strong><span className="block">{farmLabel(p)}, {p.barangay}, {Number(p.weightKg || p.areaHa || 0).toFixed(2)} ha</span>
-                      <span className={`block ${hasCrop(p) ? 'text-gov-green' : 'text-gov-muted'}`}>{hasCrop(p) ? [getRecordedCropValue(p.variety || p.breed) || 'Crop recorded', p.plantingDate && `planted ${p.plantingDate}`].filter(Boolean).join(', ') : 'No crop recorded yet'}</span></button></li>)}
+                      <span className={`block ${hasCrop(p) ? 'text-gov-green' : 'text-gov-muted'}`}>{hasCrop(p) ? [getRecordedCropValue(p.variety || p.breed) || 'Crop recorded', p.plantingDate && `planted ${dayText(p.plantingDate)}`].filter(Boolean).join(', ') : 'No crop recorded yet'}</span></button></li>)}
                     {!found.length && <li className="p-3">{authorizedFarmers.length ? 'No farm matches. Check the spelling, or register the farmer first.' : 'No farm is registered yet. Register the farmer and farm first.'}</li>}
                     {found.length > 50 && <li className="p-3 text-gov-muted">{found.length - 50} more. Type the name to find them.</li>}</ul>
                 </>}

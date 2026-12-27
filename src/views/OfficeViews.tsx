@@ -1,3 +1,4 @@
+import { dayText } from '../data/aidPriority';
 import { HarvestWeather } from '../components/HarvestWeather';
 import { harvestMonths } from '../data/harvestAdvice';
 import { calculateCropGrowthStage } from '../data/riceVarieties';
@@ -65,7 +66,7 @@ export function HarvestReadyView({ onSelectParcel }: { onSelectParcel: (parcel: 
     try {
       printOfficeDocument({ title: 'Harvest Schedule Slip', sections: [{ title: 'Harvest details', rows: [['Field', 'Details'], ['Farmer', row.parcel.raiserName], ['Farm parcel', row.parcel.tagNumber],
         ['Barangay', row.parcel.barangay], ['Rice variety', row.parcel.breed || 'Not recorded'], ['Area', `${Number(row.parcel.areaHa || row.parcel.weightKg || 0).toFixed(2)} ha`],
-        ['Scheduled harvest', row.schedule], ['Buyer', row.buyer || 'Not recorded'], ['Hauler or vehicle', row.hauler || 'Not recorded']] }], signatories: ['Farmer', 'LFT Officer', 'Municipal Agriculture Office'] });
+        ['Scheduled harvest', dayText(row.schedule)], ['Buyer', row.buyer || 'Not recorded'], ['Hauler or vehicle', row.hauler || 'Not recorded']] }], signatories: ['Farmer', 'LFT Officer', 'Municipal Agriculture Office'] });
     } catch (reason) { setError(reason instanceof Error ? reason.message : 'The slip could not be printed.'); }
   };
 
@@ -84,8 +85,8 @@ export function HarvestReadyView({ onSelectParcel }: { onSelectParcel: (parcel: 
         <ul className="divide-y divide-gov-line">{visible.map((row) => <li key={row.parcel.tagNumber} className="space-y-3 px-5 py-4 text-sm sm:px-6">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div><button type="button" className="text-left font-bold text-emerald-800 hover:underline" onClick={() => onSelectParcel(row.parcel)}>{row.parcel.raiserName}</button>
-              <p className="text-slate-600">{row.parcel.barangay}, {row.parcel.breed || 'variety not recorded'}. Estimated {row.date}{row.daysLeft < 0 ? `, ${-row.daysLeft} days late` : ''}.</p>
-              {row.schedule && <p className="font-semibold text-emerald-800">{row.upcoming ? 'Harvest on' : 'Was scheduled for'} {row.schedule}{row.buyer && `, buyer ${row.buyer}`}</p>}</div>
+              <p className="text-slate-600">{row.parcel.barangay}, {row.parcel.breed || 'variety not recorded'}. Expected {dayText(row.date)}{row.daysLeft < 0 ? `, ${-row.daysLeft} days late` : ''}.</p>
+              {row.schedule && <p className="font-semibold text-emerald-800">{row.upcoming ? 'Harvest on' : 'Was scheduled for'} {dayText(row.schedule)}{row.buyer && `, buyer ${row.buyer}`}</p>}</div>
             <div className="flex flex-wrap items-center gap-2"><span className={`rounded-full px-3 py-1 text-xs font-bold ${{ Scheduled: 'bg-emerald-100 text-emerald-900', Overdue: 'bg-red-50 text-red-800', Due: 'bg-amber-100 text-amber-950', Ripening: 'bg-slate-100 text-slate-800' }[statusOf(row)]}`}>{statusOf(row)}</span>
               {row.schedule && <button type="button" className="gov-btn gov-btn-secondary" onClick={() => slip(row)}><Printer className="h-4 w-4" /> Print slip</button>}
               {canUserRecordSeasonalProduction(currentUser, row.parcel.barangay) && <button type="button" aria-expanded={editing === row.parcel.tagNumber} className="gov-btn gov-btn-primary" onClick={() => setEditing(editing === row.parcel.tagNumber ? '' : row.parcel.tagNumber)}><CalendarCheck className="h-4 w-4" /> {row.schedule ? 'Change schedule' : 'Schedule harvest'}</button>}</div>
@@ -102,6 +103,9 @@ export function HarvestReadyView({ onSelectParcel }: { onSelectParcel: (parcel: 
   </div>;
 }
 
+/** The same words on the screen, in the file and on paper. A colour alone says nothing in print. */
+const levelText: Record<HealthLevel, string> = { Red: 'Serious damage', Yellow: 'Needs a field check', Green: 'No problem recorded', 'No recent record': 'No recent record' };
+const levelOrder: HealthLevel[] = ['Red', 'Yellow', 'No recent record', 'Green'];
 const levelStyle: Record<HealthLevel, string> = { Red: 'bg-red-600', Yellow: 'bg-amber-400', Green: 'bg-emerald-600', 'No recent record': 'bg-slate-300' };
 
 export function CropHealthView({ onOpenHarvest }: { onOpenHarvest: () => void }) {
@@ -109,24 +113,29 @@ export function CropHealthView({ onOpenHarvest }: { onOpenHarvest: () => void })
   const parcels = useScopedParcels();
   const [level, setLevel] = useState<HealthLevel | ''>('');
   const rows = useMemo(() => cropHealth(parcels, BARANGAYS.map((barangay) => barangay.name).filter((name) => isUserAuthorizedForBarangay(currentUser, name))), [parcels, currentUser]);
-  const visible = rows.filter((row) => !level || row.level === level);
-  const count = (value: HealthLevel) => rows.filter((row) => row.level === value).length;
-  const table = [['Barangay', 'Level', 'Farms', 'Records in 12 months', 'Damaged crops', 'Highest kuhol damage (%)', 'Late harvests', 'Notes'],
-    ...rows.map((row) => [row.barangay, row.level, row.farms, row.records, row.damaged, row.kuhol, row.overdue, row.notes.join('; ')])];
+  const planted = rows.filter((row) => row.farms > 0).sort((a, b) => levelOrder.indexOf(a.level) - levelOrder.indexOf(b.level) || a.barangay.localeCompare(b.barangay));
+  const empty = rows.filter((row) => !row.farms).map((row) => row.barangay);
+  const visible = planted.filter((row) => !level || row.level === level);
+  const count = (value: HealthLevel | '') => planted.filter((row) => !value || row.level === value).length;
+  const table = [['Barangay', 'Condition', 'Farms', 'Records in 12 months', 'Damaged crops', 'Highest kuhol damage (%)', 'Late harvests', 'Notes'],
+    ...rows.map((row) => [row.barangay, row.farms ? levelText[row.level] : 'No farm registered', row.farms, row.records, row.damaged, row.kuhol, row.overdue, row.notes.join('; ')])];
   return <div className="mx-auto max-w-7xl space-y-6">
-    <PageHead title="Barangay Crop Health" text="Crop condition of each barangay, from field records in the last 12 months.">
+    <PageHead title="Barangay Crop Health" text="Barangays that need a visit come first. Taken from field records of the last 12 months.">
       <button type="button" className="gov-btn gov-btn-secondary" onClick={() => saveCsv('silago-crop-health', table)}><Download className="h-4 w-4" /> Export CSV</button>
-      <button type="button" className="gov-btn gov-btn-primary" onClick={() => printOfficeDocument({ title: 'Barangay Crop Health Report', sections: [{ title: `As of ${today()}`, rows: table }], signatories: ['Prepared by', 'Municipal Agriculturist'] })}><Printer className="h-4 w-4" /> Print report</button>
+      <button type="button" className="gov-btn gov-btn-primary" onClick={() => printOfficeDocument({ title: 'Barangay Crop Health Report', sections: [{ title: `As of ${dayText(today())}`, rows: table }], signatories: ['Prepared by', 'Municipal Agriculturist'] })}><Printer className="h-4 w-4" /> Print report</button>
     </PageHead>
-    <OfficeKpiStrip items={[{ label: 'Green', value: count('Green'), note: 'No problem recorded' }, { label: 'Yellow', value: count('Yellow'), note: 'Needs a field check' }, { label: 'Red', value: count('Red'), note: 'Serious damage recorded' }, { label: 'No recent record', value: count('No recent record'), note: 'Condition unknown' }]} />
-    <div className="flex flex-wrap gap-2" role="group" aria-label="Filter by level">{(['', 'Red', 'Yellow', 'Green', 'No recent record'] as const).map((value) => <button key={value} type="button" aria-pressed={level === value} onClick={() => setLevel(value)} className={`gov-btn ${level === value ? 'gov-btn-primary' : 'gov-btn-secondary'}`}>{value || 'All levels'}</button>)}</div>
-    {!visible.length ? <p className="text-sm">No barangay is at this level.</p> : <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">{visible.map((row) => <li key={row.barangay} className="office-metric p-5 text-sm">
-      <div className="flex items-center justify-between gap-3"><h2 className="text-lg font-bold">{row.barangay}</h2><span className="flex items-center gap-2 text-xs font-bold"><span aria-hidden="true" className={`h-3 w-3 rounded-full ${levelStyle[row.level]}`} />{row.level}</span></div>
-      <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-1">{[['Farms', row.farms], ['Recent records', row.records], ['Damaged crops', row.damaged], ['Kuhol damage', `${row.kuhol}%`], ['Late harvests', row.overdue]].map(([label, value]) => <div key={label} className="flex justify-between"><dt className="text-slate-600">{label}</dt><dd className="font-bold tabular-nums">{value}</dd></div>)}</dl>
-      {row.notes.length > 0 && <p className="mt-3 rounded-lg bg-amber-50 p-2 text-amber-950">{row.notes.join('. ')}</p>}
-      {row.overdue > 0 && <button type="button" onClick={onOpenHarvest} className="mt-3 font-semibold text-emerald-800 hover:underline">See late harvests</button>}
-    </li>)}</ul>}
-    <p className="text-sm text-slate-600">Red: a quarter or more of recent crops were damaged, or kuhol damage reached 30%. Yellow: any damage, kuhol damage of 10% or more, or a late harvest.</p>
+    <div className="flex flex-wrap gap-2" role="group" aria-label="Show barangays by condition">{(['', ...levelOrder] as const).map((value) => <button key={value} type="button" aria-pressed={level === value} onClick={() => setLevel(value)} className={`gov-btn min-h-11 ${level === value ? 'gov-btn-primary' : 'gov-btn-secondary'}`}>{value ? levelText[value] : 'All'} ({count(value)})</button>)}</div>
+    <OfficePanel title="Barangays" noPadding>{!visible.length ? <p className="p-5 text-sm">{level ? 'No barangay is in this condition.' : 'No farm is registered yet.'}</p> :
+      <table className="stack-table w-full text-left text-sm"><thead><tr className="border-b border-gov-line">{['Barangay', 'Condition', 'Farms', 'Damaged crops', 'Kuhol damage', 'Late harvests'].map((name) => <th key={name} scope="col" className="px-5 py-3">{name}</th>)}</tr></thead>
+        <tbody className="divide-y divide-gov-line">{visible.map((row) => <tr key={row.barangay} className="align-top">
+          <td className="px-5 py-4"><strong className="block text-base">{row.barangay}</strong>{row.notes.length > 0 && <span className="block max-w-[50ch]">{row.notes.join('. ')}</span>}</td>
+          <td className="px-5 py-4"><span className="flex items-center gap-2 font-semibold"><span aria-hidden="true" className={`h-3 w-3 shrink-0 rounded-full ${levelStyle[row.level]}`} />{levelText[row.level]}</span></td>
+          <td data-label="Farms" className="px-5 py-4 tabular-nums">{row.farms}</td>
+          <td data-label="Damaged crops" className="px-5 py-4 tabular-nums">{row.records ? `${row.damaged} of ${row.records}` : 'No record'}</td>
+          <td data-label="Kuhol damage" className="px-5 py-4 tabular-nums">{row.kuhol ? `Up to ${row.kuhol}%` : 'None recorded'}</td>
+          <td data-label="Late harvests" className="px-5 py-4 tabular-nums">{row.overdue ? <button type="button" onClick={onOpenHarvest} className="cursor-pointer font-semibold text-gov-green underline">{row.overdue}, see the list</button> : 0}</td></tr>)}</tbody></table>}</OfficePanel>
+    {!level && empty.length > 0 && <p className="text-sm">No farm is registered yet in {empty.join(', ')}.</p>}
+    <details className="text-sm"><summary className="cursor-pointer font-semibold text-gov-green">How is the condition decided?</summary><p className="mt-2 max-w-[75ch]">Serious damage: a quarter or more of recent crops were damaged, or kuhol damage reached 30%. Needs a field check: any damage, kuhol damage of 10% or more, or a late harvest.</p></details>
   </div>;
 }
 
