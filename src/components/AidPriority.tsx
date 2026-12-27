@@ -48,15 +48,13 @@ function Dialog({ title, subtitle, onClose, children }: { title: string; subtitl
     <OfficeModalHeader title={title} subtitle={subtitle} onClose={onClose} /><div className="p-4 sm:p-5">{children}</div></dialog>;
 }
 
-export function AidPriority({ program, picker, parcels, sources, stock, changes, ready, ledgerError, onRules, onChanged, onRelease, onHistory }: {
+export function AidPriority({ program, picker, parcels, sources, stock, changes, ledgerError, onRules, onChanged, onRelease, onHistory }: {
   program: GovernmentSubsidyProgram;
   picker: ReactNode;
   parcels: FarmParcel[];
   sources: AidSources;
   stock: StockItem[];
   changes: PriorityChange[];
-  /** False until the table for manual changes exists. */
-  ready: boolean;
   ledgerError: boolean;
   onRules: (rules: AidRules) => void;
   onChanged: () => Promise<void>;
@@ -121,7 +119,7 @@ export function AidPriority({ program, picker, parcels, sources, stock, changes,
     if (!changing) return;
     if (reason.length < 10) { setProblem('Write a reason of at least 10 letters, so others can understand it later.'); return; }
     setBusy(true); setProblem('');
-    try { await savePriorityChange({ program_id: program.id, parcel_id: changing.parcel.tagNumber, action, reason }); await onChanged(); setChanging(null); }
+    try { await savePriorityChange({ program_id: program.id, parcel_id: changing.parcel.tagNumber, action, reason }, changing.parcel.raiserName); await onChanged(); setChanging(null); }
     catch (failure) { setProblem(failure instanceof Error ? failure.message : 'The change was not saved. Try again.'); }
     finally { setBusy(false); }
   };
@@ -190,12 +188,11 @@ export function AidPriority({ program, picker, parcels, sources, stock, changes,
     {editing && <Dialog title="Rules of this program" subtitle={program.title} onClose={() => setEditing(false)}><AidRulesForm rules={rules} onClose={() => setEditing(false)} onSave={(next) => { onRules(next); setEditing(false); }} /></Dialog>}
     {changing && <Dialog title={changing.parcel.raiserName} subtitle={program.title} onClose={() => setChanging(null)}><form onSubmit={saveChange} className="space-y-4 text-sm">
       <p>Now: <strong>{changing.level}</strong>, {statusName(changing.status).toLowerCase()}, {changing.score} points.{changing.hold && ' ' + changing.hold}</p>
-      {!ready ? <p role="alert" className="rounded-md bg-amber-50 p-3 text-amber-950">Manual changes are not turned on yet. Run the newest SUPABASE_UPDATE.sql once in the Supabase SQL Editor, then open this page again.</p> : <>
         <fieldset><legend className="font-semibold">What should change?</legend><div className="mt-2 grid gap-2 sm:grid-cols-2">{ACTIONS.map(([value, name, text]) => <label key={value} className={`flex cursor-pointer items-start gap-3 rounded-md border p-3 ${action === value ? 'border-gov-green bg-gov-green-soft' : 'border-gov-line'}`}>
           <input type="radio" name="action" className="mt-1" checked={action === value} onChange={() => setAction(value)} /><span><strong className="block">{name}</strong>{text}</span></label>)}</div></fieldset>
-        <label className="block font-semibold">Reason<textarea name="reason" required minLength={10} maxLength={500} rows={3} className={`${OFFICE_INPUT_CLASS} mt-1 !text-sm`} /><span className="mt-1 block font-normal text-gov-muted">Your name, the date and this reason are saved. They cannot be edited later and appear on the printed list.</span></label></>}
+        <label className="block font-semibold">Reason<textarea name="reason" required minLength={10} maxLength={500} rows={3} className={`${OFFICE_INPUT_CLASS} mt-1 !text-sm`} /><span className="mt-1 block font-normal text-gov-muted">Your name, the date and this reason are saved. They cannot be edited later and appear on the printed list.</span></label>
       {problem && <p role="alert" className="text-red-800">{problem}</p>}
-      <div className="flex justify-end gap-2"><button type="button" className="gov-btn gov-btn-secondary" onClick={() => setChanging(null)}>Cancel</button><button className="gov-btn gov-btn-primary" disabled={busy || !ready}>{busy ? 'Saving…' : 'Save change'}</button></div></form></Dialog>}
+      <div className="flex justify-end gap-2"><button type="button" className="gov-btn gov-btn-secondary" onClick={() => setChanging(null)}>Cancel</button><button className="gov-btn gov-btn-primary" disabled={busy}>{busy ? 'Saving…' : 'Save change'}</button></div></form></Dialog>}
   </div>;
 }
 

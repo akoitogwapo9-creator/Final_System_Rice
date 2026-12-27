@@ -88,7 +88,7 @@ export function CropAnalysis({ barangay, onBarangay, onNavigate, onGive }: { bar
   const [variety, setVariety] = useState(''), [water, setWater] = useState(''), [land, setLand] = useState(''), [stage, setStage] = useState('');
   const [planted, setPlanted] = useState(true), [unverified, setUnverified] = useState(false);
   const [unit, setUnit] = useState<'MT' | 'sacks'>('MT'), [compare, setCompare] = useState<Compare>('variety');
-  const [checks, setChecks] = useState<CropCheck[]>([]), [saved, setSaved] = useState<SavedAnalysis[] | null>(null), [ready, setReady] = useState(false);
+  const [checks, setChecks] = useState<CropCheck[]>([]), [saved, setSaved] = useState<SavedAnalysis[] | null>(null), [ready, setReady] = useState(false), [kept, setKept] = useState(false);
   const [stock, setStock] = useState<StockItem[]>([]), [log, setLog] = useState<DistributionEntry[]>([]);
   const [days, setDays] = useState<{ place: string; list: Day[] }>({ place: '', list: [] });
   const [tag, setTag] = useState(''), [search, setSearch] = useState('');
@@ -120,7 +120,7 @@ export function CropAnalysis({ barangay, onBarangay, onNavigate, onGive }: { bar
   }), [scope, history]);
 
   const place = tag ? parcels.find((parcel) => parcel.tagNumber === tag)?.barangay || '' : BARANGAYS.some((item) => item.name === barangay) ? barangay : BARANGAYS[0].name;
-  const refresh = async () => { try { setSaved(await loadAnalyses()); setReady(true); } catch (reason) { setNotice({ text: reason instanceof Error ? reason.message : 'The saved analyses could not be loaded.', bad: true }); } };
+  const refresh = async () => { try { const found = await loadAnalyses(); setSaved(found.rows); setKept(found.kept); setReady(true); } catch (reason) { setNotice({ text: reason instanceof Error ? reason.message : 'The saved analyses could not be loaded.', bad: true }); } };
   useEffect(() => {
     let active = true;
     loadChecks(userId).then((rows) => { if (active) setChecks(rows); }).catch(() => {});
@@ -157,7 +157,8 @@ export function CropAnalysis({ barangay, onBarangay, onNavigate, onGive }: { bar
   const save = () => run('save', async () => {
     const { estimate, area, seed, fertilizer } = analysis!, made = estimate && harvestFrom(area, estimate.yield, sackKg), round = (value: number) => Math.round(value * 1000) / 1000;
     await saveAnalysis({ id: crypto.randomUUID(), parcel_id: analysis!.parcel.tagNumber, season: getShortSeasonName(season), records_used: estimate?.harvests || 0, seed: seed.name, fertilizer: [fertilizer.product, fertilizer.quantity].filter(Boolean).join(': ').slice(0, 500), pest: analysis!.pests.map((row) => `${row.name}: ${row.now}`).join(' ').slice(0, 500),
-      area_ha: area > 0 ? area : null, estimated_mt: made ? round(made.mt) : null, low_mt: estimate ? round(area * estimate.low) : null, high_mt: estimate ? round(area * estimate.high) : null, sacks: made ? Math.round(made.sacks) : null, sack_kg: sackKg, limitations: limitsOf(analysis!).join('. ').slice(0, 2000) });
+      area_ha: area > 0 ? area : null, estimated_mt: made ? round(made.mt) : null, low_mt: estimate ? round(area * estimate.low) : null, high_mt: estimate ? round(area * estimate.high) : null, sacks: made ? Math.round(made.sacks) : null, sack_kg: sackKg, limitations: limitsOf(analysis!).join('. ').slice(0, 2000) },
+      { farmer_id: analysis!.parcel.farmerGroupId || '', farmer_name: analysis!.parcel.raiserName, barangay: analysis!.parcel.barangay });
     await refresh(); return 'Saved for review. Open Saved analyses to approve it.';
   });
 
@@ -206,7 +207,7 @@ export function CropAnalysis({ barangay, onBarangay, onNavigate, onGive }: { bar
 
     {view === 'farm' && (!analysis ? <div className="max-w-xl"><label className="block font-semibold">Type the farmer’s name<input type="search" value={search} onChange={(event) => setSearch(event.target.value)} className={field} /></label>
       {search.trim() && <ul aria-label="Farms to analyze" className="mt-2 divide-y divide-gov-line rounded-lg border border-gov-line">{found.slice(0, 6).map((item) => <li key={item.tagNumber}><button type="button" onClick={() => { setTag(item.tagNumber); setSearch(''); setNotice({ text: '', bad: false }); }} className="w-full cursor-pointer px-3 py-2.5 text-left hover:bg-gov-green-soft"><strong>{item.raiserName}</strong>, {farmLabel(item)}, {item.barangay}, {num(areaOf(item))} ha</button></li>)}{!found.length && <li className="p-3">No farm matches this name.</li>}</ul>}</div> :
-      <OneFarm analysis={analysis} sackKg={sackKg} tested={tested} stock={stock} busy={busy} onSave={() => void save()} onChange={() => { setTag(''); setNotice({ text: '', bad: false }); }} saved={saved?.find((row) => row.parcel_id === tag && matchesSeasonFilter(row.season, season))} installed={!ready || saved !== null}
+      <OneFarm analysis={analysis} sackKg={sackKg} tested={tested} stock={stock} busy={busy} onSave={() => void save()} onChange={() => { setTag(''); setNotice({ text: '', bad: false }); }} saved={saved?.find((row) => row.parcel_id === tag && matchesSeasonFilter(row.season, season))} canSave={!kept || currentUser?.role === 'Central Admin'}
         compare={<Scenarios analysis={analysis} history={history} sackKg={sackKg} varieties={varieties} />}
         assistance={<Assistance analysis={analysis} parcels={parcels} programs={subsidyPrograms} stock={stock} aid={{ log, history: subsidyHistory, claims: subsidyClaims }} approved={!!saved?.some((row) => row.parcel_id === tag && row.status === 'Approved' && matchesSeasonFilter(row.season, season))} onNavigate={onNavigate} onGive={onGive} />} />)}
 
@@ -223,7 +224,7 @@ export function CropAnalysis({ barangay, onBarangay, onNavigate, onGive }: { bar
   </section>;
 }
 
-function OneFarm({ analysis, sackKg, tested, stock, busy, onSave, onChange, saved, installed, compare, assistance }: { analysis: FarmAnalysis; sackKg: number; tested: Tested; stock: StockItem[]; busy: string; onSave: () => void; onChange: () => void; saved?: SavedAnalysis; installed: boolean; compare: ReactNode; assistance: ReactNode }) {
+function OneFarm({ analysis, sackKg, tested, stock, busy, onSave, onChange, saved, canSave, compare, assistance }: { analysis: FarmAnalysis; sackKg: number; tested: Tested; stock: StockItem[]; busy: string; onSave: () => void; onChange: () => void; saved?: SavedAnalysis; canSave: boolean; compare: ReactNode; assistance: ReactNode }) {
   const { parcel, estimate, area, seed, fertilizer, pests, own } = analysis, made = estimate && harvestFrom(area, estimate.yield, sackKg), best = seed.compared.pick;
   return <div className="space-y-5">
     <div className="flex flex-wrap items-center justify-between gap-3 border-b border-gov-line pb-4"><p><strong className="block text-lg">{parcel.raiserName}</strong>{farmLabel(parcel)}, {parcel.barangay} ({analysis.land.toLowerCase()} barangay), {analysis.water || 'water supply not recorded'}, {num(area)} ha. {analysis.stage}.</p><button type="button" className="gov-btn gov-btn-secondary" onClick={onChange}>Change farm</button></div>
@@ -249,8 +250,8 @@ function OneFarm({ analysis, sackKg, tested, stock, busy, onSave, onChange, save
     <div className="grid gap-5 lg:grid-cols-2"><div className={box}><Lines title="What may lower the harvest" items={analysis.risks} /></div><div className={box}><Lines title="Missing information" items={analysis.missing} /></div></div>
     <details className={box}><summary className="cursor-pointer text-base font-bold text-gov-green">Compare Recommendations</summary>{compare}</details>
     <details className={box}><summary className="cursor-pointer text-base font-bold text-gov-green">Assistance for this farmer</summary>{assistance}</details>
-    <div className="flex flex-wrap items-center gap-4"><button type="button" className="gov-btn gov-btn-primary min-h-11" disabled={!!busy || !installed} onClick={onSave}>{busy === 'save' ? 'Saving…' : 'Save for review'}</button>
-      <p>{!installed ? 'To save, run the newest SUPABASE_UPDATE.sql once in the Supabase SQL Editor.' : saved ? <>Last saved {releaseDate(saved.created_at)}: <strong>{statusName[saved.status]}</strong></> : <>Prediction status: <strong>not saved yet</strong></>}</p></div>
+    <div className="flex flex-wrap items-center gap-4"><button type="button" className="gov-btn gov-btn-primary min-h-11" disabled={!!busy || !canSave} onClick={onSave}>{busy === 'save' ? 'Saving…' : 'Save for review'}</button>
+      <p>{!canSave ? 'Only the administrator can save an analysis.' : saved ? <>Last saved {releaseDate(saved.created_at)}: <strong>{statusName[saved.status]}</strong></> : <>Prediction status: <strong>not saved yet</strong></>}</p></div>
   </div>;
 }
 
@@ -291,7 +292,7 @@ function Assistance({ analysis, parcels, programs, stock, aid, approved, onNavig
 function SavedList({ rows, ready, parcels, onReview, busy }: { rows: SavedAnalysis[] | null; ready: boolean; parcels: FarmParcel[]; onReview: (id: string, status: SavedAnalysis['status'], note: string) => Promise<void>; busy: boolean }) {
   const [query, setQuery] = useState(''), [open, setOpen] = useState('');
   if (!ready) return <p role="status">Loading saved analyses…</p>;
-  if (!rows) return <p className="rounded-md bg-amber-50 p-4 text-amber-950">Saving is not turned on yet. Run the newest SUPABASE_UPDATE.sql once in the Supabase SQL Editor, then open this page again. The forecast works without it.</p>;
+  if (!rows) return <p className="rounded-md bg-amber-50 p-4 text-amber-950">The saved analyses could not be loaded. Check the internet, then open this page again.</p>;
   const shown = rows.filter((row) => matchesWords(`${row.farmer_name} ${row.barangay} ${row.season} ${row.status} ${row.seed}`, query));
   const done = rows.flatMap((row) => { const result = outcome(row, parcels); return result && !result.damaged && result.error !== null ? [Math.abs(result.error)] : []; });
   const csv = () => saveCsv('silago-crop-analyses', [['Analysis ID', 'Farmer ID', 'Farm ID', 'Farmer', 'Barangay', 'Season', 'Date', 'Records used', 'Seed', 'Fertilizer', 'Pest management', 'Estimated MT', 'Low MT', 'High MT', 'Sacks', 'Sack kg', 'Limits', 'Status', 'Officer note', 'Reviewed by', 'Actual MT', 'Difference MT'],
@@ -311,7 +312,7 @@ function SavedList({ rows, ready, parcels, onReview, busy }: { rows: SavedAnalys
 /** Approved recommendations on the Assistance Programs page, waiting for someone to record a release. */
 export function ApprovedAdvice({ parcels, onGive }: { parcels: FarmParcel[]; onGive: (tag: string) => void }) {
   const [rows, setRows] = useState<SavedAnalysis[]>([]);
-  useEffect(() => { let active = true; Promise.all([loadAnalyses(), loadDistribution(true).catch(() => [] as DistributionEntry[])]).then(([list, log]) => { if (active) setRows((list || []).filter((row, index, all) => row.status === 'Approved' && all.findIndex((item) => item.status === 'Approved' && item.farmer_id === row.farmer_id) === index && !log.some((entry) => entry.parcel_id === row.parcel_id && entry.recorded_at > (row.reviewed_at || row.created_at)))); }).catch(() => {}); return () => { active = false; }; }, []);
+  useEffect(() => { let active = true; Promise.all([loadAnalyses(), loadDistribution(true).catch(() => [] as DistributionEntry[])]).then(([list, log]) => { if (active) setRows(list.rows.filter((row, index, all) => row.status === 'Approved' && all.findIndex((item) => item.status === 'Approved' && item.farmer_id === row.farmer_id) === index && !log.some((entry) => entry.parcel_id === row.parcel_id && entry.recorded_at > (row.reviewed_at || row.created_at)))); }).catch(() => {}); return () => { active = false; }; }, []);
   const waiting = rows.filter((row) => parcels.some((parcel) => parcel.tagNumber === row.parcel_id && !parcel.isArchived));
   if (!waiting.length) return null;
   return <details className="rounded-lg border border-gov-line bg-white p-4 text-sm"><summary className="cursor-pointer text-base font-bold text-gov-green">Approved crop recommendations ({waiting.length})</summary><p className="mt-2">Suited to the farm. Being on this list does not give a farmer an earlier turn. Check Who to Prioritize first.</p>

@@ -1,3 +1,4 @@
+import { absent, changeStored, isStored, listStored, newStoredId, putStored, staffName } from './settingsStore';
 import { supabaseClient } from './supabaseClient';
 
 export interface AnalysisDraft {
@@ -8,21 +9,27 @@ export interface SavedAnalysis extends AnalysisDraft {
   created_at: string; created_name: string; farmer_id: string; farmer_name: string; barangay: string;
   status: 'Pending' | 'Approved' | 'Not approved'; review_note: string; reviewed_by: string | null; reviewed_at: string | null;
 }
-const explain = (error: { code?: string; message?: string }) => new Error(['PGRST205', '42P01'].includes(error.code || '') ?
-  'Not saved. Run the newest SUPABASE_UPDATE.sql once in the Supabase SQL Editor to turn on this history.' : error.message || 'Check the connection and try again.');
+const explain = (error: { message?: string }) => new Error(error.message || 'Check the connection and try again.');
 
-/** Null means the table is not installed yet. */
-export async function loadAnalyses(): Promise<SavedAnalysis[] | null> {
-  const { data, error } = await supabaseClient.from('registry_analyses').select('*').order('created_at', { ascending: false }).range(0, 999);
-  if (error && ['PGRST205', '42P01'].includes(error.code)) return null;
-  if (error) throw explain(error);
-  return data || [];
+/** `kept` means the table is not in the database, so they are kept in the settings and only the administrator can save. */
+export async function loadAnalyses(): Promise<{ rows: SavedAnalysis[]; kept: boolean }> {
+  const [{ data, error }, stored] = await Promise.all([supabaseClient.from('registry_analyses').select('*').order('created_at', { ascending: false }).range(0, 999), listStored<SavedAnalysis>('registry_analyses')]);
+  if (error && !absent(error.code)) throw explain(error);
+  return { rows: [...(data || []), ...stored].sort((a, b) => b.created_at.localeCompare(a.created_at)), kept: !!error };
 }
-export async function saveAnalysis(draft: AnalysisDraft) {
+export async function saveAnalysis(draft: AnalysisDraft, farmer: { farmer_id: string; farmer_name: string; barangay: string }) {
   const { error } = await supabaseClient.from('registry_analyses').insert(draft);
+  if (absent(error?.code)) {
+    const id = newStoredId();
+    return putStored('registry_analyses', id, { ...draft, ...farmer, id, created_at: new Date().toISOString(), created_name: await staffName(), status: 'Pending', review_note: '', reviewed_by: null, reviewed_at: null } satisfies SavedAnalysis);
+  }
   if (error && error.code !== '23505') throw explain(error);
 }
 export async function reviewAnalysis(id: string, status: SavedAnalysis['status'], review_note: string) {
+  if (isStored(id)) {
+    const reviewed_by = await staffName();
+    return changeStored<SavedAnalysis>('registry_analyses', id, (old) => ({ ...old, status, review_note, reviewed_by, reviewed_at: new Date().toISOString() }));
+  }
   const { data, error } = await supabaseClient.from('registry_analyses').update({ status, review_note }).eq('id', id).select('id');
   if (error) throw explain(error);
   if (!data?.length) throw new Error('Only the Central Admin can approve an analysis.');

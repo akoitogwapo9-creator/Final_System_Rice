@@ -190,7 +190,7 @@ export function OfficeDistributionView({ onOpen, target, section = 'release' }: 
       const [entries, inventory, manual] = await Promise.all([
         loadDistribution(), supabaseClient.from('registry_stock').select('*').order('item'), loadPriorityChanges()
       ]);
-      setChanges(manual.changes); setLog(entries); setLoaded(true);
+      setChanges(manual); setLog(entries); setLoaded(true);
       if (inventory.error) throw inventory.error;
       setStock(inventory.data);
       try { localStorage.setItem(queueKey + ':stock', JSON.stringify(inventory.data)); } catch {}

@@ -19,7 +19,7 @@ export function WaitingList({ program, plantingFirst, onPlantingFirst, onChanged
   const refresh = async () => { await Promise.all([board.reload(), onChanged()]); };
   const act = async (work: () => Promise<string>) => { setBusy(true); setError(''); setNote(''); try { setNote(await work()); await refresh(); } catch (reason) { setError((reason as Error).message); } finally { setBusy(false); } };
   const reserve = () => act(async () => { const answer = await aidCall<{ reserved: number }>('aid_reserve', { item: item.id, claim_until: until, people: null }); return `${answer.reserved} ${answer.reserved === 1 ? 'reservation' : 'reservations'} saved. The farmers can see it in their notices. No text message was sent.`; });
-  const move = (line: AidLine, action: ChangeAction, reason: string) => savePriorityChange({ program_id: program.id, parcel_id: line.parcel, action, reason }).then(refresh);
+  const move = (line: AidLine, action: ChangeAction, reason: string) => savePriorityChange({ program_id: program.id, parcel_id: line.parcel, action, reason }, line.name).then(refresh);
   const rows = () => [['Place', 'Farmer', 'Barangay', 'Approved', 'Received', 'Remaining', 'Status'], ...waiting.map((line) => [line.place!, line.name, line.barangay, amountText(line.approved, line.unit), amountText(line.received, line.unit), amountText(line.remaining, line.unit), line.status])];
   return <div className="space-y-5">
     <div role="group" aria-label="Item" className="flex flex-wrap gap-2">{program.items.map((entry) => <button key={entry.id} type="button" aria-pressed={entry.id === item.id} className={`gov-btn ${entry.id === item.id ? 'gov-btn-primary' : 'gov-btn-secondary'}`} onClick={() => { setItem(entry.id); setSize(PAGE); }}>{entry.generic}</button>)}</div>

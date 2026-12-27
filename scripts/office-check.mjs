@@ -310,7 +310,7 @@ try {
     await forecast.getByRole('button', { name: /^SAMPLE050/ }).click();
     await forecast.getByText('46.60 MT ÷ 9.00 ha').waitFor();
     await forecast.getByText('20.71 MT', { exact: true }).first().waitFor();
-    assert.ok(await forecast.getByRole('button', { name: 'Save for review' }).isDisabled(), 'Saving is offered without its table');
+    assert.ok(await forecast.getByRole('button', { name: 'Save for review' }).isEnabled(), 'Saving needs a table that is not installed');
     await forecast.getByText('Compare Recommendations').click();
     await forecast.getByLabel('Seed 1').selectOption({ label: 'Rc 222' });
     await forecast.getByRole('table', { name: 'Compared recommendations' }).getByText('23.20 MT').first().waitFor();
@@ -322,7 +322,9 @@ try {
     await fits('One farm');
     await forecast.evaluate(node => node.scrollIntoView());
     await shot('forecast-farm');
-    analysesInstalled = aiReady = true;
+    // The wide screen saves without the new tables, the small one with them.
+    analysesInstalled = width !== 1440; aiReady = true;
+    const analyses = () => analysesInstalled ? tables.registry_analyses : Object.entries(settings).filter(([key]) => key.startsWith('silago_analysis:')).map(([, value]) => value);
     await page.reload(); await unfold('Harvest forecast and crop analysis');
     await forecast.getByRole('button', { name: 'Saved analyses (0)' }).waitFor();
     await forecast.getByRole('button', { name: 'Write this as a paragraph with AI' }).click();
@@ -335,11 +337,12 @@ try {
     await forecast.getByRole('button', { name: /^SAMPLE050/ }).click();
     await forecast.getByRole('button', { name: 'Save for review' }).click();
     await forecast.getByText('Pending Agricultural Officer Review').waitFor();
-    assert.deepEqual([tables.registry_analyses[0].estimated_mt, tables.registry_analyses[0].sacks, tables.registry_analyses[0].records_used], [20.711, 414, 9]);
+    assert.deepEqual([analyses()[0].estimated_mt, analyses()[0].sacks, analyses()[0].records_used], [20.711, 414, 9]);
     await forecast.getByRole('button', { name: 'Saved analyses (1)' }).click();
     await forecast.getByRole('button', { name: 'Review SAMPLE050, FARMER' }).click();
     await forecast.getByRole('button', { name: 'Approve', exact: true }).click();
     await forecast.getByText('Nothing was given out.', { exact: false }).waitFor();
+    assert.deepEqual([analyses().length, analyses()[0].status, analyses()[0].farmer_name], [1, 'Approved', 'SAMPLE050, FARMER']);
     assert.equal(writes.filter(row => row.name === 'registry_distribution').length, releasesBefore, 'Approval released stock');
     await fits('Saved analyses');
     await shot('forecast-saved');
@@ -433,7 +436,7 @@ try {
     await page.getByRole('table', { name: 'Programs' }).getByText('1 of 230').waitFor();
     await page.getByText('Approved crop recommendations (1)').click();
     await page.getByRole('button', { name: 'Record a release for SAMPLE050, FARMER' }).waitFor();
-    tables.registry_analyses = [];
+    tables.registry_analyses = []; for (const key of Object.keys(settings)) if (key.startsWith('silago_analysis:')) delete settings[key];
     assert.equal(await page.locator('main').evaluate(node => node.parentElement.scrollTop), 0, 'A page opens scrolled down');
     // Seed and fertilizer are recorded on one page only.
     assert.equal(await page.getByRole('button', { name: 'Give now' }).count(), 0, 'Releases can still start from two pages');
@@ -523,9 +526,9 @@ try {
     assert.equal(await bigFarm.getByRole('button', { name: /give/i }).count(), 0, 'A very large farm can receive before it is confirmed');
     await bigFarm.getByRole('button', { name: /^Change the place/ }).click();
     const manual = page.getByRole('dialog', { name: 'SAMPLE010, FARMER' });
-    await manual.getByText('Manual changes are not turned on yet.', { exact: false }).waitFor();
+    await manual.getByLabel('Reason').waitFor();
     await manual.getByRole('button', { name: 'Cancel' }).click();
-    changesInstalled = true;
+    changesInstalled = width !== 1440;
     await open('Assistance Programs');
     await page.getByRole('table', { name: 'Programs' }).getByRole('row', { name: /1 of 184\s*46 to check first/ }).getByRole('button', { name: /^Prioritize farmers for/ }).click();
     await page.getByRole('button', { name: /^Check first/ }).click();
@@ -538,13 +541,15 @@ try {
     await manual.waitFor({ state: 'detached' });
     await page.getByText('Changes made by hand (1)').click();
     await page.getByText('Measured on site with the owner', { exact: false }).first().waitFor();
-    assert.equal(writes.filter(write => write.name === 'registry_priority_changes').length, 1);
+    const keptChanges = Object.entries(settings).filter(([key]) => key.startsWith('silago_priority_change:'));
+    assert.equal(changesInstalled ? tables.registry_priority_changes.length : keptChanges.length, 1);
+    if (!changesInstalled) assert.ok(keptChanges[0][1].changed_by && keptChanges[0][1].changed_at && keptChanges[0][1].farmer_name, 'The change does not say who, when and for whom');
     assert.equal(await bigFarm.count(), 0, 'The confirmed farm is still waiting for a check');
     await page.getByRole('button', { name: 'Print the list for approval' }).click();
     const approval = page.frameLocator('iframe[title="Proposed Distribution List for MAO Review"]');
     await approval.getByText('Measured on site with the owner').first().waitFor({ state: 'attached' });
     assert.equal(await approval.locator('table').nth(1).locator('tbody tr').count(), 100);
-    tables.registry_priority_changes = []; changesInstalled = false;
+    tables.registry_priority_changes = []; changesInstalled = false; for (const [key] of keptChanges) delete settings[key];
     delete settings.silago_subsidy_programs.find(item => item.id === 'P1').rules;
     await page.getByRole('button', { name: 'Change the rules' }).click();
     await ruleForm.getByRole('button', { name: 'Use the usual rules' }).click();

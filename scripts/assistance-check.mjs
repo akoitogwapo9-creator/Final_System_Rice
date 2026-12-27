@@ -26,9 +26,9 @@ async function database(request, url) {
     return { json: found.many ? rows : found.type === 'void' ? null : Object.values(rows[0])[0] };
   }
   if (!(await db.query('select to_regclass($1) t', ['public.' + name])).rows[0].t) return { status: 404, json: { code: 'PGRST205', message: 'Could not find the table' } };
-  const args = [], where = [...url.searchParams].filter(([key, value]) => /^\w+$/.test(key) && /^(eq|in|is|gte|lte)\./.test(value) && !['select', 'order', 'limit', 'offset', 'on_conflict'].includes(key)).map(([key, value]) => {
+  const args = [], where = [...url.searchParams].filter(([key, value]) => /^\w+$/.test(key) && /^(eq|in|is|gte|lte|like)\./.test(value) && !['select', 'order', 'limit', 'offset', 'on_conflict'].includes(key)).map(([key, value]) => {
     const [, op, rest] = value.match(/^(\w+)\.(.*)$/); if (op === 'is') return `${quote(key)} is ${rest === 'null' ? 'null' : rest === 'true'}`;
-    args.push(op === 'in' ? rest.slice(1, -1).split(',').map((part) => part.replace(/^"|"$/g, '')) : rest); return op === 'in' ? `${quote(key)}::text = any($${args.length})` : `${quote(key)}::text ${{ eq: '=', gte: '>=', lte: '<=' }[op]} $${args.length}`; }).join(' and ');
+    args.push(op === 'in' ? rest.slice(1, -1).split(',').map((part) => part.replace(/^"|"$/g, '')) : rest); return op === 'in' ? `${quote(key)}::text = any($${args.length})` : `${quote(key)}::text ${{ eq: '=', gte: '>=', lte: '<=', like: 'like' }[op]} $${args.length}`; }).join(' and ');
   const cond = where ? ' where ' + where : '';
   if (method === 'HEAD') return { body: '', headers: { 'content-range': `0-0/${(await query(`select count(*) n from public.${quote(name)}${cond}`, args))[0].n}` } };
   if (method === 'GET') {
