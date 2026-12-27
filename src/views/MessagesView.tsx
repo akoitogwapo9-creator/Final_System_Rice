@@ -27,13 +27,15 @@ export function useOfficeMessages(active: boolean) {
     setMe(session.data.session?.user.id || '');
     setStatus('ready');
   }, []);
+  const missing = status === 'setup';
   useEffect(() => {
-    if (!active) return;
+    // Without the table there is nothing to check for every minute.
+    if (!active || missing) return;
     const run = () => { if (!document.hidden) void refresh().catch(() => setStatus('error')); };
     run();
     const timer = window.setInterval(run, 60000);
     return () => window.clearInterval(timer);
-  }, [active, refresh]);
+  }, [active, missing, refresh]);
   const visible = messages.filter((message) => !state[message.id]?.hidden);
   return { messages: visible, state, me, status, refresh, unread: visible.filter((message) => message.sender_id !== me && !state[message.id]?.read_at).length };
 }

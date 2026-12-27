@@ -167,7 +167,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   onSelectBarangay,
   onGive
 }) => {
-  const { parcels, lftAccounts, permissions, barangayProfiles, registryPreferences, landingPageConfig, subsidyPrograms } = useApp();
+  const { parcels, permissions, barangayProfiles, registryPreferences, landingPageConfig, subsidyPrograms } = useApp();
   const [selectedBarangay, setSelectedBarangay] = useState('ALL');
   const [metric, setMetric] = useState<DashboardMetric>('ecosystem');
 
@@ -184,7 +184,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   const segments = useMemo(() => getSegments(metric, visibleParcels), [metric, visibleParcels]);
   const segmentTotal = segments.reduce((sum, segment) => sum + segment.value, 0);
   const totalArea = visibleParcels.reduce((sum, parcel) => sum + areaOf(parcel), 0);
-  const totalYield = visibleParcels.reduce((sum, parcel) => sum + Number(parcel.targetYieldMt || 0), 0);
   const mappedCount = visibleParcels.filter(validGps).length;
   const farmerCount = new Set(visibleParcels.map(farmerKey)).size;
   const today = new Date();
@@ -192,9 +191,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     const date = parseDate(parcel.registrationDate);
     return date?.toDateString() === today.toDateString();
   }).length;
-  const activeLfts = lftAccounts.filter(
-    (account) => !account.status || account.status.toLowerCase().includes('active')
-  ).length;
 
   const barangayStats = BARANGAYS.map((barangay) => {
     const rows = visibleParcels.filter((parcel) => matchBarangay(parcel.barangay, barangay.name));
@@ -327,7 +323,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       <div className="flex flex-col justify-between gap-6 xl:flex-row xl:items-center">
         <div>
           <h1 className="text-3xl font-extrabold leading-tight tracking-tight text-gov-ink">Dashboard</h1>
-          <p className="mt-1 text-sm text-gov-muted">{selectedName}. {totalYield.toFixed(2)} MT projected, {todayCount} registered today, {activeLfts} active LFT {activeLfts === 1 ? 'officer' : 'officers'}.</p>
+          <p className="mt-1 text-sm text-gov-muted">{selectedName}. {todayCount} {todayCount === 1 ? 'farm' : 'farms'} registered today.</p>
         </div>
         <div className="flex flex-wrap items-center gap-2.5 xl:max-w-xl xl:justify-end">
           <button type="button" onClick={printSummary} className="gov-btn gov-btn-secondary"><Printer className="h-4 w-4" /> Print summary</button>

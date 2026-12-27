@@ -40,6 +40,7 @@ interface UnifiedSidebarNavProps {
   parcelsCount: number;
   header?: React.ReactNode;
   unreadMessages?: number;
+  hasMessages?: boolean;
 }
 
 export const UnifiedSidebarNav: React.FC<UnifiedSidebarNavProps> = ({
@@ -53,7 +54,8 @@ export const UnifiedSidebarNav: React.FC<UnifiedSidebarNavProps> = ({
   showEvaluation,
   parcelsCount,
   header,
-  unreadMessages = 0
+  unreadMessages = 0,
+  hasMessages = false
 }) => {
   const { t, parcels } = useApp();
   const [newReports, setNewReports] = React.useState(0);
@@ -138,7 +140,7 @@ export const UnifiedSidebarNav: React.FC<UnifiedSidebarNavProps> = ({
           }
         ]
       : [])
-  ].filter(item => isAuthenticated || !['eartags', 'reports'].includes(item.tab));
+  ].filter(item => (isAuthenticated || !['eartags', 'reports'].includes(item.tab)) && (hasMessages || item.tab !== 'messages'));
 
   // Admin section items (Settings placed last below User Accounts)
   const adminMenuItems = [

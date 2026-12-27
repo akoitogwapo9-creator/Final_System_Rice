@@ -59,6 +59,7 @@ function answer(request) {
   if (!installed && url.pathname.includes('/notice-files')) return { status: 400, json: { statusCode: '404', error: 'Bucket not found', message: 'Bucket not found' } };
   if (url.pathname.startsWith('/storage/v1/object/')) { files.push(`${request.method()} ${decodeURIComponent(url.pathname)}`); return { json: url.pathname.includes('/sign/') ? { signedURL: '/object/sign/farmer-documents/sample?token=test' } : request.method() === 'DELETE' ? [] : { Id: '1', Key: 'sample' } }; }
   if (!url.pathname.startsWith('/rest/v1/')) return null;
+  if (!installed && name.startsWith('registry_message')) return { status: 404, json: { code: 'PGRST205', message: 'Could not find the table' } };
   if (!installed && sql.includes(`table if not exists public.${name} (`)) return { status: 404, json: { code: 'PGRST205', message: 'Could not find the table' } };
   if (request.method() === 'HEAD') return { status: 200, body: '', headers: { 'content-range': `0-0/${(tables[name] || []).filter(row => row.status === 'New').length}` } };
   if (request.method() === 'DELETE' && name === 'system_settings') { const key = url.searchParams.get('key').slice(3), had = key in settings; delete settings[key]; return { json: had ? [{ key }] : [] }; }
@@ -222,7 +223,11 @@ try {
   await visitor.goto(origin + '/'); await visitor.getByRole('heading', { name: 'Farming guides' }).waitFor(); await visitor.close();
 
   // Without their own tables, reports, notices and guides are saved in system_settings and still work.
-  installed = false; approval = null; await enter(); const kept = (prefix) => Object.entries(settings).filter(([key]) => key.startsWith(prefix)).map(([, value]) => value), done = (text) => page.getByRole('status').filter({ hasText: text }).waitFor();
+  // Messages show only when the database has a place for them.
+  const messageLinks = () => page.getByRole('button', { name: /^Messages/, includeHidden: true });
+  await enter(); await messageLinks().first().waitFor({ state: 'attached' });
+  installed = false; approval = null; const looked = page.waitForResponse(response => response.url().includes('/registry_messages')); await enter(); await looked; await page.waitForTimeout(500); assert.equal(await messageLinks().count(), 0, 'An empty Messages page is offered');
+  const kept = (prefix) => Object.entries(settings).filter(([key]) => key.startsWith(prefix)).map(([, value]) => value), done = (text) => page.getByRole('status').filter({ hasText: text }).waitFor();
   // The list is approved without its own table, no name is kept there, and nobody else can receive.
   await go('subsidies'); await page.getByText('The MAO has not approved the list yet.').waitFor(); assert.equal(await page.getByRole('button', { name: 'Give', exact: true }).count(), 0);
   await go('aid_priority'); await page.getByRole('button', { name: /^Prioritize/ }).first().click(); await page.getByText('No one has approved this list yet.').waitFor(); await page.getByRole('button', { name: /^Approve these/ }).click(); await page.getByText(/^Approved, \d+ farmers?\./).waitFor();
