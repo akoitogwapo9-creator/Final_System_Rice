@@ -1,6 +1,7 @@
+import { showsSection } from '../data/landingContent';
 import type { Guide } from '../data/guides';
 import { carryLanding, oldDatabase, publicDecreeRows, publicProgramRows, publishedLanding } from '../data/publicLanding';
-import type { LandingPageConfig } from '../types';
+import type { LandingPageConfig, OfficeContactInfo } from '../types';
 import type { PublicNotice } from './notices';
 import { listStored } from './settingsStore';
 import { supabaseClient } from './supabaseClient';
@@ -18,14 +19,15 @@ type Carried = Pick<LandingPageConfig, 'officeNotices' | 'officeGuides' | 'offic
 /** The database keeps the parts of a record in its own order, so the order never counts as a difference. */
 const text = ({ officeNotices = [], officeGuides = [], officePrograms = [], officeDecrees }: Carried) => JSON.stringify([officeNotices, officeGuides, officePrograms, officeDecrees ?? null], (_key, value) => value && typeof value === 'object' && !Array.isArray(value) ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => a < b ? -1 : 1)) : value);
 
-let last: { at: number; posts: Promise<{ notices: PublicNotice[]; guides: Guide[] }> } | null = null;
-/** Published posts that travel with the public page. One request serves both lists. */
+let last: { at: number; posts: Promise<{ notices: PublicNotice[]; guides: Guide[]; programs: unknown; contact: Partial<OfficeContactInfo> }> } | null = null;
+/** What the public page holds for farmers. One request serves every list. Programs stay out when the office hid that part of the page. */
 export function carriedPosts(fresh = false) {
   if (fresh || !last || Date.now() - last.at > 30000) {
     const posts = Promise.resolve(supabaseClient.rpc('registry_public_landing', { previous: '' })).then(({ data, error }) => {
       if (error) throw error;
       const page = publishedLanding(data);
-      return { notices: (Array.isArray(page.officeNotices) ? page.officeNotices : []).filter((row) => !(row.valid_until && row.valid_until < today())), guides: Array.isArray(page.officeGuides) ? page.officeGuides : [] };
+      return { notices: (Array.isArray(page.officeNotices) ? page.officeNotices : []).filter((row) => !(row.valid_until && row.valid_until < today())), guides: Array.isArray(page.officeGuides) ? page.officeGuides : [],
+        programs: showsSection(page.sections, 'programs') ? data?.programs ?? page.officePrograms : [], contact: data?.contact || {} };
     });
     posts.catch(() => { last = null; });
     last = { at: Date.now(), posts };

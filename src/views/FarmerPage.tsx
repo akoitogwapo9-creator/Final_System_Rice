@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
+import { OpenPrograms } from '../components/OpenPrograms';
 import { PublicGuides } from '../components/PublicGuides';
 import { NoticeExtras, PublicNotices } from '../components/PublicNotices';
 import type { PublicNotice } from '../utils/notices';
@@ -11,6 +12,7 @@ import { outlook } from '../data/outlook';
 import type { Day } from '../data/outlook';
 import { calculateCropGrowthStage } from '../data/riceVarieties';
 import { farmerText } from '../locales/farmer';
+import { carriedPosts } from '../utils/publicPosts';
 import { supabaseClient } from '../utils/supabaseClient';
 import { absent } from '../utils/settingsStore';
 import { smallPhoto } from '../utils/smallPhoto';
@@ -36,6 +38,10 @@ export function FarmerPage() {
   /** Farmer cards need their own part of the database. Without it nobody can sign in, so the form is not shown. */
   const [cards, setCards] = useState<boolean | null>(null);
   useEffect(() => { let active = true; Promise.resolve(supabaseClient.rpc('farmer_sign_out', { token: '' })).then(({ error: failed }) => { if (active) setCards(!absent(failed?.code)); }).catch(() => { if (active) setCards(true); }); return () => { active = false; }; }, []);
+  /** Open programs and office contacts, as the office shows them on the public page. */
+  const [office, setOffice] = useState<Awaited<ReturnType<typeof carriedPosts>> | null>(null);
+  useEffect(() => { let active = true; carriedPosts().then((posts) => { if (active) setOffice(posts); }).catch(() => {}); return () => { active = false; }; }, []);
+  const contacts = ([['Office hours', office?.contact.schedule], ['Mobile', office?.contact.mobile], ['Telephone', office?.contact.hotline]] as const).filter(([, value]) => typeof value === 'string' && value.trim());
   const t = (text: string) => farmerText(language, text);
   const choose = (value: 'EN' | 'CEB') => { setLanguage(value); try { localStorage.setItem('silago_farmer_language', value); } catch {} };
   const explain = (failed: { code?: string; message?: string }) => !navigator.onLine || /failed to fetch|networkerror/i.test(failed.message || '') ? 'You are offline. Connect to the internet, then try again.' : ['PGRST202', '42883'].includes(failed.code || '') ? 'The farmer page is not open yet. Please visit the office.' : failed.message || 'Try again.';
@@ -63,7 +69,7 @@ export function FarmerPage() {
       <div className="flex items-center gap-2 text-sm" role="group" aria-label="Language">{(['CEB', 'EN'] as const).map((value) => <button key={value} type="button" aria-pressed={language === value} className={`min-h-10 cursor-pointer rounded px-3 font-semibold ${language === value ? 'bg-white text-gov-ink' : 'border border-white/50'}`} onClick={() => choose(value)}>{value === 'CEB' ? 'Bisaya' : 'English'}</button>)}</div></div></header>
     <main className="mx-auto max-w-3xl space-y-5 px-4 py-6">
       {error && <p role="alert" className="rounded-lg border border-red-300 bg-red-50 p-4 font-semibold text-red-900">{t(error)}</p>}
-      {!token && !cards ? cards === false && <p className="rounded-lg border border-gov-line bg-white p-4">{t('Read the news and farming guides of the MAO here. To see your own farm record or what you received, visit the Municipal Agriculture Office.')}</p> :
+      {!token && !cards ? cards === false && <p className="rounded-lg border border-gov-line bg-white p-4">{t('Read the programs, news and farming guides of the MAO here. To see your own farm record or what you received, visit the Municipal Agriculture Office.')}</p> :
       !token ? <form onSubmit={signIn} className="space-y-4 rounded-lg border border-gov-line bg-white p-5"><h2 className="text-xl font-bold">{t('Sign in with your farmer card')}</h2>
         <label className="block font-semibold">{t('Card number')}<input required value={card} onChange={(event) => setCard(event.target.value)} autoComplete="off" autoCapitalize="characters" placeholder="ABCDE-23456" className={`${field} uppercase`} /></label>
         <label className="block font-semibold">{t('PIN')}<input name="pin" type="password" inputMode="numeric" required minLength={6} maxLength={6} autoComplete="off" className={field} /></label>
@@ -78,8 +84,10 @@ export function FarmerPage() {
         {part === 'assistance' && <section aria-label={t('Assistance')} className="rounded-lg border border-gov-line bg-white p-4">{!home.assistance.length ? <p>{t('No assistance is recorded yet.')}</p> : <ul className="divide-y divide-gov-line">{home.assistance.map((row, index) => <li key={index} className="py-3"><strong>{row.item || t('Assistance')}{row.amount && `, ${row.amount}`}</strong><span className="block text-sm text-gov-muted">{row.date ? day(row.date) : t('Not recorded')}{row.season && `, ${row.season}`}{row.receipt && `. ${t('Receipt')} ${row.receipt}`}</span></li>)}</ul>}<p className="mt-3 text-sm">{t('Tell the office if an item here was not received or the amount is wrong.')}</p></section>}
         {part === 'report' && <SendReport farms={home.farms} token={token} t={t} explain={explain} onSent={() => load(token)} reports={home.reports} />}
         <button type="button" className="gov-btn gov-btn-secondary min-h-11" onClick={signOut}>{t('Sign out')}</button></>}
+      {!token && <OpenPrograms value={office?.programs} language={language} inPage />}
       {!token && <PublicNotices language={language} />}
       <PublicGuides language={language} inPage />
+      {contacts.length > 0 && <section aria-labelledby="contact-title"><h2 id="contact-title" className="text-xl font-bold">{t('Contact the office')}</h2><dl className="mt-3 grid gap-3 rounded-lg border border-gov-line bg-white p-4 sm:grid-cols-3">{contacts.map(([name, value]) => <div key={name}><dt className="text-sm text-gov-muted">{t(name)}</dt><dd className="font-semibold">{value}</dd></div>)}</dl></section>}
       <p><a href="/" className="font-semibold text-gov-green underline">{t('Back to the main page')}</a></p></main></div>;
 }
 
