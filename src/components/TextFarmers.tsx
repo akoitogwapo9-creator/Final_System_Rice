@@ -20,13 +20,15 @@ export function TextFarmers({ parcels }: { parcels: FarmParcel[] }) {
   const [size, setSize] = useState(PAGE);
   const [note, setNote] = useState('');
   const { currentUser } = useApp(), isAdmin = currentUser?.role === 'Central Admin';
-  const [ready, setReady] = useState(false);
+  const [service, setService] = useState<{ ready: boolean; why: string } | null>(null), ready = service?.ready === true;
+  const [checks, setChecks] = useState(0);
   const [sent, setSent] = useState<SentText[]>([]);
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<{ good: boolean; text: string } | null>(null);
   const once = useRef({ key: '', what: '' });
-  useEffect(() => { let active = true; if (isAdmin) { void textsReady().then((on) => { if (active) setReady(on); }); loadSent().then((rows) => { if (active) setSent(rows); }).catch(() => {}); } return () => { active = false; }; }, [isAdmin]);
+  useEffect(() => { let active = true; if (isAdmin) void textsReady().then((answer) => { if (active) setService(answer); }); return () => { active = false; }; }, [isAdmin, checks]);
+  useEffect(() => { let active = true; if (isAdmin) { loadSent().then((rows) => { if (active) setSent(rows); }).catch(() => {}); } return () => { active = false; }; }, [isAdmin]);
   const places = useMemo(() => [...new Set(parcels.map((row) => row.barangay))].filter(Boolean).sort(), [parcels]);
   const { people, without } = useMemo(() => textList(parcels, barangay), [parcels, barangay]);
   const found = people.filter((row) => !query.trim() || `${row.name} ${row.barangay} ${row.number}`.toLowerCase().includes(query.trim().toLowerCase()));
@@ -58,7 +60,8 @@ export function TextFarmers({ parcels }: { parcels: FarmParcel[] }) {
           <div className="flex flex-wrap gap-2"><button type="button" className="gov-btn gov-btn-primary min-h-11" disabled={busy} onClick={() => void sendAll()}>{busy ? 'Sending…' : 'Yes, send'}</button><button type="button" className="gov-btn gov-btn-secondary min-h-11" disabled={busy} onClick={() => setAsking(false)}>Cancel</button></div></div> :
           <button type="button" className="gov-btn gov-btn-primary min-h-12 w-full text-base sm:w-auto" disabled={!words || !found.length} onClick={() => { setResult(null); setAsking(true); }}>Send to all {found.length} {found.length === 1 ? 'farmer' : 'farmers'}</button>)}
         {result && <p role={result.good ? 'status' : 'alert'} className={`rounded-lg border p-3 font-semibold ${result.good ? 'border-emerald-300 bg-emerald-50 text-emerald-950' : 'border-red-300 bg-red-50 text-red-900'}`}>{result.text}</p>}
-        {!ready && <p className="rounded-lg bg-amber-50 p-3 text-amber-950">{phone ? 'Click Text beside a farmer. Your text app opens with the words ready, and you press send. It uses the load of this phone.' : 'Texts are sent from a phone. Open this page on your phone to text farmers one by one, or copy the numbers and the text for your own texting app.'}{isAdmin && ' One button for all farmers appears here after the office connects an SMS service.'}</p>}
+        {!ready && <p className="rounded-lg bg-amber-50 p-3 text-amber-950">{phone ? 'Click Text beside a farmer. Your text app opens with the words ready, and you press send. It uses the load of this phone.' : 'Texts are sent from a phone. Open this page on your phone to text farmers one by one, or copy the numbers and the text for your own texting app.'}</p>}
+        {isAdmin && !ready && <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-gov-line p-3"><p role="status" className="min-w-0 flex-1 basis-56"><strong className="block">Send to all with one button</strong>{service ? service.why : 'Checking the SMS service…'}</p>{service && <button type="button" className="gov-btn gov-btn-secondary min-h-11" onClick={() => { setService(null); setChecks((count) => count + 1); }}>Check again</button>}</div>}
         <div className="flex flex-wrap gap-2"><button type="button" className="gov-btn gov-btn-secondary" disabled={!words} onClick={() => void copy(words, 'The text was copied.')}>Copy the text</button>
           <button type="button" className="gov-btn gov-btn-secondary" disabled={!found.length} onClick={() => void copy(found.map((row) => row.number).join(', '), `${found.length} ${found.length === 1 ? 'number was' : 'numbers were'} copied. Send to each person apart, so farmers do not see the numbers of others.`)}>Copy {found.length} {found.length === 1 ? 'number' : 'numbers'}</button></div>
         {note && <p role="status" className="font-semibold text-emerald-900">{note}</p>}

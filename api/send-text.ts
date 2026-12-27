@@ -9,7 +9,7 @@ export const worldNumber = (value: unknown) => {
 export default async function handler(req: any, res: any) {
   res.setHeader('Cache-Control', 'no-store');
   if (req.method !== 'POST') return res.status(405).json({ error: 'POST required.' });
-  const service = process.env.TEXTBEE_API_KEY, url = process.env.VITE_SUPABASE_URL;
+  const service = process.env.TEXTBEE_API_KEY?.trim(), url = process.env.VITE_SUPABASE_URL;
   const publishable = process.env.VITE_SUPABASE_PUBLISHABLE_KEY || process.env.VITE_SUPABASE_ANON_KEY;
   if (!url || !publishable) return res.status(503).json({ error: 'Missing Supabase project configuration.' });
   const authorization = String(req.headers.authorization || '');

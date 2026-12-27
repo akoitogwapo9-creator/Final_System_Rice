@@ -11,7 +11,11 @@ async function ask(body: object) {
   if (!response.ok) throw new Error(answer.error || 'The texts were not confirmed. Check the TextBee app before you try again.');
   return answer;
 }
-export const textsReady = async () => { try { return (await ask({ check: true })).ready === true; } catch { return false; } };
+/** Whether one button can text everyone, and if not, the reason in plain words. */
+export const textsReady = async (): Promise<{ ready: boolean; why: string }> => {
+  try { return (await ask({ check: true })).ready === true ? { ready: true, why: '' } : { ready: false, why: 'The website has no SMS key yet. In Vercel, add TEXTBEE_API_KEY for Production, then click Redeploy.' }; }
+  catch (error) { return { ready: false, why: `The SMS service could not be checked. ${error instanceof TypeError ? 'Check the internet.' : (error as Error).message}` }; }
+};
 /** The same "once" on a second try keeps the farmers from getting the text twice. */
 export const sendTexts = async (message: string, numbers: string[], once: string): Promise<number> => {
   try { return Number((await ask({ message, numbers, once })).accepted); }
