@@ -8,7 +8,7 @@ const notInstalled = (code?: string) => code === 'PGRST202' || code === '42883' 
 export async function aidCall<T = null>(name: string, input: Record<string, unknown> = {}): Promise<T> {
   const { data, error } = await supabaseClient.rpc(name, input);
   if (error && /failed to fetch|networkerror|load failed/i.test(error.message || '')) throw new Error('The connection was lost. Try again. Pressing it again does not save it twice.');
-  if (error) throw new Error(notInstalled(error.code) ? 'This is not turned on yet. Run the newest SUPABASE_UPDATE.sql once in the Supabase SQL Editor.' : error.message || 'This could not be saved. Check the connection and try again.');
+  if (error) throw new Error(notInstalled(error.code) ? 'This part is not in this database yet. Nothing was saved.' : error.message || 'This could not be saved. Check the connection and try again.');
   return data as T;
 }
 export const loadBoard = (program: string) => aidCall<AidLine[]>('aid_board', { program });

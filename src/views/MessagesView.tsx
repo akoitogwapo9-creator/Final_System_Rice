@@ -80,7 +80,7 @@ export function MessagesView({ box }: { box: ReturnType<typeof useOfficeMessages
   return <div className="mx-auto max-w-7xl space-y-6">
     <PageHead title="Messages" text={isAdmin ? 'Read reports from the field, and send advisories to the barangays.' : 'Read advisories from the MAO and send your reports.'}>
       {status !== 'setup' && !writing && <button type="button" className="gov-btn gov-btn-primary" onClick={() => { setNotice(''); setWriting(true); }}>New message</button>}</PageHead>
-    {status === 'setup' ? <OfficePanel title="One setup step is left"><p className="text-sm">Messages need a table in Supabase. Ask the system administrator to run <code>20261224000200_office_messages.sql</code> in the SQL Editor, then open this page again.</p></OfficePanel> : <>
+    {status === 'setup' ? <OfficePanel title="Messages are not available yet"><p className="text-sm">This database has no private place for messages between staff. For news that everyone may read, the administrator can write a notice in Notices and Guides.</p></OfficePanel> : <>
       {status === 'error' && <p role="alert" className="text-sm text-red-800">Messages could not be loaded. Check the connection. <button type="button" className="underline" onClick={() => void refresh()}>Try again</button></p>}
       {notice && !writing && <p role="status" className="rounded-lg border border-emerald-300 bg-emerald-50 p-4 text-sm font-semibold text-emerald-950">{notice}</p>}
       {writing && <OfficePanel title={isAdmin ? 'Send a message' : 'Message the MAO'}>

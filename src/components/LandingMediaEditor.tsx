@@ -69,7 +69,7 @@ export function LandingMediaEditor({ part, form, onChange, onBusy }: { part: 'ab
     try {
       for (const file of files) {
         const url = await uploadLandingPhoto(file);
-        if (inlinePhoto(url) && ++inline > MAX_INLINE_PHOTOS) throw new Error(`Only ${MAX_INLINE_PHOTOS} uploaded photos fit until SUPABASE_UPDATE.sql is run once in the Supabase SQL Editor.`);
+        if (inlinePhoto(url) && ++inline > MAX_INLINE_PHOTOS) throw new Error(`Only ${MAX_INLINE_PHOTOS} uploaded photos fit on the page. Remove one first, or paste the link of a photo that is already online.`);
         done(url);
       }
     }

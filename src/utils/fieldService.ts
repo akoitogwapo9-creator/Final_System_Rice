@@ -3,10 +3,10 @@ import type { FieldReport, ReportStep } from '../data/fieldReports';
 import { absent, changeStored, isStored, listStored, newStoredId, putStored, readStored, staffName } from './settingsStore';
 import { supabaseClient } from './supabaseClient';
 
-export const RUN_SQL = 'This part is not turned on yet. Run the newest SUPABASE_UPDATE.sql once in the Supabase SQL Editor, then open this page again.';
+const NOT_THERE = 'This part is not in this database yet. Nothing was changed.';
 /** A database refusal in plain words. */
 export const plainError = (error: { code?: string; message?: string } | null, fallback = 'This was not saved. Check the internet, then try again.') =>
-  new Error(!navigator.onLine ? 'You are offline. What you typed is still here. Save it when the internet is back.' : absent(error?.code) ? RUN_SQL : error?.message && !/failed to fetch|networkerror/i.test(error.message) ? error.message : fallback);
+  new Error(!navigator.onLine ? 'You are offline. What you typed is still here. Save it when the internet is back.' : absent(error?.code) ? NOT_THERE : error?.message && !/failed to fetch|networkerror/i.test(error.message) ? error.message : fallback);
 
 /** Lists that also work without their own table. */
 const KEPT = ['registry_notices', 'registry_reports'] as const;

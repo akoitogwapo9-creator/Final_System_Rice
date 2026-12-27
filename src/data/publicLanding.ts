@@ -12,7 +12,7 @@ const LATER_KEYS = ['announcements', 'sections', 'sectionOrder', 'assistanceIntr
 type Landing = Partial<LandingPageConfig>;
 type Answer = { version?: number; landing?: Landing | null } | null | undefined;
 
-/** True until the newest SUPABASE_UPDATE.sql has been run. */
+/** True while the database has the first version of the public page function. */
 export const oldDatabase = (data: Answer) => !(Number(data?.version) >= 4);
 
 /** An old database passes footerHoursTitle through but the page no longer shows it, so it carries the rest of the public content. */

@@ -1188,7 +1188,7 @@ try {
     await (await small('photo 2')).getByLabel('Photo title').fill('Kept with the page ' + width);
     await publish();
     assert.match(settings.silago_landing_page_config.gallery[1].url, /^data:image\/jpeg;base64,/);
-    await page.getByText(/still need the newest SUPABASE_UPDATE.sql/).waitFor();
+    await page.getByText(/do not show there yet/).waitFor();
     await fits('Landing editor with an old database');
     await shot('manager-old');
     if (width < 1024) await page.getByTitle('Open Navigation Menu').click();

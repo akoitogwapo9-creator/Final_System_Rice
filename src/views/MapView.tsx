@@ -1154,7 +1154,7 @@ export const MapView: React.FC<MapViewProps> = ({
     (mapLayer === 'seed' || mapLayer === 'fertilizer' ? loadDistribution(true).then((releases) => ({ ...empty, releases })) :
       mapLayer === 'pest' || mapLayer === 'disease' || mapLayer === 'flood' ? loadReports().then((reports) => { if (!reports) throw new Error('missing'); return { ...empty, reports }; }) :
       mapLayer === 'weather' ? (center ? outlook(center.lat, center.lng).then((days) => ({ ...empty, days })) : Promise.resolve(empty)) : Promise.resolve(empty))
-      .then((data) => { if (active) setLayerData(data); }).catch((reason) => { if (active) setLayerError(reason?.message === 'missing' ? 'Not turned on yet. Run the newest SUPABASE_UPDATE.sql.' : 'These records could not be loaded.'); });
+      .then((data) => { if (active) setLayerData(data); }).catch(() => { if (active) setLayerError('These records could not be loaded.'); });
     return () => { active = false; };
   }, [mapLayer]);
   const layerColors = useMemo(() => mapLayer && layerData ? layerValues(mapLayer, filteredParcels, layerData) : null, [mapLayer, layerData, filteredParcels]);

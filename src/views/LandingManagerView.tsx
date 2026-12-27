@@ -78,7 +78,7 @@ function Switch({ name, on, onChange }: { name: string; on: boolean; onChange: (
 function PopularList() {
   const data = usePopularRice();
   if (data === undefined) return <p className="text-sm">Counting the farm records…</p>;
-  if (!data) return <p role="status" className="rounded-md bg-amber-100 p-3 text-sm text-amber-950">The counts are not ready, so farmers do not see this section. Run the newest SUPABASE_UPDATE.sql once in the Supabase SQL Editor.</p>;
+  if (!data) return <p role="status" className="rounded-md bg-amber-100 p-3 text-sm text-amber-950">The public counts are not in this database yet, so farmers do not see this section.</p>;
   if (!data.varieties.length) return <p className="text-sm">No rice variety is recorded yet, so farmers do not see this section.</p>;
   return <ol className="divide-y divide-gov-line border-y border-gov-line text-sm">{data.varieties.map((row) => <li key={row.name} className="flex justify-between gap-3 py-2"><strong>{row.name}</strong><span>{row.farmers} {row.farmers === 1 ? 'farmer' : 'farmers'}</span></li>)}</ol>;
 }
@@ -307,7 +307,7 @@ export function LandingManagerView({ part, onPart, onOpen, onOpenSettings }: { p
       </div>
     </header>
     {!busy && different.length > 0 && <p role="status" className="rounded-md bg-amber-100 p-3 text-sm text-amber-950"><strong>Farmers still see the old version of:</strong> {different.map(partName).join(', ')}. Click Publish changes to show what is here.</p>}
-    {old && <p className="rounded-md bg-slate-100 p-3 text-sm text-slate-900">Your text, photos and videos reach the public page. Open programs, office laws, planted varieties and the received counts still need the newest SUPABASE_UPDATE.sql, run once in the Supabase SQL Editor.</p>}
+    {old && <p className="rounded-md bg-slate-100 p-3 text-sm text-slate-900">Your text, photos and videos reach the public page. Open programs, office laws, planted varieties and the received counts do not show there yet. To tell farmers about a program now, write it as a notice in Notices and Guides.</p>}
 
     {!wide && <div className="space-y-3">
       <label className={label}>Section to edit<select className={input} value={part} onChange={(event) => { onPart(event.target.value as LandingPart); }}>{list.map((id) => <option key={id} value={id}>{SECTIONS[id][0]}{shown(id) ? '' : ' (hidden)'}{edited(id) ? ' (edited)' : ''}</option>)}</select></label>

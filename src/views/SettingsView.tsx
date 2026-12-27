@@ -105,7 +105,7 @@ function BackupAndSync({ tell }: { tell: (text: string, bad?: boolean) => void }
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     if (format === 'json') {
       try { localStorage.setItem(BACKUP_KEY, String(Date.now())); } catch {}
-      tell(`Backup saved: ${parcels.length} farms and ${(office.tables.registry_distribution || []).length} seed and fertilizer entries.${office.missing.length ? ' Some newer records are not included until the newest SUPABASE_UPDATE.sql is run.' : ''}`);
+      tell(`Backup saved: ${parcels.length} farms and ${(office.tables.registry_distribution || []).length} seed and fertilizer entries.`);
     }
   };
   return <>
@@ -165,7 +165,7 @@ export function SettingsView({ onEditLanding, onOpen }: { onEditLanding: (sectio
     <label className={label}>{name}<input type="number" min={min} max={max} step={step} className={input} value={Number.isNaN(form[key]) ? '' : form[key]} onChange={(event) => put(key, event.target.valueAsNumber)} /></label>;
 
   return <div className="mx-auto max-w-7xl space-y-4">
-    <header className="sticky top-0 z-20 space-y-3 rounded-xl border border-gov-line bg-white p-4">
+    <header className={`${changed ? 'sticky' : 'md:sticky'} top-0 z-20 space-y-3 rounded-xl border border-gov-line bg-white p-4`}>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div><h1 className="text-3xl font-extrabold leading-tight tracking-tight">Settings</h1><p role="status" className={`text-sm ${notice?.bad ? 'font-semibold text-red-800' : 'text-gov-muted'}`}>{notice?.text || (changed ? 'You have changes that are not saved.' : 'These apply to the whole system and to printed reports.')}</p></div>
         {keys && <div className="flex flex-wrap gap-2"><button type="button" className={plain} disabled={saving} onClick={original}>Use the original values</button><button type="button" className="gov-btn gov-btn-primary" disabled={saving || !changed} onClick={() => void save()}>{saving ? 'Saving…' : 'Save'}</button></div>}

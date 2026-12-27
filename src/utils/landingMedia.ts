@@ -65,7 +65,7 @@ export async function uploadLandingVideo(file: File): Promise<string> {
   if (!await canPlay(file)) throw new Error('This video cannot play in a browser. Save it as MP4 (H.264), or upload it to YouTube or Facebook and paste the link.');
   const path = `${crypto.randomUUID()}.${ending}`;
   const { error } = await supabaseClient.storage.from(BUCKET).upload(path, file, { contentType: file.type, cacheControl: '31536000' });
-  if (error && /bucket not found|mime type|maximum allowed size|too large/i.test(error.message)) throw new Error('Video uploads are not set up yet. Run the newest SUPABASE_UPDATE.sql once in the Supabase SQL Editor, or paste a video link instead.');
+  if (error && /bucket not found|mime type|maximum allowed size|too large/i.test(error.message)) throw new Error('This video cannot be uploaded here. Put it on YouTube or Facebook, then paste its link.');
   if (error) throw new Error(/row-level security|unauthorized/i.test(error.message) ? 'Only the Central Admin can upload landing page videos. Sign in again and retry.' : 'The video was not uploaded. Check the connection and try again.');
   return supabaseClient.storage.from(BUCKET).getPublicUrl(path).data.publicUrl;
 }
