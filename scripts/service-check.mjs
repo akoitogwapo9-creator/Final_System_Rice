@@ -191,6 +191,9 @@ try {
   // Before the SQL is run every page still opens and says what is missing.
   installed = false; approval = null; await enter();
   for (const tab of ['field_reports', 'notices']) { await go(tab); await page.getByText('Run the newest SUPABASE_UPDATE.sql', { exact: false }).first().waitFor(); }
+  // Nobody writes a guide that cannot be saved. Once the SQL is run, Try again opens the list without leaving the page.
+  await page.getByRole('button', { name: 'Farming guides' }).click(); const guides = page.getByRole('region', { name: 'Farming guides' }); await guides.getByRole('alert').waitFor(); assert.equal(await guides.getByRole('button', { name: 'Add a guide' }).count(), 0, 'A guide can be written before it can be saved'); await shot('guides-off');
+  installed = true; await guides.getByRole('button', { name: 'Try again' }).click(); await guides.getByRole('button', { name: 'Add a guide' }).waitFor(); assert.equal(await guides.getByRole('alert').count(), 0); installed = false;
   await go('dashboard'); await page.getByRole('region', { name: 'Office tasks' }).waitFor(); await go('subsidies'); await page.getByText('The approved list could not be read.').waitFor();
   await page.goto(origin + '/farmer'); await page.getByRole('button', { name: 'English' }).click(); await page.getByLabel('Card number').fill('ABCDE23456'); await page.getByLabel('PIN').fill('482913'); await page.getByRole('button', { name: 'Open my record' }).click(); await page.getByText('The farmer page is not open yet.', { exact: false }).waitFor();
   }

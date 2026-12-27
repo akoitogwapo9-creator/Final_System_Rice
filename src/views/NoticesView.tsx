@@ -10,7 +10,7 @@ import { OFFICE_INPUT_CLASS } from '../components/OfficeFormPrimitives';
 import { manilaToday } from '../components/ReportParts';
 import { plainError, RUN_SQL, sendNotice, useRows } from '../utils/fieldService';
 import type { Notice } from '../utils/fieldService';
-import { supabaseClient } from '../utils/supabaseClient';
+import { supabaseClient, withTimeout } from '../utils/supabaseClient';
 import type { FarmParcel } from '../types';
 import { PageHead } from './OfficeViews';
 
@@ -71,7 +71,13 @@ function Guides({ isAdmin }: { isAdmin: boolean }) {
   const [error, setError] = useState('');
   const [editing, setEditing] = useState<Partial<Guide> | null>(null);
   const [asking, setAsking] = useState('');
-  const load = useCallback(async () => { const { data, error: failed } = await supabaseClient.from('registry_guides').select('*').order('topic').order('title'); if (failed) setError(plainError(failed, 'The guides could not be loaded.').message); else { setRows(data || []); setError(''); } }, []);
+  const load = useCallback(async () => {
+    setError('');
+    try {
+      const { data, error: failed } = await withTimeout(supabaseClient.from('registry_guides').select('*').order('topic').order('title'), 20000, 'The guides are taking too long to load. Check the internet.');
+      if (failed) setError(plainError(failed, 'The guides could not be loaded. Check the internet.').message); else setRows(data || []);
+    } catch (reason) { setError((reason as Error).message); }
+  }, []);
   useEffect(() => { void load(); }, [load]);
   const save = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault(); const data = new FormData(event.currentTarget), text = (name: string) => String(data.get(name) || '').trim();
@@ -82,9 +88,9 @@ function Guides({ isAdmin }: { isAdmin: boolean }) {
   };
   const remove = async (id: string) => { const { error: failed } = await supabaseClient.from('registry_guides').delete().eq('id', id); setAsking(''); if (failed) setError(plainError(failed, 'The guide was not deleted.').message); else await load(); };
   return <section aria-label="Farming guides" className="space-y-4 rounded-lg border border-gov-line bg-white p-4 text-sm sm:p-5">
-    <div className="flex flex-wrap items-center justify-between gap-3"><h2 className="text-lg font-bold">Farming guides</h2>{isAdmin && <button type="button" className="gov-btn gov-btn-primary" onClick={() => { setError(''); setEditing({}); }}>Add a guide</button>}</div>
+    <div className="flex flex-wrap items-center justify-between gap-3"><h2 className="text-lg font-bold">Farming guides</h2>{isAdmin && rows && <button type="button" className="gov-btn gov-btn-primary" onClick={() => { setError(''); setEditing({}); }}>Add a guide</button>}</div>
     <p>Published guides are open to everyone on the landing page. Write only advice the MAO has checked, with its source.</p>
-    {error && !editing && <p role="alert" className="text-red-800">{error}</p>}
+    {error && !editing && <div className="space-y-3"><p role="alert" className="text-red-800">{error}</p>{!rows && <button type="button" className="gov-btn gov-btn-secondary" onClick={() => void load()}>Try again</button>}</div>}
     {!rows ? !error && <p role="status">Loading…</p> : !rows.length ? <p>No guide yet.</p> : <ul className="divide-y divide-gov-line">{rows.map((guide) => <li key={guide.id} className="flex flex-wrap items-start justify-between gap-3 py-3"><div className="min-w-0 flex-1"><strong className="text-base">{guide.title}</strong><p className="text-gov-muted">{guide.topic}, {guide.published ? 'published' : 'draft, not shown to farmers'}. Source: {guide.source}.</p><p className="mt-1 line-clamp-2">{guide.body}</p></div>
       {isAdmin && <div className="flex gap-2">{asking === guide.id ? <><button type="button" className="gov-btn gov-btn-secondary" onClick={() => void remove(guide.id)}>Yes, delete it</button><button type="button" className="gov-btn gov-btn-secondary" onClick={() => setAsking('')}>Keep it</button></> : <><button type="button" className="gov-btn gov-btn-secondary" onClick={() => { setError(''); setEditing(guide); }}>Edit</button><button type="button" className="gov-btn gov-btn-secondary" onClick={() => setAsking(guide.id)}>Delete</button></>}</div>}</li>)}</ul>}
     {editing && <OfficeDialog title={editing.id ? 'Edit the guide' : 'Add a guide'} onClose={() => setEditing(null)}><form onSubmit={save} className="space-y-4 text-sm">
