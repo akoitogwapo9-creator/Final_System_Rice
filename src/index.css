@@ -1093,6 +1093,7 @@ textarea:focus {
   .stack-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .stack-table tr { display: block; padding: 0.75rem 1rem; }
   .stack-table td { display: block; max-width: none; padding: 0.25rem 0; text-align: left; white-space: normal; }
+  .stack-table th[scope="row"] { display: block; padding: 0.25rem 0; }
   .stack-table td:empty { display: none; }
   .stack-table td[data-label] { display: flex; flex-wrap: wrap; justify-content: space-between; column-gap: 1rem; }
   .stack-table td[data-label]::before { content: attr(data-label); font-weight: 400; color: var(--color-gov-muted); }

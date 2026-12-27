@@ -912,6 +912,9 @@ try {
     await page.getByRole('button', { name: 'Clear filters' }).click();
     await fits('Activity log');
     await shot('activity');
+    // On a phone every row is stacked, so nothing is hidden to the right.
+    if (width < 768) assert.ok(await page.locator('table.stack-table').first().evaluate((node) => node.scrollWidth <= node.parentElement.clientWidth + 1), 'The activity table runs off the phone');
+    await page.locator('table.stack-table tbody tr').first().scrollIntoViewIfNeeded(); await page.locator('table.stack-table').first().evaluate((node) => node.scrollIntoView()); await shot('activity-rows');
     await page.getByRole('button', { name: 'Changes to records' }).click();
     await page.getByText('The history of changes is not in this database yet.', { exact: false }).waitFor();
     integrityInstalled = true;

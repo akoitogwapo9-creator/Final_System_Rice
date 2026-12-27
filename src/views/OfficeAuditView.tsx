@@ -62,13 +62,13 @@ export function OfficeAuditView() {
     </div>
     {error && <p role="alert" className="mb-3 text-sm text-red-800">{error}</p>}
     {loading ? <p role="status">Loading activity…</p> : entries.length === 0 ? <p>No activity to show. The full audit log opens for the super admin only. Use Activity Log in the menu for registry work.</p> :
-      <div className="overflow-x-auto"><table className="w-full min-w-[560px] text-left text-sm">
+      <div className="overflow-x-auto"><table className="stack-table w-full min-w-[560px] text-left text-sm">
         <thead className="bg-slate-100"><tr>{['Time', 'Staff member', 'Module', 'Record', 'Action'].map(label =>
           <th key={label} scope="col" className="p-2">{label}</th>)}</tr></thead>
         <tbody>{entries.slice(0, pageSize).map(entry => <tr key={entry.id} className="border-b border-slate-200">
-          <td className="p-2">{new Date(entry.recorded_at).toLocaleString()}</td><td className="p-2">{entry.actor_name}</td>
-          <td className="p-2">{modules[entry.target_table as keyof typeof modules] || entry.target_table.replaceAll('_', ' ')}</td><td className="p-2">{entry.target_id}</td>
-          <td className="p-2">{actions[entry.action as keyof typeof actions] || entry.action}</td>
+          <td className="p-2">{new Date(entry.recorded_at).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' })}</td><td data-label="Staff member" className="p-2">{entry.actor_name}</td>
+          <td data-label="Module" className="p-2">{modules[entry.target_table as keyof typeof modules] || entry.target_table.replaceAll('_', ' ')}</td><td data-label="Record" className="p-2">{entry.target_id}</td>
+          <td data-label="Action" className="p-2">{actions[entry.action as keyof typeof actions] || entry.action}</td>
         </tr>)}</tbody>
       </table></div>}
     <div className="mt-4 flex items-center gap-4 text-sm">
