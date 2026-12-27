@@ -1957,8 +1957,8 @@ export const MapView: React.FC<MapViewProps> = ({
                   type="text"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Search barangay or farm..."
-                  className="pl-8 pr-6 py-1.5 w-36 sm:w-40 xl:w-44 2xl:w-56 rounded-xl bg-gov-forest/95 backdrop-blur-md border border-emerald-800 text-white placeholder-slate-400 text-[11px] shadow-lg focus:outline-none focus:ring-1 focus:ring-emerald-500 transition"
+                  placeholder="Search barangay or farm..." aria-label="Search barangay or farm"
+                  className="pl-8 pr-6 py-1.5 w-60 sm:w-40 xl:w-52 2xl:w-56 rounded-xl bg-gov-forest/95 backdrop-blur-md border border-emerald-800 text-white placeholder-slate-400 text-[11px] shadow-lg focus:outline-none focus:ring-1 focus:ring-emerald-500 transition"
                 />
                 {searchQuery && (
                   <button
@@ -1973,7 +1973,7 @@ export const MapView: React.FC<MapViewProps> = ({
             </div>
 
             {/* Right: Select Location, Heatmap, Filters, Basemap Switcher */}
-            <div className="flex items-center gap-1.5 pointer-events-auto flex-wrap lg:flex-nowrap shrink-0">
+            <div className="flex items-center gap-1.5 pointer-events-auto flex-wrap lg:flex-nowrap max-w-full sm:shrink-0">
               {/* Select Location for Registration */}
               {isAuthorized && isFullscreen && <button
                 type="button"
@@ -2199,7 +2199,7 @@ export const MapView: React.FC<MapViewProps> = ({
           </div>
 
           {/* LEFT VERTICAL TOOL RAIL (Matching Picture 2) */}
-          <div className="absolute top-28 sm:top-24 lg:top-16 left-3 z-400 flex flex-col gap-1.5 pointer-events-auto">
+          <div className="absolute top-36 sm:top-24 lg:top-16 left-3 z-400 flex flex-col gap-1.5 pointer-events-auto">
             {/* Zoom In */}
             <button
               type="button"

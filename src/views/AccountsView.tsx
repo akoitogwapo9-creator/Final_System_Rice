@@ -546,18 +546,18 @@ export const AccountsView: React.FC<{ onOpenAccount: () => void }> = ({ onOpenAc
                       <button
                         type="button"
                         onClick={() => handleOpenEdit(officer)}
-                        className="p-2.5 text-gov-muted hover:text-slate-700 hover:bg-slate-100 rounded-lg transition cursor-pointer"
+                        className="inline-flex items-center gap-1.5 p-2.5 text-xs font-semibold text-gov-muted hover:text-slate-700 hover:bg-slate-100 rounded-lg transition cursor-pointer"
                         title="Edit Account" aria-label="Edit Account"
                       >
-                        <Pencil className="w-4 h-4" />
+                        <Pencil className="w-4 h-4" />Edit
                       </button>
                       <button
                         type="button"
                         onClick={() => setDeletingAccountId(officer.id)}
-                        className="p-2.5 text-gov-muted hover:text-rose-600 hover:bg-rose-50 rounded-lg transition cursor-pointer"
+                        className="inline-flex items-center gap-1.5 p-2.5 text-xs font-semibold text-gov-muted hover:text-rose-600 hover:bg-rose-50 rounded-lg transition cursor-pointer"
                         title="Delete Account" aria-label="Delete Account"
                       >
-                        <Trash2 className="w-4 h-4" />
+                        <Trash2 className="w-4 h-4" />Delete
                       </button>
                     </div>
                   </td>
@@ -612,10 +612,10 @@ export const AccountsView: React.FC<{ onOpenAccount: () => void }> = ({ onOpenAc
                       <button
                         type="button"
                         onClick={onOpenAccount}
-                        className="p-2.5 text-gov-muted hover:text-slate-700 hover:bg-slate-100 rounded-lg transition cursor-pointer"
+                        className="inline-flex items-center gap-1.5 p-2.5 text-xs font-semibold text-gov-muted hover:text-slate-700 hover:bg-slate-100 rounded-lg transition cursor-pointer"
                         title="Edit my account" aria-label="Edit my account"
                       >
-                        <Pencil className="w-4 h-4" />
+                        <Pencil className="w-4 h-4" />Edit
                       </button>
                     </div>
                   </td>
