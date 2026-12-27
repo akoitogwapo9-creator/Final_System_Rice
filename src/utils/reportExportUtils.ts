@@ -2463,7 +2463,7 @@ export const exportLetterWord = async (
 
           new Paragraph({
             children: [
-              new TextRun({ text: `MEMORANDUM REF: ${letter.memoRef || 'SLG-MAO-2024'}`, bold: true, size: 18 }),
+              new TextRun({ text: `MEMORANDUM REF: ${letter.memoRef || 'Not set'}`, bold: true, size: 18 }),
               new TextRun({ text: `\t\t\t\t\t\tDate: ${letter.date || ''}`, bold: true, size: 18 })
             ],
             spacing: { before: 80, after: 150 }

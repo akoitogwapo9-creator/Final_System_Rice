@@ -769,13 +769,13 @@ export function BarangaysView({ onNavigate, onMeasureBarangay }: { onNavigate: (
 
         {/* Table */}
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[740px] text-left text-xs">
-            <thead className="border-b border-slate-200 bg-slate-50/70 text-[10px] font-bold uppercase tracking-wider text-slate-600">
+          <table className="stack-table w-full min-w-[740px] text-left text-sm">
+            <thead className="border-b border-slate-200 bg-slate-50/70 text-sm font-semibold text-gov-ink">
               <tr>
-                <th className="px-4 py-3">Barangay Name</th>
-                <th className="px-4 py-3">Zone &amp; Terrain</th>
-                <th className="px-4 py-3">Area &amp; Coordinates</th>
-                <th className="px-4 py-3">Focal Person &amp; Contact</th>
+                <th className="px-4 py-3">Barangay</th>
+                <th className="px-4 py-3">Zone</th>
+                <th className="px-4 py-3">Area</th>
+                <th className="px-4 py-3">Focal person</th>
                 <th className="px-4 py-3 text-right">Actions</th>
               </tr>
             </thead>
@@ -806,8 +806,8 @@ export function BarangaysView({ onNavigate, onMeasureBarangay }: { onNavigate: (
                     <div className="mt-1 font-mono text-[11px] text-slate-600">{b.lat.toFixed(5)}, {b.lng.toFixed(5)}</div>
                   </td>
                   <td className="px-4 py-3.5">
-                    <div className="font-medium text-slate-800">{b.focalPerson || '—'}</div>
-                    <div className="mt-1 text-slate-600">{b.contactNumber || '—'}</div>
+                    <div className="font-medium text-slate-800">{b.focalPerson || 'No focal person'}</div>
+                    <div className="mt-1 text-slate-600">{b.contactNumber || 'No contact number'}</div>
                   </td>
                   <td className="px-4 py-3.5 text-right">
                     <div className="inline-flex items-center gap-1">
@@ -817,7 +817,7 @@ export function BarangaysView({ onNavigate, onMeasureBarangay }: { onNavigate: (
                         className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg px-2.5 py-1 transition cursor-pointer"
                       >
                         <Compass className="w-3 h-3 text-emerald-700" />
-                        <span>GIS Boundary</span>
+                        <span>Boundary</span>
                       </button>
                     </div>
                   </td>

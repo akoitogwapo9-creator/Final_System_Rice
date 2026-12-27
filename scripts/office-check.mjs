@@ -873,7 +873,11 @@ try {
     assert.equal(farmers.find(farm => farm.id === 'TEST-3').revision, 4);
     farmers.forEach(farm => { delete farm.revision; });
     await page.reload();
-    for (const [name, heading, file] of [['User Accounts', 'User Accounts', 'accounts'], ['Total User Rating', 'Total User Rating', 'rating'], ['Registry Form Customization', 'Registry Form', 'form'], ['Manage Barangay', 'Manage Barangay', 'barangays'], ['Legal Decrees', 'Legal Decrees & Ordinances', 'decrees']]) { await open(name); if (heading) await page.getByRole('heading', { name: heading, exact: true, level: 1 }).waitFor(); await page.waitForTimeout(500); assert.doesNotMatch(await page.locator('main').innerText(), /09244030033/, 'A made-up number is on the page'); await fits(file); await shot(file); }
+    for (const [name, heading, file] of [['User Accounts', 'User Accounts', 'accounts'], ['Total User Rating', 'Total User Rating', 'rating'], ['Registry Form Customization', 'Registry Form', 'form'], ['Manage Barangay', 'Manage Barangay', 'barangays'], ['Legal Decrees', 'Legal Decrees & Ordinances', 'decrees'], ['Print Official Reports', 'Print Official Reports', 'reports']]) { await open(name); if (heading) await page.getByRole('heading', { name: heading, exact: true, level: 1 }).waitFor(); await page.waitForTimeout(500); assert.doesNotMatch(await page.locator('main').innerText(), /09244030033/, 'A made-up number is on the page'); await fits(file); await shot(file); }
+    // Printing has one button, and the other files are in one menu.
+    assert.equal(await page.locator('main').getByRole('button', { name: 'Print or save PDF' }).count(), 2);
+    await page.getByRole('button', { name: 'Save as a file' }).click(); await page.getByRole('menuitem', { name: 'Word, same look as the pages' }).waitFor(); await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: 'Edit the text' }).click(); await page.getByText('You are editing the document.').waitFor(); await page.getByRole('button', { name: 'Finish editing' }).first().click(); await page.getByText('You are editing the document.').waitFor({ state: 'detached' });
     await open('Activity Log');
     await page.getByLabel('Module').selectOption('Distribution');
     await page.getByText('Release: CERTIFIED SEED, 1 bag').waitFor();

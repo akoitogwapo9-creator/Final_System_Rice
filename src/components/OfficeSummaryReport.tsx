@@ -78,12 +78,12 @@ export function OfficeSummaryReport({paper}:{paper:Paper}) {
 
   return <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
     <div className="flex flex-wrap items-center justify-between gap-3">
-      <div><h2 className="text-lg font-bold text-slate-900">Municipal registry and distribution summary</h2>
-        <p className="text-sm text-slate-600">Registered rice area and input releases across Silago’s 15 barangays.</p></div>
+      <div><h2 className="text-lg font-bold text-slate-900">Summary for the whole municipality</h2>
+        <p className="text-sm text-slate-600">A separate report: rice area of the 15 barangays, and every seed and fertilizer release.</p></div>
       <div className="flex flex-wrap gap-2">
-        {([['print', 'Print / Save PDF'], ['docx', 'Word'], ['xlsx', 'Excel'], ['data','Data only (.xlsx)'], ['csv', 'CSV']] as const).map(([format, label]) =>
+        {([['print', 'Print or save PDF'], ['docx', 'Word'], ['xlsx', 'Excel'], ['data', 'Excel, data only'], ['csv', 'CSV']] as const).map(([format, label]) =>
           <button key={format} type="button" disabled={busy} onClick={() => void exportReport(format)}
-            className="rounded-lg border border-emerald-800 px-3 py-2 text-sm font-semibold text-emerald-900 disabled:opacity-50">{label}</button>
+            className="gov-btn gov-btn-secondary">{label}</button>
         )}
       </div>
     </div>

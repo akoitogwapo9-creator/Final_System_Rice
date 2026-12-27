@@ -80,7 +80,8 @@ import { OfficialRegistryTable } from '../components/OfficialRegistryTable';
 import { OfficialIrrigatorsDirectoryDocument } from '../components/OfficialIrrigatorsDirectoryDocument';
 import { MpcsrsPalayReportDocument } from '../components/MpcsrsPalayReportDocument';
 import { PrintLogoProvider, PrintLogoControls } from '../components/PrintLogos';
-import { FloatingReportActionDock } from '../components/FloatingReportActionDock';
+import { ActionMenu } from '../components/RecordMenus';
+import { PageHead } from './OfficeViews';
 import { DocumentParametersModal } from '../components/DocumentParametersModal';
 import { SmartColumnDrawer, OFFICIAL_REGISTRY_COLUMNS } from '../components/SmartColumnDrawer';
 import { StandardReportHeader } from '../components/StandardReportHeader';
@@ -308,7 +309,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ initialBarangay }) => 
   const reportSource = React.useRef<HTMLDivElement>(null);
   const reportPrinter = React.useRef<ReportPrinter | null>(null);
   const [physicalPages,setPhysicalPages] = useState(1);
-  const [zoomPercent, setZoomPercent] = useState<number>(100);
+  const [zoomPercent, setZoomPercent] = useState<number>(() => window.innerWidth < 768 ? 50 : 80);
   const [currentPageIndex, setCurrentPageIndex] = useState<number>(1);
   const [wordViewMode, setWordViewMode] = useState<'all_pages' | 'single_page'>('all_pages');
 
@@ -1132,16 +1133,16 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ initialBarangay }) => 
   return (
     <PrintLogoProvider key={currentUser?.id}>
     <div className="space-y-5">
-      <div className="no-print flex items-center flex-wrap gap-3 text-xs bg-white p-3 rounded-lg border border-slate-200">
-        <span>Word and Excel preserve the preview as page images. Excel also includes editable records.</span>
-        {reportType==='official_registry' && <details className="ml-auto">
-          <summary className="cursor-pointer font-semibold text-emerald-900">Editable templates</summary>
-          <p className="mt-2">Template layout may vary from the preview.</p>
-          <button type="button" onClick={handleExportWord} className="p-2 underline">Editable Word</button>
-          <button type="button" onClick={handleExportExcel} className="p-2 underline">Editable Excel</button>
-        </details>}
-      </div>
-      <OfficeSummaryReport paper={getWordSheetStyle()} />
+      <div className="no-print"><PageHead title="Print Official Reports" text="Choose the document and barangay, check the pages below, then print.">
+        {currentUser && <>
+          <button type="button" aria-pressed={isDirectEditingLetter} className="gov-btn gov-btn-secondary" onClick={() => setIsDirectEditingLetter(!isDirectEditingLetter)}>{isDirectEditingLetter ? 'Finish editing' : 'Edit the text'}</button>
+          <ActionMenu label="Save as a file" className="gov-btn gov-btn-secondary" groups={[
+            { items: [{ label: 'Word, same look as the pages', icon: FileText, onSelect: () => void exportPreview('docx') }, { label: 'Excel, same look and the records', icon: FileText, onSelect: () => void exportPreview('xlsx') }] },
+            ...(reportType === 'official_registry' ? [{ title: 'To change the contents', items: [{ label: 'Word that you can edit', icon: FileText, onSelect: () => void handleExportWord() }, { label: 'Excel that you can edit', icon: FileText, onSelect: () => void handleExportExcel() }] }] : [])
+          ]}>Save as</ActionMenu>
+          <button type="button" className="gov-btn gov-btn-primary" onClick={handlePrint}><Printer className="h-4 w-4" /> Print or save PDF</button>
+        </>}
+      </PageHead></div>
       {/* Strict CSS Dynamic @page Orientation and Word Manuscript Print Rules */}
       <style data-report-fallback="" dangerouslySetInnerHTML={{ __html: `
         @media print {
@@ -1258,10 +1259,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ initialBarangay }) => 
         {/* Tier 1 (Document Types): Clear horizontal pills */}
         <div className="px-4 sm:px-5 py-3.5 bg-white border-b border-slate-200/80 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
           <div className="flex flex-col sm:flex-row sm:items-center gap-2">
-            <span className="text-[10px] font-black uppercase text-slate-500 tracking-wider flex items-center gap-1.5 shrink-0">
-              <FileText className="w-3.5 h-3.5 text-emerald-700" />
-              {t('reports.documentType', 'DOCUMENT TYPE')}:
-            </span>
+            <span className="shrink-0 text-sm font-semibold">Document</span>
 
             <select
               aria-label="Report template"
@@ -1285,11 +1283,11 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ initialBarangay }) => 
               }}
               className="min-w-56 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-800 shadow-sm outline-none transition focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100"
             >
-              <option value="letter">Transmittal Letter</option>
-              <option value="irrigators_letter">Irrigators Directory</option>
-              <option value="mpcsrs_report">MPCSRS Palay Report</option>
-              <option value="registry_table">Masterlist Registry</option>
-              <option value="complete_package">Complete Package</option>
+              <option value="letter">Cover letter</option>
+              <option value="irrigators_letter">Irrigators directory</option>
+              <option value="mpcsrs_report">Palay production report (MPCSRS)</option>
+              <option value="registry_table">Farmer master list</option>
+              <option value="complete_package">Letter and master list</option>
             </select>
           </div>
 
@@ -1320,12 +1318,12 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ initialBarangay }) => 
                   onClick={() => setIsColumnPickerOpen(true)}
                   className={`px-3 py-1.5 border rounded-xl text-xs font-bold flex items-center gap-1.5 cursor-pointer transition shadow-2xs ${
                     isColumnPickerOpen
-                      ? 'bg-blue-50 border-blue-400 text-blue-900 ring-2 ring-blue-300'
+                      ? 'bg-gov-green-soft border-gov-green text-gov-ink'
                       : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-100 hover:border-slate-400'
                   }`}
-                  title="Open Smart Column & Field Customizer side drawer"
+                  title="Choose the columns to print"
                 >
-                  <Columns className="w-3.5 h-3.5 text-blue-600" />
+                  <Columns className="w-3.5 h-3.5 text-gov-green" />
                   <span>Columns ({visibleColumnsCount}/13)</span>
                   <ChevronDown className="w-3 h-3 text-slate-400" />
                 </button>
@@ -1336,7 +1334,7 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ initialBarangay }) => 
               type="button"
               onClick={handleResetDefaults}
               className="p-1.5 bg-slate-100 hover:bg-slate-200 text-slate-600 rounded-xl transition cursor-pointer"
-              title="Reset parameters to default"
+              title="Start over" aria-label="Start over"
             >
               <RotateCcw className="w-4 h-4" />
             </button>
@@ -1347,20 +1345,20 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ initialBarangay }) => 
         <div className="px-4 sm:px-5 py-3 grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-5 gap-3 items-center text-xs bg-slate-50/70">
           {/* 1. Barangay Filter Dropdown */}
           <div className="space-y-0.5">
-            <label className="text-[10px] font-black text-slate-600 uppercase tracking-wider block">
-              BARANGAY SCOPE
+            <label className="block text-sm font-semibold text-gov-ink">
+              Barangay
             </label>
             <select
               value={selectedBarangay}
               onChange={(e) => setSelectedBarangay(e.target.value)}
               className="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-300 rounded-xl font-bold text-slate-900 focus:ring-2 focus:ring-emerald-600 cursor-pointer shadow-2xs truncate"
             >
-              <optgroup label="🌟 Consolidated">
+              <optgroup label="All">
                 <option value="ALL">
                   All 15 Barangays (All Records - {parcels.length} {parcels.length === 1 ? 'record' : 'records'})
                 </option>
               </optgroup>
-              <optgroup label="📍 Specific Barangays (15 Official)">
+              <optgroup label="One barangay">
                 {OFFICIAL_15_BARANGAYS.map((b) => {
                   const count = parcels.filter((p) => matchBarangay(p.barangay, b)).length;
                   return (
@@ -1375,15 +1373,15 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ initialBarangay }) => 
 
           {/* 2. Cropping Season Selector */}
           <div className="space-y-0.5">
-            <label className="text-[10px] font-black text-slate-600 uppercase tracking-wider block">
-              CROPPING SEASON
+            <label className="block text-sm font-semibold text-gov-ink">
+              Season
             </label>
             <select
               value={selectedSeason}
               onChange={(e) => setSelectedSeason(e.target.value)}
               className="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-300 rounded-xl font-bold text-slate-900 focus:ring-2 focus:ring-emerald-600 cursor-pointer shadow-2xs truncate"
             >
-              <option value="ALL_SEASONS">All Seasons (Consolidated Historical)</option>
+              <option value="ALL_SEASONS">All seasons</option>
               {seasonOptions.map((s) => (
                 <option key={s} value={s}>
                   {getShortSeasonName(s)}
@@ -1394,39 +1392,39 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ initialBarangay }) => 
 
           {/* 3. Paper Size Selector */}
           <div className="space-y-0.5">
-            <label className="text-[10px] font-black text-slate-600 uppercase tracking-wider block">
-              PAPER SIZE
+            <label className="block text-sm font-semibold text-gov-ink">
+              Paper
             </label>
             <select
               value={paperSize}
               onChange={(e) => setPaperSize(e.target.value)}
               className="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-300 rounded-xl font-bold text-slate-900 cursor-pointer shadow-2xs truncate"
             >
-              <option value="folio">Folio (8.5" x 13" - PH Std)</option>
-              <option value="letter">Letter (8.5" x 11")</option>
-              <option value="a4">A4 (210 x 297mm)</option>
+              <option value="folio">Folio, 8.5 x 13 in</option>
+              <option value="letter">Letter, 8.5 x 11 in</option>
+              <option value="a4">A4</option>
             </select>
           </div>
 
           {/* 4. Orientation Switcher */}
           <div className="space-y-0.5">
-            <label className="text-[10px] font-black text-slate-600 uppercase tracking-wider block">
-              ORIENTATION
+            <label className="block text-sm font-semibold text-gov-ink">
+              Page direction
             </label>
             <select
               value={orientation}
               onChange={(e) => setOrientation(e.target.value as any)}
               className="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-300 rounded-xl font-bold text-slate-900 cursor-pointer shadow-2xs truncate"
             >
-              <option value="portrait">Portrait</option>
-              <option value="landscape">Landscape</option>
+              <option value="portrait">Upright</option>
+              <option value="landscape">Sideways</option>
             </select>
           </div>
 
           {/* 5. Margins & Table Density */}
           <div className="space-y-0.5">
-            <label className="text-[10px] font-black text-slate-600 uppercase tracking-wider block">
-              MARGINS &amp; DENSITY
+            <label className="block text-sm font-semibold text-gov-ink">
+              Margins and row height
             </label>
             <div className="grid grid-cols-2 gap-1.5">
               <select
@@ -1443,9 +1441,9 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ initialBarangay }) => 
                 onChange={(e) => setTableDensity(e.target.value)}
                 className="w-full px-2 py-1.5 bg-slate-50 border border-slate-300 rounded-xl font-semibold text-slate-800 cursor-pointer shadow-2xs text-[11px]"
               >
-                <option value="compact">Compact</option>
-                <option value="comfortable">Comfort</option>
-                <option value="ultra">Dense</option>
+                <option value="compact">Short</option>
+                <option value="comfortable">Tall</option>
+                <option value="ultra">Very short</option>
               </select>
             </div>
           </div>
@@ -1456,18 +1454,17 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ initialBarangay }) => 
       {currentUser && isDirectEditingLetter && (
         <div className="no-print bg-amber-500/10 border border-amber-400 text-amber-950 px-4 py-2.5 rounded-2xl flex items-center justify-between shadow-xs animate-in fade-in slide-in-from-top-2">
           <div className="flex items-center gap-2 text-xs">
-            <span className="w-2.5 h-2.5 rounded-full bg-amber-500 animate-pulse"></span>
-            <span className="font-extrabold text-amber-900 uppercase">DIRECT ON-CANVAS EDITING MODE ACTIVE:</span>
+            <span className="font-bold text-amber-950">You are editing the document.</span>
             <span className="text-amber-800 hidden sm:inline">
-              Click directly on any text, memo numbers, table cells, or signatories below to type. All changes sync instantly!
+              Click any text below and type.
             </span>
           </div>
           <button
             type="button"
             onClick={() => setIsDirectEditingLetter(false)}
-            className="px-3 py-1 bg-amber-500 hover:bg-amber-600 text-white font-bold text-xs rounded-xl shadow-xs transition cursor-pointer flex items-center gap-1 shrink-0"
+            className="gov-btn gov-btn-secondary shrink-0"
           >
-            <span>Save &amp; Exit Edit</span>
+            <span>Finish editing</span>
           </button>
         </div>
       )}
@@ -2125,38 +2122,19 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ initialBarangay }) => 
             type="button"
             onClick={() => setZoomPercent((prev) => Math.max(50, prev - 10))}
             className="p-1 hover:bg-slate-100 rounded-lg transition cursor-pointer"
-            title="Zoom Out (-10%)"
+            title="Smaller" aria-label="Smaller"
           >
             <ZoomOut className="w-3.5 h-3.5" />
           </button>
-          <input
-            type="range"
-            min="50"
-            max="150"
-            step="5"
-            value={zoomPercent}
-            onChange={(e) => setZoomPercent(Number(e.target.value))}
-            className="w-20 accent-emerald-600 cursor-pointer h-1.5 bg-slate-200 rounded-lg"
-          />
           <button
             type="button"
             onClick={() => setZoomPercent((prev) => Math.min(150, prev + 10))}
             className="p-1 hover:bg-slate-100 rounded-lg transition cursor-pointer"
-            title="Zoom In (+10%)"
+            title="Larger" aria-label="Larger"
           >
             <ZoomIn className="w-3.5 h-3.5" />
           </button>
-          <span className="font-mono text-[11px] font-bold w-9 text-center text-emerald-700">
-            {zoomPercent}%
-          </span>
-          <button
-            type="button"
-            onClick={() => setZoomPercent(100)}
-            className="px-2 py-0.5 bg-slate-100 hover:bg-slate-200 rounded-lg text-[10px] font-bold text-slate-700 transition cursor-pointer"
-            title="Reset Zoom to 100%"
-          >
-            100%
-          </button>
+          <span className="w-10 text-center text-xs font-semibold">{zoomPercent}%</span>
           <button
             type="button"
             onClick={() => setZoomPercent(orientation === 'landscape' ? 68 : 88)}
@@ -2167,28 +2145,9 @@ export const ReportsView: React.FC<ReportsViewProps> = ({ initialBarangay }) => 
           </button>
         </div>
 
-        {/* Print Button */}
-        {currentUser && <button
-          type="button"
-          onClick={handlePrint}
-          className="ml-1 px-3 py-1 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl font-bold flex items-center gap-1.5 shadow-sm transition hover:scale-105 active:scale-95 cursor-pointer"
-          title="Print official document"
-        >
-          <Printer className="w-3.5 h-3.5" />
-          <span>Print</span>
-        </button>}
       </div>
 
-      {/* Floating Quick Action Dock (Right-Hand Fixed Action Center) */}
-      {currentUser && <FloatingReportActionDock
-        onPrint={handlePrint}
-        onExportWord={()=>void exportPreview('docx')}
-        onExportExcel={()=>void exportPreview('xlsx')}
-        isDirectEditing={isDirectEditingLetter}
-        onToggleDirectEdit={() => setIsDirectEditingLetter(!isDirectEditingLetter)}
-        documentView={documentView}
-        isExportingWord={isExportingWord || exporting==='docx'}
-      />}
+      <div className="no-print"><OfficeSummaryReport paper={getWordSheetStyle()} /></div>
 
       {/* Document Parameters Modal for Signatories, Dates, Control Numbers & Layout */}
       <DocumentParametersModal

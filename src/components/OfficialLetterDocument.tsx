@@ -550,7 +550,7 @@ export const OfficialLetterDocument: React.FC<OfficialLetterDocumentProps> = ({
               <div>
                 <span className="text-[9.5px] text-slate-600 print:text-black uppercase block">Lead Seed Varieties</span>
                 <strong className="text-[11px] sm:text-xs font-serif block text-black truncate" title={predominantVarieties}>
-                  {predominantVarieties || 'NSIC Rc 222, Rc 160'}
+                  {predominantVarieties || 'Not recorded'}
                 </strong>
               </div>
             </div>
@@ -698,7 +698,7 @@ export const OfficialLetterDocument: React.FC<OfficialLetterDocumentProps> = ({
 
       {/* Word-Style Official Print Document Footer */}
       <div className="hidden print:flex items-center justify-between text-[8pt] font-mono text-slate-700 border-t border-black pt-1.5 mt-4">
-        <span>MEMO REF: {letter.memoRef || 'SLG-MAO-RICE-2024-02B'}</span>
+        <span>MEMO REF: {letter.memoRef || 'Not set'}</span>
         <span>DATE PRINTED: {letter.date || new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })}</span>
         <span className="print-page-number"></span>
       </div>

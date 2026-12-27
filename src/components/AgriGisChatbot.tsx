@@ -1975,7 +1975,7 @@ export const AgriGisChatbot: React.FC<AgriGisChatbotProps> = ({
 
         if (lang === 'tagalog') {
           return {
-            text: `Ang magsasaka na may pinakamalaking parsela sa ating talaan ay si:\n\n> 👨‍🌾 **Pangalan:** **${formatFarmerDisplayName(topParcel)}**\n> 📍 **Lokasyon:** Brgy. **${topParcel.barangay}** (${topParcel.farmLocation || topParcel.address})\n> 📐 **Laki:** **${topParcel.weightKg} ektarya**\n> 🌾 **Binhi:** ${topParcel.breed || 'NSIC Rc 480'}\n> 🏷️ **RSBSA Code:** \`${topParcel.swineNameOrId || 'RSBSA Rehistrado'}\` • Tag: \`${topParcel.tagNumber}\`\n\nAng lupang ito ay opisyal nang na-georeference ng ating LFT field team.`,
+            text: `Ang magsasaka na may pinakamalaking parsela sa ating talaan ay si:\n\n> 👨‍🌾 **Pangalan:** **${formatFarmerDisplayName(topParcel)}**\n> 📍 **Lokasyon:** Brgy. **${topParcel.barangay}** (${topParcel.farmLocation || topParcel.address})\n> 📐 **Laki:** **${topParcel.weightKg} ektarya**\n> 🌾 **Binhi:** ${topParcel.breed || 'not recorded'}\n> 🏷️ **RSBSA Code:** \`${topParcel.swineNameOrId || 'RSBSA Rehistrado'}\` • Tag: \`${topParcel.tagNumber}\`\n\nAng lupang ito ay opisyal nang na-georeference ng ating LFT field team.`,
             actions: [
               {
                 type: 'action:locate_parcel',
@@ -1994,7 +1994,7 @@ export const AgriGisChatbot: React.FC<AgriGisChatbotProps> = ({
           };
         } else if (lang === 'english') {
           return {
-            text: `The farmer holding the largest individual parcel in the registry is:\n\n> 👨‍🌾 **Farmer:** **${formatFarmerDisplayName(topParcel)}**\n> 📍 **Location:** Brgy. **${topParcel.barangay}** (${topParcel.farmLocation || topParcel.address})\n> 📐 **Parcel Area:** **${topParcel.weightKg} hectares**\n> 🌾 **Rice Variety:** ${topParcel.breed || 'NSIC Rc 480'}\n> 🏷️ **RSBSA Reference:** \`${topParcel.swineNameOrId || 'RSBSA Registered'}\` • Parcel ID: \`${topParcel.tagNumber}\`\n\nThe parcel boundary polygon is verified in the municipal GIS layer.`,
+            text: `The farmer holding the largest individual parcel in the registry is:\n\n> 👨‍🌾 **Farmer:** **${formatFarmerDisplayName(topParcel)}**\n> 📍 **Location:** Brgy. **${topParcel.barangay}** (${topParcel.farmLocation || topParcel.address})\n> 📐 **Parcel Area:** **${topParcel.weightKg} hectares**\n> 🌾 **Rice Variety:** ${topParcel.breed || 'not recorded'}\n> 🏷️ **RSBSA Reference:** \`${topParcel.swineNameOrId || 'RSBSA Registered'}\` • Parcel ID: \`${topParcel.tagNumber}\`\n\nThe parcel boundary polygon is verified in the municipal GIS layer.`,
             actions: [
               {
                 type: 'action:locate_parcel',
@@ -2013,7 +2013,7 @@ export const AgriGisChatbot: React.FC<AgriGisChatbotProps> = ({
           };
         } else {
           return {
-            text: `Ang mag-uuma nga may kinadak-ang luna sa atong talaan mao si:\n\n> 👨‍🌾 **Pangalan:** **${formatFarmerDisplayName(topParcel)}**\n> 📍 **Lokasyon:** Brgy. **${topParcel.barangay}** (${topParcel.farmLocation || topParcel.address})\n> 📐 **Gidak-on:** **${topParcel.weightKg} ka ektarya**\n> 🌾 **Binhi:** ${topParcel.breed || 'NSIC Rc 480'}\n> 🏷️ **RSBSA Code:** \`${topParcel.swineNameOrId || 'RSBSA Rehistrado'}\` • Tag: \`${topParcel.tagNumber}\`\n\nKini nga luna opisyal nang na-georeference sa LFT field team.`,
+            text: `Ang mag-uuma nga may kinadak-ang luna sa atong talaan mao si:\n\n> 👨‍🌾 **Pangalan:** **${formatFarmerDisplayName(topParcel)}**\n> 📍 **Lokasyon:** Brgy. **${topParcel.barangay}** (${topParcel.farmLocation || topParcel.address})\n> 📐 **Gidak-on:** **${topParcel.weightKg} ka ektarya**\n> 🌾 **Binhi:** ${topParcel.breed || 'not recorded'}\n> 🏷️ **RSBSA Code:** \`${topParcel.swineNameOrId || 'RSBSA Rehistrado'}\` • Tag: \`${topParcel.tagNumber}\`\n\nKini nga luna opisyal nang na-georeference sa LFT field team.`,
             actions: [
               {
                 type: 'action:locate_parcel',
@@ -2773,8 +2773,8 @@ export const AgriGisChatbot: React.FC<AgriGisChatbotProps> = ({
           .map((p, idx) => {
             const name = formatFarmerDisplayName(p);
             const rsbsa = p.swineNameOrId || 'Pending';
-            const area = p.weightKg ? `${p.weightKg.toFixed(2)} ha` : '0.25 ha';
-            const variety = p.breed || 'NSIC Rc 222';
+            const area = p.weightKg ? `${p.weightKg.toFixed(2)} ha` : 'not recorded';
+            const variety = p.breed || 'not recorded';
             return `${idx + 1}. **${name}** — RSBSA: \`${rsbsa}\` • Sukod: ${area} • Binhi: ${variety}`;
           })
           .join('\n');
@@ -2912,7 +2912,7 @@ export const AgriGisChatbot: React.FC<AgriGisChatbotProps> = ({
 
         if (lang === 'tagalog') {
           return {
-            text: `Ang may pinakamalaking palayan ${targetBrgy ? `sa **Barangay ${targetBrgy.name}**` : 'sa buong Silago'} ay si **${topName}** na may sukat na **${topArea}** (RSBSA: \`${top.swineNameOrId || 'Narehistro'}\`, Barayti: ${top.breed || 'NSIC Rc 222'}, Patubig: ${top.purpose || 'Irrigated Lowland'}).`,
+            text: `Ang may pinakamalaking palayan ${targetBrgy ? `sa **Barangay ${targetBrgy.name}**` : 'sa buong Silago'} ay si **${topName}** na may sukat na **${topArea}** (RSBSA: \`${top.swineNameOrId || 'Narehistro'}\`, Barayti: ${top.breed || 'not recorded'}, Patubig: ${top.purpose || 'not recorded'}).`,
             actions: [
               { type: 'action:locate_parcel', parcel: top, label: '📍 I-locate sa Mapa', iconType: 'map' },
               { type: 'action:filter_records', parcel: top, searchTerm: top.raiserName, label: '📋 I-filter sa Records', iconType: 'eartags' }
@@ -2922,7 +2922,7 @@ export const AgriGisChatbot: React.FC<AgriGisChatbotProps> = ({
         }
         if (lang === 'english') {
           return {
-            text: `The largest rice farm ${targetBrgy ? `in **Barangay ${targetBrgy.name}**` : 'in Silago'} belongs to **${topName}** with an area of **${topArea}** (RSBSA: \`${top.swineNameOrId || 'Registered'}\`, Seed Variety: ${top.breed || 'NSIC Rc 222'}, Irrigation: ${top.purpose || 'Irrigated Lowland'}).`,
+            text: `The largest rice farm ${targetBrgy ? `in **Barangay ${targetBrgy.name}**` : 'in Silago'} belongs to **${topName}** with an area of **${topArea}** (RSBSA: \`${top.swineNameOrId || 'Registered'}\`, Seed Variety: ${top.breed || 'not recorded'}, Irrigation: ${top.purpose || 'not recorded'}).`,
             actions: [
               { type: 'action:locate_parcel', parcel: top, label: '📍 I-locate sa Mapa', iconType: 'map' },
               { type: 'action:filter_records', parcel: top, searchTerm: top.raiserName, label: '📋 Filter Records', iconType: 'eartags' }
@@ -2931,7 +2931,7 @@ export const AgriGisChatbot: React.FC<AgriGisChatbotProps> = ({
           };
         }
         return {
-          text: `Ang may kinadak-an nga basakan ${targetBrgy ? `sa **Barangay ${targetBrgy.name}**` : 'sa tibuok Silago'} mao si **${topName}** nga may gidak-on nga **${topArea}** (RSBSA: \`${top.swineNameOrId || 'Narehistro'}\`, Barayti: ${top.breed || 'NSIC Rc 222'}, Patubig: ${top.purpose || 'Irrigated Lowland'}).`,
+          text: `Ang may kinadak-an nga basakan ${targetBrgy ? `sa **Barangay ${targetBrgy.name}**` : 'sa tibuok Silago'} mao si **${topName}** nga may gidak-on nga **${topArea}** (RSBSA: \`${top.swineNameOrId || 'Narehistro'}\`, Barayti: ${top.breed || 'not recorded'}, Patubig: ${top.purpose || 'not recorded'}).`,
           actions: [
             { type: 'action:locate_parcel', parcel: top, label: '📍 I-locate sa Mapa', iconType: 'map' },
             { type: 'action:filter_records', parcel: top, searchTerm: top.raiserName, label: '📋 I-filter sa Records', iconType: 'eartags' }
@@ -3004,8 +3004,8 @@ export const AgriGisChatbot: React.FC<AgriGisChatbotProps> = ({
       if (varietyMatches.length > 0) {
         const rows = varietyMatches.map((p, idx) => {
           const name = formatFarmerDisplayName(p);
-          const area = p.weightKg ? `${p.weightKg.toFixed(2)} ha` : '0.25 ha';
-          return `${idx + 1}. **${name}** — Brgy. ${p.barangay} (${area} • ${p.breed || 'NSIC Rc 222'} • ${p.healthStatus || 'Vegetative'})`;
+          const area = p.weightKg ? `${p.weightKg.toFixed(2)} ha` : 'not recorded';
+          return `${idx + 1}. **${name}** — Brgy. ${p.barangay} (${area} • ${p.breed || 'not recorded'} • ${p.healthStatus || 'not recorded'})`;
         }).join('\n');
 
         const varietyLabel = varietyMatches[0].breed || `NSIC Rc ${matchedToken}`;
