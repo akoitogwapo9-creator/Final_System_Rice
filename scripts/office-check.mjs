@@ -266,6 +266,10 @@ try {
     page.off('request', note);
     await fits('Map');
     await shot('map');
+    // One button starts a registration, and the place is chosen on the map.
+    await page.getByRole('button', { name: 'Register a farm', exact: true }).click();
+    await page.getByText('Click anywhere on the map to pin and select farm location').waitFor();
+    await page.getByRole('button', { name: 'Cancel', exact: true }).first().click();
     await open('Dashboard');
     await unfold('Harvest forecast and crop analysis');
     const forecast = page.getByRole('region', { name: /^AI Agricultural Analysis/ });

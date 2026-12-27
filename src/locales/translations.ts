@@ -5,7 +5,7 @@ export const translations = {
     nav: {
       dashboard: 'Executive Dashboard',
       lftDashboard: 'LFT Field Dashboard',
-      map: 'GIS Rice Map & Polygons',
+      map: 'GIS Rice Map',
       database: 'Rice Farm Records',
       subsidies: 'Seed & Fertilizer Claims',
       reports: 'Print Official Reports',
@@ -234,7 +234,7 @@ export const translations = {
     nav: {
       dashboard: 'Pangulo nga Dashboard',
       lftDashboard: 'Dashboard sa LFT',
-      map: 'Mapa sa Basakan & Polygons',
+      map: 'Mapa sa Basakan',
       database: 'Talaan sa mga Basakan',
       subsidies: 'Hinabang sa Binhi ug Abono',
       reports: 'Pag-imprinta sa Opisyal nga Taho',

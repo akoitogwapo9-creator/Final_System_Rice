@@ -1,3 +1,4 @@
+import { PageHead } from './OfficeViews';
 import { farmsGeoJson, LAYER_NOTE, layerValues, MAP_LAYERS } from '../data/mapLayers';
 import type { LayerData, MapLayer } from '../data/mapLayers';
 import { outlook } from '../data/outlook';
@@ -426,7 +427,7 @@ export const MapView: React.FC<MapViewProps> = ({
   }
   const [showBarangayLabels, setShowBarangayLabels] = useState(true);
   const [showFarmerLocations, setShowFarmerLocations] = useState(true);
-  const [showMapLegend, setShowMapLegend] = useState(true);
+  const [showMapLegend, setShowMapLegend] = useState(() => window.innerWidth >= 768);
   const [heatmapOpacity, setHeatmapOpacity] = useState(0.62);
 
   // Filters & Tools state
@@ -1742,48 +1743,10 @@ export const MapView: React.FC<MapViewProps> = ({
             setMapNotice(synced ? (focus?'Landmark saved.':'Landmark deleted.') : 'Saved on this device. Cloud sync pending.');
           }}/>} 
       <div className={`relative flex flex-col gap-2 w-full ${isFullscreen ? 'flex-1 min-h-0' : ''}`}>
-        {/* 1. TOP SECTION: ACTION BAR (Matching Picture 2 "+ Register Swine with GPS") */}
-        {!isFullscreen && (
-          <div className="flex flex-wrap items-center justify-between gap-3 px-1 py-1">
-            {isAuthorized && <button
-              type="button"
-              onClick={() => {
-                if (onOpenAddParcelWithCoords) {
-                  const center = mapInstanceRef.current?.getCenter();
-                  const lat = center?.lat ?? registryPreferences.mapLatitude;
-                  const lng = center?.lng ?? registryPreferences.mapLongitude;
-                  const barangay = detectBarangayFromCoordinates(lat, lng);
-                  if (barangay && canAccessBarangay(barangay)) onOpenAddParcelWithCoords({ lat, lng, barangay });
-                  else setActiveTool('drop_pin');
-                } else {
-                  setActiveTool('drop_pin');
-                }
-              }}
-              className="px-4 py-2 bg-emerald-700 hover:bg-emerald-800 active:bg-emerald-900 text-white font-bold text-xs rounded-xl shadow-sm transition flex items-center gap-2 cursor-pointer"
-            >
-              <Plus className="w-4 h-4" />
-              <span>Register Farm with GPS</span>
-            </button>}
-
-            {canEditFacilities && <button type="button" onClick={()=>openFacilities()}
-              className="rounded-xl border border-emerald-700 bg-white px-3 py-2 text-xs font-bold text-emerald-800 hover:bg-emerald-50">Manage landmarks</button>}
-            {/* Quick Registry Metrics Chips */}
-            <div className="hidden sm:flex items-center gap-2 text-xs text-slate-600 font-medium">
-              <span className="flex items-center gap-1.5 bg-white border border-slate-200/90 px-3 py-1.5 rounded-xl shadow-2xs">
-                <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-                <span><strong className="text-slate-800 font-mono">{analyticsSummary.totalParcels}</strong> Farm Lots</span>
-              </span>
-              <span className="flex items-center gap-1.5 bg-white border border-slate-200/90 px-3 py-1.5 rounded-xl shadow-2xs">
-                <Users className="w-3.5 h-3.5 text-blue-600" />
-                <span><strong className="text-slate-800 font-mono">{analyticsSummary.uniqueFarmers}</strong> Farmers</span>
-              </span>
-              <span className="flex items-center gap-1.5 bg-white border border-slate-200/90 px-3 py-1.5 rounded-xl shadow-2xs">
-                <Wheat className="w-3.5 h-3.5 text-emerald-700" />
-                <span><strong className="text-emerald-700 font-mono">{analyticsSummary.totalAreaHa}</strong> ha</span>
-              </span>
-            </div>
-          </div>
-        )}
+        {!isFullscreen && <div className="mb-2"><PageHead title="GIS Rice Map" text={`${analyticsSummary.totalParcels} farms, ${analyticsSummary.uniqueFarmers} farmers, ${analyticsSummary.totalAreaHa} hectares. Click a farm to see its record.`}>
+          {canEditFacilities && <button type="button" className="gov-btn gov-btn-secondary" onClick={() => openFacilities()}>Manage landmarks</button>}
+          {isAuthorized && <button type="button" aria-pressed={activeTool === 'drop_pin'} className="gov-btn gov-btn-primary" onClick={() => { setActiveTool(activeTool === 'drop_pin' ? 'none' : 'drop_pin'); setMeasurePoints([]); setDigitizerPoints([]); }}><Plus className="h-4 w-4" /> {activeTool === 'drop_pin' ? 'Cancel' : 'Register a farm'}</button>}
+        </PageHead></div>}
 
         {/* 2. COLLAPSIBLE FARMER LANDHOLDINGS CAROUSEL / DRAWER */}
         {isFarmerListOpen && (
@@ -1977,31 +1940,15 @@ export const MapView: React.FC<MapViewProps> = ({
         {/* 3. MAIN SECTION: EXPANDED FULL-WIDTH LEAFLET GIS MAP CONTAINER */}
         <div
           className={`w-full ${
-            isFullscreen ? 'flex-1 min-h-0 h-full' : 'h-[calc(100dvh-155px)] min-h-[350px]'
+            isFullscreen ? 'flex-1 min-h-0 h-full' : 'h-[calc(100dvh-210px)] min-h-[350px]'
           } bg-slate-950 border border-slate-200/90 rounded-2xl overflow-hidden shadow-lg relative ${showAuthWarningModal ? "" : "z-0" /* keeps the map panels under the phone menu */}`}
         >
           {/* FLOATING TOP GIS BAR (Matching Picture 2 Sleek Glassmorphism Header) */}
-          <div className="absolute top-3 left-3 right-3 z-400 flex flex-wrap lg:flex-nowrap items-center justify-between gap-2 pointer-events-none">
+          <div className="absolute top-3 left-3 right-3 z-440 flex flex-wrap lg:flex-nowrap items-center justify-between gap-2 pointer-events-none">
             {/* Left: Admin/Public Mode Badge & In-Map Search */}
             <div className="flex items-center gap-1.5 pointer-events-auto min-w-0">
-              <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-[#0f172a]/90 backdrop-blur-md border border-slate-700/60 text-slate-200 text-[11px] font-semibold shadow-lg shrink-0 whitespace-nowrap">
-                <ShieldCheck className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                {isBarangayScoped ? (
-                  <span className="truncate max-w-[200px] xl:max-w-[260px]">
-                    Assigned: {visibleBarangays.map((b) => getBarangayLabel(b.name, barangayProfiles)).join(', ') || 'No barangays'}
-                  </span>
-                ) : currentUser ? (
-                  <>
-                    <span className="hidden 2xl:inline">Admin Mode: Full Municipality Access (15 Barangays)</span>
-                    <span className="2xl:hidden">Admin Mode (15 Brgys)</span>
-                  </>
-                ) : (
-                  <>
-                    <span className="hidden 2xl:inline">Public Map: Full Municipality View (15 Barangays)</span>
-                    <span className="2xl:hidden">Public Map (15 Brgys)</span>
-                  </>
-                )}
-              </div>
+              {isBarangayScoped && <div className="flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg bg-gov-forest/95 px-2.5 py-1.5 text-[11px] font-semibold text-white shadow-lg">
+                <span className="max-w-[200px] truncate xl:max-w-[260px]">Assigned: {visibleBarangays.map((b) => getBarangayLabel(b.name, barangayProfiles)).join(', ') || 'No barangays'}</span></div>}
 
               {/* In-Map Search Input */}
               <div className="relative">
@@ -2011,7 +1958,7 @@ export const MapView: React.FC<MapViewProps> = ({
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="Search barangay or farm..."
-                  className="pl-8 pr-6 py-1.5 w-36 sm:w-40 xl:w-44 2xl:w-56 rounded-xl bg-[#0f172a]/90 backdrop-blur-md border border-slate-700/60 text-white placeholder-slate-400 text-[11px] shadow-lg focus:outline-none focus:ring-1 focus:ring-emerald-500 transition"
+                  className="pl-8 pr-6 py-1.5 w-36 sm:w-40 xl:w-44 2xl:w-56 rounded-xl bg-gov-forest/95 backdrop-blur-md border border-emerald-800 text-white placeholder-slate-400 text-[11px] shadow-lg focus:outline-none focus:ring-1 focus:ring-emerald-500 transition"
                 />
                 {searchQuery && (
                   <button
@@ -2028,7 +1975,7 @@ export const MapView: React.FC<MapViewProps> = ({
             {/* Right: Select Location, Heatmap, Filters, Basemap Switcher */}
             <div className="flex items-center gap-1.5 pointer-events-auto flex-wrap lg:flex-nowrap shrink-0">
               {/* Select Location for Registration */}
-              {isAuthorized && <button
+              {isAuthorized && isFullscreen && <button
                 type="button"
                 onClick={() => {
                   setActiveTool(activeTool === 'drop_pin' ? 'none' : 'drop_pin');
@@ -2058,7 +2005,7 @@ export const MapView: React.FC<MapViewProps> = ({
                 className={`px-2.5 py-1.5 rounded-xl text-[11px] font-bold transition-all flex items-center gap-1.5 cursor-pointer shadow-lg backdrop-blur-md border active:scale-95 whitespace-nowrap ${
                   mapDisplayMode === 'heatmap'
                     ? 'bg-amber-600 text-white border-amber-500 ring-2 ring-amber-400/30'
-                    : 'bg-[#0f172a]/90 hover:bg-slate-800 text-slate-200 hover:text-white border-slate-700/60'
+                    : 'bg-gov-forest/95 hover:bg-gov-green text-slate-200 hover:text-white border-emerald-800'
                 }`}
                 title="Toggle production heatmap gradient"
               >
@@ -2067,14 +2014,14 @@ export const MapView: React.FC<MapViewProps> = ({
               </button>
 
               {/* Filters / Overlays Dropdown */}
-              <div className="relative">
+              <div className="sm:relative">
                 <button
                   type="button"
                   onClick={() => setIsLayerControlOpen(!isLayerControlOpen)}
                   className={`px-2.5 py-1.5 rounded-xl text-[11px] font-bold transition-all flex items-center gap-1.5 cursor-pointer shadow-lg backdrop-blur-md border active:scale-95 whitespace-nowrap ${
                     isLayerControlOpen
                       ? 'bg-emerald-600 text-white border-emerald-500'
-                      : 'bg-[#0f172a]/90 hover:bg-slate-800 text-slate-200 hover:text-white border-slate-700/60'
+                      : 'bg-gov-forest/95 hover:bg-gov-green text-slate-200 hover:text-white border-emerald-800'
                   }`}
                   title="Filter by ecosystem, variety, and toggle map layer overlays"
                 >
@@ -2083,18 +2030,18 @@ export const MapView: React.FC<MapViewProps> = ({
                 </button>
 
                 {isLayerControlOpen && (
-                  <div className="absolute right-0 top-10 z-500 w-80 bg-[#0f172a]/95 backdrop-blur-md border border-slate-700 rounded-2xl p-4 shadow-2xl space-y-3.5 text-white animate-in fade-in zoom-in-95 duration-150">
-                    <div className="flex items-center justify-between border-b border-slate-800 pb-2">
+                  <div className="absolute inset-x-0 top-[5.5rem] z-500 sm:left-auto sm:right-0 sm:top-10 sm:w-80 bg-gov-forest backdrop-blur-md border border-slate-700 rounded-2xl p-4 shadow-2xl space-y-3.5 text-white animate-in fade-in zoom-in-95 duration-150">
+                    <div className="flex items-center justify-between border-b border-emerald-800 pb-2">
                       <div className="flex items-center gap-1.5">
                         <SlidersHorizontal className="w-3.5 h-3.5 text-emerald-400" />
                         <span className="text-xs font-extrabold uppercase tracking-wider text-slate-200">
-                          GIS Filters &amp; Overlays
+                          Show on the map
                         </span>
                       </div>
                       <button
                         type="button"
                         onClick={() => setIsLayerControlOpen(false)}
-                        className="text-slate-400 hover:text-white p-0.5 rounded-md hover:bg-slate-800 cursor-pointer"
+                        className="text-slate-400 hover:text-white p-0.5 rounded-md hover:bg-gov-green cursor-pointer"
                         title="Close filters"
                       >
                         <X className="w-3.5 h-3.5" />
@@ -2102,7 +2049,7 @@ export const MapView: React.FC<MapViewProps> = ({
                     </div>
 
                     <label className="block text-xs font-bold">Color the farms by
-                      <select value={mapLayer} onChange={(event) => { setMapLayer(event.target.value as MapLayer); setShowParcelsLayer(true); if (mapDisplayMode === 'heatmap') setMapDisplayMode('markers'); setShowMapLegend(true); }} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-800 px-2 py-2 text-xs text-white">{Object.entries(MAP_LAYERS).map(([value, name]) => <option key={value} value={value}>{name}</option>)}</select></label>
+                      <select value={mapLayer} onChange={(event) => { setMapLayer(event.target.value as MapLayer); setShowParcelsLayer(true); if (mapDisplayMode === 'heatmap') setMapDisplayMode('markers'); setShowMapLegend(true); }} className="mt-1 w-full rounded-lg border border-gov-line bg-white px-2 py-2 text-xs text-gov-ink">{Object.entries(MAP_LAYERS).map(([value, name]) => <option key={value} value={value}>{name}</option>)}</select></label>
                     <button type="button" onClick={saveGeoJson} disabled={!filteredParcels.length} className="text-xs font-semibold text-emerald-300 hover:underline">Save these farms as GeoJSON ({filteredParcels.length})</button>
                     {/* Filter Selectors: Ecosystem & Barangay */}
                     <div className="grid grid-cols-2 gap-2 text-xs">
@@ -2111,7 +2058,7 @@ export const MapView: React.FC<MapViewProps> = ({
                         <select
                           value={selectedEcosystem}
                           onChange={(e) => setSelectedEcosystem(e.target.value)}
-                          className="w-full rounded-lg bg-slate-800 border border-slate-700 px-2 py-1 text-xs text-white"
+                          className="w-full rounded-lg border border-gov-line bg-white px-2 py-1 text-xs text-gov-ink"
                         >
                           <option value="ALL">All Ecosystems</option>
                           <option value="IRRIGATED">Irrigated Lowland</option>
@@ -2125,7 +2072,7 @@ export const MapView: React.FC<MapViewProps> = ({
                         <select
                           value={selectedBarangay}
                           onChange={(e) => setSelectedBarangay(e.target.value)}
-                          className="w-full rounded-lg bg-slate-800 border border-slate-700 px-2 py-1 text-xs text-white"
+                          className="w-full rounded-lg border border-gov-line bg-white px-2 py-1 text-xs text-gov-ink"
                         >
                           <option value="ALL">All 15 Barangays</option>
                           {visibleBarangays.map((b) => (
@@ -2138,13 +2085,13 @@ export const MapView: React.FC<MapViewProps> = ({
                     </div>
 
                     {/* Layer Overlays */}
-                    <div className="space-y-2 pt-1 border-t border-slate-800/80">
+                    <div className="space-y-2 pt-1 border-t border-emerald-800">
                       <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
                         Visible Layers
                       </span>
 
                       <label className="flex items-center justify-between text-xs text-slate-300 cursor-pointer hover:text-white">
-                        <span>Official Silago Boundaries (GeoJSON)</span>
+                        <span>Barangay boundaries</span>
                         <input
                           type="checkbox"
                           checked={showBoundariesLayer}
@@ -2192,18 +2139,17 @@ export const MapView: React.FC<MapViewProps> = ({
                           className="rounded text-emerald-600 focus:ring-emerald-500 h-4 w-4 border-slate-600 bg-slate-800 cursor-pointer"
                         />
                       </label>
-                      {canEditFacilities && <button type="button" className="text-xs font-semibold text-emerald-300" onClick={()=>openFacilities()}>Manage MAO facilities &amp; landmarks</button>}
                     </div>
 
                     {/* Heatmap settings if active */}
                     {mapDisplayMode === 'heatmap' && (
-                      <div className="space-y-2 border-t border-slate-800 pt-2">
+                      <div className="space-y-2 border-t border-emerald-800 pt-2">
                         <label className="flex items-center justify-between gap-3 text-xs text-slate-300">
                           <span>Heatmap Measure</span>
                           <select
                             value={heatMetric}
                             onChange={(e) => setHeatMetric(e.target.value as HeatMetric)}
-                            className="rounded-lg border border-slate-700 bg-slate-800 px-2 py-1 text-xs text-white"
+                            className="rounded-lg border border-gov-line bg-white px-2 py-1 text-xs text-gov-ink"
                           >
                             <option value="area">Farm area</option>
                             <option value="farmers">Farmer density</option>
@@ -2229,7 +2175,7 @@ export const MapView: React.FC<MapViewProps> = ({
               </div>
 
               {/* Segmented Basemap Switcher (Street | Satellite | Terrain | Dark) */}
-              <div className="flex items-center gap-0.5 rounded-xl bg-[#0f172a]/90 backdrop-blur-md border border-slate-700/60 p-0.5 shadow-lg shrink-0">
+              <div className="flex items-center gap-0.5 rounded-xl bg-gov-forest/95 backdrop-blur-md border border-emerald-800 p-0.5 shadow-lg shrink-0">
                 {(['osm', 'satellite', 'topo', 'dark'] as BaseLayerType[]).map((layerKey) => {
                   const isActive = activeBaseLayer === layerKey;
                   const label = layerKey === 'osm' ? 'Street' : layerKey === 'satellite' ? 'Satellite' : layerKey === 'topo' ? 'Terrain' : 'Dark';
@@ -2241,7 +2187,7 @@ export const MapView: React.FC<MapViewProps> = ({
                       className={`px-2 py-1 rounded-lg text-[11px] font-semibold transition cursor-pointer ${
                         isActive
                           ? 'bg-[#16a34a] text-white font-bold shadow-xs'
-                          : 'text-slate-300 hover:text-white hover:bg-slate-800/80'
+                          : 'text-slate-300 hover:text-white hover:bg-gov-green/80'
                       }`}
                     >
                       {label}
@@ -2258,7 +2204,7 @@ export const MapView: React.FC<MapViewProps> = ({
             <button
               type="button"
               onClick={() => mapInstanceRef.current?.zoomIn()}
-              className="w-9 h-9 rounded-xl bg-[#0f172a]/90 hover:bg-slate-800 text-slate-300 hover:text-white border border-slate-700/60 flex items-center justify-center shadow-lg transition-all cursor-pointer backdrop-blur-md active:scale-95"
+              className="w-9 h-9 rounded-xl bg-gov-forest/95 hover:bg-gov-green text-slate-300 hover:text-white border border-emerald-800 flex items-center justify-center shadow-lg transition-all cursor-pointer backdrop-blur-md active:scale-95"
               title="Zoom In"
               aria-label="Zoom In"
             >
@@ -2269,7 +2215,7 @@ export const MapView: React.FC<MapViewProps> = ({
             <button
               type="button"
               onClick={() => mapInstanceRef.current?.zoomOut()}
-              className="w-9 h-9 rounded-xl bg-[#0f172a]/90 hover:bg-slate-800 text-slate-300 hover:text-white border border-slate-700/60 flex items-center justify-center shadow-lg transition-all cursor-pointer backdrop-blur-md active:scale-95"
+              className="w-9 h-9 rounded-xl bg-gov-forest/95 hover:bg-gov-green text-slate-300 hover:text-white border border-emerald-800 flex items-center justify-center shadow-lg transition-all cursor-pointer backdrop-blur-md active:scale-95"
               title="Zoom Out"
               aria-label="Zoom Out"
             >
@@ -2280,7 +2226,7 @@ export const MapView: React.FC<MapViewProps> = ({
             <button
               type="button"
               onClick={handleResetView}
-              className="w-9 h-9 rounded-xl bg-[#0f172a]/90 hover:bg-slate-800 text-slate-300 hover:text-emerald-400 border border-slate-700/60 flex items-center justify-center shadow-lg transition-all cursor-pointer backdrop-blur-md active:scale-95 group"
+              className="w-9 h-9 rounded-xl bg-gov-forest/95 hover:bg-gov-green text-slate-300 hover:text-emerald-400 border border-emerald-800 flex items-center justify-center shadow-lg transition-all cursor-pointer backdrop-blur-md active:scale-95 group"
               title="Reset View: Center & view all 15 Silago barangays"
               aria-label="Reset View"
             >
@@ -2294,7 +2240,7 @@ export const MapView: React.FC<MapViewProps> = ({
               className={`w-9 h-9 rounded-xl flex items-center justify-center shadow-lg transition-all cursor-pointer backdrop-blur-md active:scale-95 ${
                 activeTool === 'draw_boundary' || activeTool === 'draw_polygon'
                   ? 'bg-emerald-600 text-white border-emerald-500 ring-2 ring-emerald-400/40'
-                  : 'bg-[#0f172a]/90 hover:bg-slate-800 text-slate-300 hover:text-white border border-slate-700/60'
+                  : 'bg-gov-forest/95 hover:bg-gov-green text-slate-300 hover:text-white border border-emerald-800'
               }`}
               title="Draw Boundary: Click points on the map to define new farm parcel boundaries"
               aria-label="Draw Boundary"
@@ -2323,7 +2269,7 @@ export const MapView: React.FC<MapViewProps> = ({
               className={`w-9 h-9 rounded-xl flex items-center justify-center shadow-lg transition-all cursor-pointer backdrop-blur-md active:scale-95 ${
                 customizerBarangay
                   ? 'bg-emerald-600 text-white border-emerald-500 ring-2 ring-emerald-400/40'
-                  : 'bg-[#0f172a]/90 hover:bg-slate-800 text-slate-300 hover:text-white border border-slate-700/60'
+                  : 'bg-gov-forest/95 hover:bg-gov-green text-slate-300 hover:text-white border border-emerald-800'
               }`}
               title="Colors: Customize Barangay Boundary Colors & Fill Opacity"
               aria-label="Colors"
@@ -2338,7 +2284,7 @@ export const MapView: React.FC<MapViewProps> = ({
               className={`w-9 h-9 rounded-xl flex items-center justify-center shadow-lg transition-all cursor-pointer backdrop-blur-md active:scale-95 relative ${
                 isFarmerListOpen
                   ? 'bg-blue-600 text-white border-blue-500 ring-2 ring-blue-400/40'
-                  : 'bg-[#0f172a]/90 hover:bg-slate-800 text-slate-300 hover:text-white border border-slate-700/60'
+                  : 'bg-gov-forest/95 hover:bg-gov-green text-slate-300 hover:text-white border border-emerald-800'
               }`}
               title={isFarmerListOpen ? 'Hide Farmers Directory' : 'Open Farmers Directory Carousel'}
               aria-label="Farmers Directory"
@@ -2360,7 +2306,7 @@ export const MapView: React.FC<MapViewProps> = ({
               className={`w-9 h-9 rounded-xl flex items-center justify-center shadow-lg transition-all cursor-pointer backdrop-blur-md active:scale-95 ${
                 activeTool === 'measure'
                   ? 'bg-amber-600 text-white border-amber-500 ring-2 ring-amber-400/40'
-                  : 'bg-[#0f172a]/90 hover:bg-slate-800 text-slate-300 hover:text-white border border-slate-700/60'
+                  : 'bg-gov-forest/95 hover:bg-gov-green text-slate-300 hover:text-white border border-emerald-800'
               }`}
               title="Measure Distance along irrigation canal or road"
               aria-label="Measure Distance"
@@ -2372,7 +2318,7 @@ export const MapView: React.FC<MapViewProps> = ({
             <button
               type="button"
               onClick={toggleFullscreen}
-              className="w-9 h-9 rounded-xl bg-[#0f172a]/90 hover:bg-slate-800 text-slate-300 hover:text-white border border-slate-700/60 flex items-center justify-center shadow-lg transition-all cursor-pointer backdrop-blur-md active:scale-95"
+              className="w-9 h-9 rounded-xl bg-gov-forest/95 hover:bg-gov-green text-slate-300 hover:text-white border border-emerald-800 flex items-center justify-center shadow-lg transition-all cursor-pointer backdrop-blur-md active:scale-95"
               title={isFullscreen ? 'Exit Fullscreen' : 'View Fullscreen GIS Map'}
               aria-label="Toggle Fullscreen"
             >
@@ -2388,12 +2334,12 @@ export const MapView: React.FC<MapViewProps> = ({
 
             {/* GIS MAP LEGEND (Bottom Right Floating Card, Matching Picture 2) */}
             {showMapLegend ? (
-              <div className="absolute bottom-6 right-3.5 z-400 w-64 rounded-xl border border-slate-700/70 bg-[#0f172a]/95 p-3.5 text-white shadow-2xl backdrop-blur-md pointer-events-auto animate-in fade-in duration-150">
-                <div className="flex items-center justify-between border-b border-slate-800 pb-2 mb-2.5">
+              <div className="absolute bottom-6 right-3.5 z-400 w-64 rounded-xl border border-emerald-800 bg-gov-forest p-3.5 text-white shadow-2xl backdrop-blur-md pointer-events-auto animate-in fade-in duration-150">
+                <div className="flex items-center justify-between border-b border-emerald-800 pb-2 mb-2.5">
                   <div className="flex items-center gap-1.5">
                     <MapIcon className="w-3.5 h-3.5 text-emerald-400" />
-                    <span className="text-[10px] font-bold tracking-wider text-slate-200 uppercase">
-                      GIS MAP LEGEND
+                    <span className="text-xs font-bold text-white">
+                      What the colors mean
                     </span>
                   </div>
                   <button
@@ -2406,11 +2352,11 @@ export const MapView: React.FC<MapViewProps> = ({
                   </button>
                 </div>
 
-                {mapLayer && <div aria-label="Colors on the map" className="mb-3 space-y-1.5 border-b border-slate-800 pb-3 text-xs"><strong className="block">{MAP_LAYERS[mapLayer]}</strong>{layerError ? <p role="alert">{layerError}</p> : !layerColors ? <p role="status">Loading…</p> : layerLegend.map(([label, group]) => <div key={label} className="flex items-center gap-2"><span className="h-3 w-3 shrink-0 rounded-full border border-white" style={{ background: group.color }} />{label} ({group.count})</div>)}{LAYER_NOTE[mapLayer] && <p className="text-slate-300">{LAYER_NOTE[mapLayer]}</p>}</div>}
+                {mapLayer && <div aria-label="Colors on the map" className="mb-3 space-y-1.5 border-b border-emerald-800 pb-3 text-xs"><strong className="block">{MAP_LAYERS[mapLayer]}</strong>{layerError ? <p role="alert">{layerError}</p> : !layerColors ? <p role="status">Loading…</p> : layerLegend.map(([label, group]) => <div key={label} className="flex items-center gap-2"><span className="h-3 w-3 shrink-0 rounded-full border border-white" style={{ background: group.color }} />{label} ({group.count})</div>)}{LAYER_NOTE[mapLayer] && <p className="text-slate-300">{LAYER_NOTE[mapLayer]}</p>}</div>}
                 <div className="space-y-2 text-[11px] text-slate-300">
                   <div className="flex items-center gap-2.5">
                     <span className="w-3.5 h-3 rounded-xs border border-emerald-400 bg-emerald-500/30 shrink-0" />
-                    <span>Barangay Cadastral Boundary</span>
+                    <span>Barangay boundary</span>
                   </div>
 
                   <div className="flex items-center gap-2.5">
@@ -2420,16 +2366,16 @@ export const MapView: React.FC<MapViewProps> = ({
 
                   <div className="flex items-center gap-2.5">
                     <span className="w-3 h-3 rounded-full bg-blue-500 border border-white shrink-0 shadow" />
-                    <span>Registered Farmer Location</span>
+                    <span>Farmer location</span>
                   </div>
 
                   <div className="flex items-center gap-2.5">
                     <span className="w-3 h-3 rounded-full bg-amber-400 border border-white shrink-0 shadow" />
-                    <span>Irrigation Dam &amp; Facility</span>
+                    <span>Irrigation and office places</span>
                   </div>
 
                   {mapDisplayMode !== 'markers' && (
-                    <div className="pt-2 border-t border-slate-800/80 text-[10px] space-y-1">
+                    <div className="pt-2 border-t border-emerald-800 text-[10px] space-y-1">
                       <div className="text-slate-400 flex justify-between">
                         <span>Heatmap: {heatMetric}</span>
                         <span className="text-emerald-400 font-medium">Low → High</span>
@@ -2443,7 +2389,7 @@ export const MapView: React.FC<MapViewProps> = ({
               <button
                 type="button"
                 onClick={() => setShowMapLegend(true)}
-                className="absolute bottom-6 right-3.5 z-400 px-3 py-1.5 rounded-xl border border-slate-700/70 bg-[#0f172a]/90 hover:bg-slate-800 text-slate-200 hover:text-white text-[11px] font-bold shadow-xl backdrop-blur-md flex items-center gap-1.5 cursor-pointer pointer-events-auto"
+                className="absolute bottom-6 right-3.5 z-400 px-3 py-1.5 rounded-xl border border-emerald-800 bg-gov-forest/95 hover:bg-gov-green text-slate-200 hover:text-white text-[11px] font-bold shadow-xl backdrop-blur-md flex items-center gap-1.5 cursor-pointer pointer-events-auto"
                 title="Show GIS Map Legend"
               >
                 <MapIcon className="w-3.5 h-3.5 text-emerald-400" />
@@ -2453,7 +2399,7 @@ export const MapView: React.FC<MapViewProps> = ({
 
             {/* Quick Notice Banner when dropping a pin */}
             {isAuthorized && activeTool === 'drop_pin' && (
-              <div className="absolute top-16 left-1/2 -translate-x-1/2 z-400 bg-rose-600 text-white px-4 py-2 rounded-xl text-xs font-bold shadow-2xl border border-rose-400/50 flex items-center gap-2 animate-bounce pointer-events-auto">
+              <div className="absolute top-16 left-1/2 -translate-x-1/2 z-400 bg-rose-600 text-white px-4 py-2 rounded-xl text-xs font-bold shadow-2xl border border-rose-400/50 flex items-center gap-2 pointer-events-auto">
                 <MapPin className="w-4 h-4 text-white shrink-0" />
                 <span>Click anywhere on the map to pin and select farm location</span>
                 <button
@@ -2541,7 +2487,7 @@ export const MapView: React.FC<MapViewProps> = ({
                       setDigitizerPoints([]);
                       setActiveTool('none');
                     }}
-                    className="p-1.5 text-slate-400 hover:text-white hover:bg-slate-800 rounded-xl transition cursor-pointer"
+                    className="p-1.5 text-slate-400 hover:text-white hover:bg-gov-green rounded-xl transition cursor-pointer"
                     title="Cancel drawing"
                   >
                     <X className="w-4 h-4" />
@@ -2827,7 +2773,7 @@ export const MapView: React.FC<MapViewProps> = ({
                     onClick={() =>
                       handleApplyToAllBarangays(activeBarangayColor, activeBarangayOpacity)
                     }
-                    className="flex-1 py-1.5 bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-bold rounded-xl transition flex items-center justify-center gap-1.5 shadow-xs cursor-pointer"
+                    className="flex-1 py-1.5 bg-slate-900 hover:bg-gov-green text-white text-[11px] font-bold rounded-xl transition flex items-center justify-center gap-1.5 shadow-xs cursor-pointer"
                     title="Apply this color and opacity to all 15 Silago barangays"
                   >
                     <Sparkles className="w-3 h-3 text-emerald-400" />

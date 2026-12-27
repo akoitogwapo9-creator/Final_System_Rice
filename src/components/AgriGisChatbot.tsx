@@ -1497,7 +1497,7 @@ export const AgriGisChatbot: React.FC<AgriGisChatbotProps> = ({
         dashboard: 'Executive Dashboard',
         lft_dashboard: 'LFT Field Dashboard',
         brgy_dashboard: 'Barangay Overview',
-        map: 'GIS Rice Map & Polygons',
+        map: 'GIS Rice Map',
         eartags: 'Rice Farm Records',
         subsidies: 'Give', aid_programs: 'Programs', aid_priority: 'Who should receive first', aid_stock: 'Stock', aid_history: 'History',
         reports: 'Print Official Reports & Masterlist',
@@ -2461,7 +2461,7 @@ export const AgriGisChatbot: React.FC<AgriGisChatbotProps> = ({
     if (isMapNavQuery) {
       if (lang === 'tagalog') {
         return {
-          text: `Sige! Pwede mong i-click ang **'GIS Rice Map & Polygons'** sa menu sa kaliwa, o i-click ito nang direkta:`,
+          text: `Sige! Pwede mong i-click ang **'GIS Rice Map'** sa menu sa kaliwa, o i-click ito nang direkta:`,
           actions: [
             { type: 'nav:map', tab: 'map', label: '🗺️ Buksan ang GIS Map', iconType: 'map' }
           ]
@@ -2469,14 +2469,14 @@ export const AgriGisChatbot: React.FC<AgriGisChatbotProps> = ({
       }
       if (lang === 'english') {
         return {
-          text: `Sure! You can click **'GIS Rice Map & Polygons'** on the left menu, or click here directly:`,
+          text: `Sure! You can click **'GIS Rice Map'** on the left menu, or click here directly:`,
           actions: [
             { type: 'nav:map', tab: 'map', label: '🗺️ Open GIS Map', iconType: 'map' }
           ]
         };
       }
       return {
-        text: `Sige! Pwede nimo i-click ang **'GIS Rice Map & Polygons'** sa menu sa wala, o i-click kini direkta:`,
+        text: `Sige! Pwede nimo i-click ang **'GIS Rice Map'** sa menu sa wala, o i-click kini direkta:`,
         actions: [
           { type: 'nav:map', tab: 'map', label: '🗺️ Ablihi ang GIS Map', iconType: 'map' }
         ]

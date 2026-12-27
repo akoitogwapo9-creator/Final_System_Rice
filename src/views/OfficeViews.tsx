@@ -114,7 +114,7 @@ export function CropHealthView({ onOpenHarvest }: { onOpenHarvest: () => void })
   const table = [['Barangay', 'Level', 'Farms', 'Records in 12 months', 'Damaged crops', 'Highest kuhol damage (%)', 'Late harvests', 'Notes'],
     ...rows.map((row) => [row.barangay, row.level, row.farms, row.records, row.damaged, row.kuhol, row.overdue, row.notes.join('; ')])];
   return <div className="mx-auto max-w-7xl space-y-6">
-    <PageHead title="Barangay Crop Health" text="Condition of each barangay from field records in the last 12 months. Record damage and golden kuhol in the harvest log to keep this current.">
+    <PageHead title="Barangay Crop Health" text="Crop condition of each barangay, from field records in the last 12 months.">
       <button type="button" className="gov-btn gov-btn-secondary" onClick={() => saveCsv('silago-crop-health', table)}><Download className="h-4 w-4" /> Export CSV</button>
       <button type="button" className="gov-btn gov-btn-primary" onClick={() => printOfficeDocument({ title: 'Barangay Crop Health Report', sections: [{ title: `As of ${today()}`, rows: table }], signatories: ['Prepared by', 'Municipal Agriculturist'] })}><Printer className="h-4 w-4" /> Print report</button>
     </PageHead>

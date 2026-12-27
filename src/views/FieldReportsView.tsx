@@ -9,6 +9,8 @@ import { saveCsv } from '../utils/download';
 import { RUN_SQL, useRows } from '../utils/fieldService';
 import { printOfficeDocument } from '../utils/officeDistribution';
 import { PageHead } from './OfficeViews';
+import { ActionMenu } from '../components/RecordMenus';
+import { Download, Printer } from 'lucide-react';
 
 const empty: ReportFilter = { kind: '', status: 'open', barangay: '', from: '', to: '', query: '' };
 /** Inspections, pests, floods, losses after harvest and complaints, in one list. */
@@ -31,9 +33,8 @@ export function FieldReportsView() {
     { title: `${visible.length} ${visible.length === 1 ? 'report' : 'reports'}`, rows: [REPORT_HEADS, ...visible.map(reportCells)] }], signatories: ['Prepared by', 'Verified by', 'Municipal Agriculturist'] }); } catch (reason) { setNote((reason as Error).message); } };
   const input = `${OFFICE_INPUT_CLASS} mt-1 !text-sm`;
   return <div className="mx-auto max-w-7xl space-y-6">
-    <PageHead title="Field Reports" text="Inspections, pests, floods, losses after harvest and complaints. A report counts as damage only after staff confirm it.">
-      <button type="button" className="gov-btn gov-btn-secondary" disabled={!visible.length} onClick={() => saveCsv('silago-field-reports', [REPORT_HEADS, ...visible.map(reportCells)])}>Export to Excel (CSV)</button>
-      <button type="button" className="gov-btn gov-btn-secondary" disabled={!visible.length} onClick={print}>Print or save as PDF</button>
+    <PageHead title="Field Reports" text="What staff and farmers reported from the field. Click a report to check it.">
+      {visible.length > 0 && <ActionMenu label="Print and export" className="gov-btn gov-btn-secondary" groups={[{ items: [{ label: 'Export to Excel (CSV)', icon: Download, onSelect: () => saveCsv('silago-field-reports', [REPORT_HEADS, ...visible.map(reportCells)]) }, { label: 'Print or save as PDF', icon: Printer, onSelect: print }] }]}>Print and export</ActionMenu>}
       <button type="button" className="gov-btn gov-btn-primary" disabled={!loaded || missing} onClick={() => { setNote(''); setAdding(true); }}>New report</button></PageHead>
     {(missing || error || note) && <p role="alert" className="rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950">{missing ? RUN_SQL : error || note}</p>}
     <section aria-label="Find reports" className="space-y-4 rounded-lg border border-gov-line bg-white p-4">

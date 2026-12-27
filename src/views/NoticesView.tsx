@@ -21,8 +21,8 @@ export function NoticesView() {
   const { currentUser } = useApp();
   const isAdmin = currentUser?.role === 'Central Admin';
   const [part, setPart] = useState<'notices' | 'guides'>('notices');
-  return <div className="mx-auto max-w-5xl space-y-6">
-    <PageHead title="Notices and Guides" text="Write to farmers and keep the farming guides. Farmers read them on their own page after signing in with their card.">
+  return <div className="mx-auto max-w-7xl space-y-6">
+    <PageHead title="Notices and Guides" text="Farmers read notices on their own page. Published guides are open to everyone.">
       {([['notices', 'Notices'], ['guides', 'Farming guides']] as const).map(([value, name]) => <button key={value} type="button" aria-pressed={part === value} className={`gov-btn ${part === value ? 'gov-btn-primary' : 'gov-btn-secondary'}`} onClick={() => setPart(value)}>{name}</button>)}</PageHead>
     {part === 'notices' ? <Notices isAdmin={isAdmin} /> : <Guides isAdmin={isAdmin} />}</div>;
 }
@@ -37,6 +37,7 @@ function Notices({ isAdmin }: { isAdmin: boolean }) {
   const [farm, setFarm] = useState<FarmParcel | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
+  const [writing, setWriting] = useState(false);
   const [problem, setProblem] = useState('');
   const official = kind === 'Weather' || kind === 'Flood';
   const send = async (event: FormEvent<HTMLFormElement>) => {
@@ -44,11 +45,12 @@ function Notices({ isAdmin }: { isAdmin: boolean }) {
     setMessage(''); setProblem('');
     if (to === 'farmer' && !farm) { setProblem('Choose the farmer first.'); return; }
     setBusy(true);
-    try { await sendNotice({ kind, title: text('title'), body: text('body'), barangay: to === 'barangay' ? text('barangay') : null, parcel_id: to === 'farmer' ? farm!.tagNumber : null, source: text('source'), valid_until: text('until') || null }); form.reset(); setFarm(null); setMessage('Sent. The farmers will see it on their page.'); await reload(); }
+    try { await sendNotice({ kind, title: text('title'), body: text('body'), barangay: to === 'barangay' ? text('barangay') : null, parcel_id: to === 'farmer' ? farm!.tagNumber : null, source: text('source'), valid_until: text('until') || null }); form.reset(); setFarm(null); setWriting(false); setMessage('Sent. The farmers will see it on their page.'); await reload(); }
     catch (reason) { setProblem((reason as Error).message); } finally { setBusy(false); }
   };
   if (missing) return <p role="alert" className="rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950">{RUN_SQL}</p>;
-  return <><form onSubmit={send} aria-label="New notice" className="space-y-4 rounded-lg border border-gov-line bg-white p-4 text-sm sm:p-5"><h2 className="text-lg font-bold">Write a notice</h2>
+  return <>{message && <p role="status" className="rounded-lg border border-emerald-300 bg-emerald-50 p-4 text-sm font-semibold text-emerald-950">{message}</p>}
+    {writing && <form onSubmit={send} aria-label="New notice" className="space-y-4 rounded-lg border border-gov-line bg-white p-4 text-sm sm:p-5"><h2 className="text-lg font-bold">Write a notice</h2>
     <div className="grid gap-4 sm:grid-cols-2"><label className="block font-semibold">About<select value={kind} onChange={(event) => setKind(event.target.value)} className={field}>{NOTICE_KINDS.map((name) => <option key={name}>{name}</option>)}</select></label>
       <label className="block font-semibold">Who should see it?<select value={to} onChange={(event) => setTo(event.target.value)} className={field}>{isAdmin && <option value="all">Every farmer</option>}<option value="barangay">One barangay</option><option value="farmer">One farmer</option></select></label></div>
     {to === 'barangay' && <label className="block font-semibold">Barangay<select name="barangay" required defaultValue="" className={field}><option value="" disabled>Choose</option>{barangays.map((name) => <option key={name}>{name}</option>)}</select></label>}
@@ -59,9 +61,9 @@ function Notices({ isAdmin }: { isAdmin: boolean }) {
       <label className="block font-semibold">Good until (optional)<input name="until" type="date" min={manilaToday()} className={field} /></label></div>
     {official && <p>Copy storm and flood warnings only from <a className="font-semibold text-gov-green underline" href="https://www.pagasa.dost.gov.ph" target="_blank" rel="noreferrer">PAGASA</a> or the MDRRMO. This system does not receive PAGASA bulletins by itself.</p>}
     <p className="text-gov-muted">Farmers see it on their page. Text messages (SMS) are not connected.</p>
-    {problem && <p role="alert" className="text-red-800">{problem}</p>}{message && <p role="status" className="font-semibold text-emerald-900">{message}</p>}
-    <button className="gov-btn gov-btn-primary min-h-11" disabled={busy}>{busy ? 'Sending…' : 'Send notice'}</button></form>
-    <section aria-label="Sent notices" className="rounded-lg border border-gov-line bg-white"><h2 className="border-b border-gov-line p-4 text-lg font-bold">Sent notices ({rows.length})</h2>
+    {problem && <p role="alert" className="text-red-800">{problem}</p>}
+    <div className="flex flex-wrap gap-2"><button className="gov-btn gov-btn-primary min-h-11" disabled={busy}>{busy ? 'Sending…' : 'Send notice'}</button><button type="button" className="gov-btn gov-btn-secondary min-h-11" onClick={() => setWriting(false)}>Cancel</button></div></form>}
+    <section aria-label="Sent notices" className="rounded-lg border border-gov-line bg-white"><div className="flex flex-wrap items-center justify-between gap-3 border-b border-gov-line p-4"><h2 className="text-lg font-bold">Sent notices ({rows.length})</h2>{!writing && <button type="button" className="gov-btn gov-btn-primary" onClick={() => { setMessage(''); setProblem(''); setWriting(true); }}>Write a notice</button>}</div>
       {error ? <p role="alert" className="p-4 text-sm text-red-800">{error}</p> : !loaded ? <p role="status" className="p-4 text-sm">Loading…</p> : !rows.length ? <p className="p-4 text-sm">Nothing was sent yet.</p> : <ul className="max-h-[32rem] divide-y divide-gov-line overflow-auto">{rows.slice(0, 200).map((row) => <li key={row.id} className="p-4 text-sm"><strong className="text-base">{row.title}</strong><p className="whitespace-pre-wrap">{row.body}</p>
         <p className="mt-1 text-gov-muted">{row.kind}, to {row.parcel_id ? parcels.find((parcel) => parcel.tagNumber === row.parcel_id)?.raiserName || 'one farmer' : row.barangay || 'every farmer'}. {row.created_name}, {day(row.created_at)}.{row.source && ` Source: ${row.source}.`}{row.valid_until && ` Good until ${row.valid_until}.`}</p></li>)}</ul>}</section></>;
 }
