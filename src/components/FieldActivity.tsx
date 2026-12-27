@@ -2,7 +2,6 @@ import { useEffect, useMemo, useState } from 'react';
 import { stockAlerts } from '../data/stockAlerts';
 import { newReportCount } from '../utils/fieldService';
 import { supabaseClient } from '../utils/supabaseClient';
-import { ClipboardCheck } from 'lucide-react';
 import { harvestBoard, inputTotals, latestUpdates } from '../data/farmPlan';
 import { getParcelSeasonOptions, getShortSeasonName, matchesSeasonFilter, seasonOrder, ACTIVE_SEASON } from '../data/seasonalProduction';
 import { landConflicts } from '../data/landOverlap';
@@ -30,10 +29,10 @@ export function OfficeTasks({ parcels, programs, onNavigate }: { parcels: FarmPa
       { count: programs.filter((program) => program.status === 'Active').length, one: 'assistance program open', many: 'assistance programs open', tab: 'aid_programs' }
     ] as { count: number; one: string; many: string; tab: PortalTab }[];
   }, [parcels, programs, desk]);
-  return <section aria-label="Office tasks" className="office-metric flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-xs">
-    <strong className="flex items-center gap-2"><span className="flex h-6 w-6 items-center justify-center rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-700"><ClipboardCheck className="h-3.5 w-3.5" /></span>Office tasks</strong>
-    <div className="flex flex-wrap items-center gap-1 sm:gap-2">{tasks.map((task) => <button type="button" key={task.many} onClick={() => onNavigate(task.tab)} className="cursor-pointer rounded-lg px-2.5 py-1.5 text-left text-slate-600 hover:bg-slate-100 hover:text-slate-900">
-      <strong className={`mr-1 tabular-nums ${task.count ? 'text-emerald-700' : 'text-slate-500'}`}>{task.count}</strong>
+  return <section aria-label="Office tasks" className="office-metric p-4 text-sm sm:p-5">
+    <h2 className="text-lg font-bold">Office tasks</h2>
+    <div className="mt-3 grid grid-cols-2 gap-2 md:grid-cols-3 xl:grid-cols-6">{tasks.map((task) => <button type="button" key={task.many} onClick={() => onNavigate(task.tab)} className={`flex cursor-pointer flex-col items-start rounded-lg border p-3 text-left hover:border-gov-green ${task.count ? 'border-emerald-300 bg-gov-green-soft text-gov-ink' : 'border-gov-line text-gov-muted'}`}>
+      <strong className="block text-xl tabular-nums">{task.count}</strong>
       <span>{task.count === 1 ? task.one : task.many}</span></button>)}</div>
   </section>;
 }

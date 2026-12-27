@@ -232,6 +232,11 @@ try {
     await plant.click();
     await page.waitForTimeout(1600);
     await fits('Dashboard');
+    // Figures sit two to a row on a phone, and the harvest schedule never hides a column to the side.
+    const tiles = await page.locator('article.office-metric').evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().top)); assert.equal(tiles.length, 5); if (width < 768) assert.equal(tiles[1], tiles[2]);
+    await page.getByRole('heading', { name: 'Harvest schedule' }).evaluate(node => node.scrollIntoView({ block: 'start' }));
+    if (width < 768) assert.ok(await page.getByRole('button', { name: /SAMPLE021, FARMER/ }).isVisible()); else await page.getByRole('button', { name: /^Open the record of SAMPLE021/i }).waitFor();
+    await shot('dashboard-harvest'); await page.getByRole('heading', { name: 'Dashboard', level: 1 }).evaluate(node => node.scrollIntoView({ block: 'center' }));
     await shot('dashboard', true);
     await page.emulateMedia({ reducedMotion: 'reduce' });
     assert.equal(await page.locator('.rice-sway').first().evaluate(node => getComputedStyle(node).animationName), 'none');

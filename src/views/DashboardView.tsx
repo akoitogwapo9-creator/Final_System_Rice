@@ -230,35 +230,36 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
   const gpsRate = visibleParcels.length ? Math.round((mappedCount / visibleParcels.length) * 100) : 0;
 
+  const harvestDay = (value: string) => parseDate(value)?.toLocaleDateString('en-PH', { dateStyle: 'medium' }) || 'No date yet';
   const kpiItems = [
     {
-      label: 'Registered Farms',
+      label: 'Registered farms',
       value: visibleParcels.length.toLocaleString(),
-      note: 'Active farm parcel records',
+      note: 'Active farm records',
       icon: Wheat
     },
     {
-      label: 'Incoming Harvest',
+      label: 'Close to harvest',
       value: harvestQueue.length.toLocaleString(),
-      note: 'At least 70% crop maturity',
+      note: '70% grown or more',
       icon: Sprout
     },
     {
-      label: 'Registered Farmers',
+      label: 'Registered farmers',
       value: farmerCount.toLocaleString(),
-      note: 'Unique farmer profiles',
+      note: 'Each counted once',
       icon: Users
     },
     {
-      label: 'Mapped Rice Area',
+      label: 'Rice area',
       value: `${totalArea.toFixed(2)} ha`,
-      note: `${mappedCount} parcels with GPS`,
+      note: `${mappedCount} farms on the map`,
       icon: MapPinned
     },
     {
-      label: 'GPS Verification',
+      label: 'With location',
       value: `${gpsRate}%`,
-      note: `${visibleParcels.length - mappedCount} needing review`,
+      note: `${visibleParcels.length - mappedCount} without a location`,
       icon: CheckCircle2,
       valueToneClass: gpsRate === 100 ? 'text-emerald-800' : 'text-slate-900'
     }
@@ -336,9 +337,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     <div className="mx-auto w-full max-w-7xl space-y-6">
       <div className="flex flex-col justify-between gap-6 xl:flex-row xl:items-center">
         <div>
-          <p className="flex flex-wrap items-center gap-2 text-xs text-slate-500"><span className="rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-emerald-800">Official rice registry</span>Silago, Southern Leyte</p>
-          <h1 className="mt-2 max-w-xl text-3xl font-extrabold leading-tight tracking-tight text-gov-ink sm:text-[34px]">Silago Rice Farm Registry &amp; Georeferencing</h1>
-          <p className="mt-1 text-xs text-slate-500">{selectedName}. {totalYield.toFixed(2)} MT projected, {todayCount} registered today, {activeLfts} active LFT {activeLfts === 1 ? 'officer' : 'officers'}.</p>
+          <h1 className="text-3xl font-extrabold leading-tight tracking-tight text-gov-ink">Dashboard</h1>
+          <p className="mt-1 text-sm text-gov-muted">{selectedName}. {totalYield.toFixed(2)} MT projected, {todayCount} registered today, {activeLfts} active LFT {activeLfts === 1 ? 'officer' : 'officers'}.</p>
         </div>
         <div className="flex flex-wrap items-center gap-2.5 xl:max-w-xl xl:justify-end">
           <button type="button" onClick={printSummary} className="gov-btn gov-btn-secondary"><Printer className="h-4 w-4" /> Print summary</button>
@@ -356,38 +356,44 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       </div>
 
       {/* Primary KPI Summary Strip */}
-      <StartHere isAdmin onNavigate={onNavigateToTab} onRegister={permissions.canAddParcels ? onOpenAddParcel : undefined} onPlanting={permissions.canAddParcels ? onOpenCropPlanting : undefined} />
-      <OfficeTasks parcels={visibleParcels} programs={subsidyPrograms} onNavigate={onNavigateToTab} />
       <OfficeKpiStrip items={kpiItems} animate />
+      <OfficeTasks parcels={visibleParcels} programs={subsidyPrograms} onNavigate={onNavigateToTab} />
+      <StartHere isAdmin onNavigate={onNavigateToTab} onRegister={permissions.canAddParcels ? onOpenAddParcel : undefined} onPlanting={permissions.canAddParcels ? onOpenCropPlanting : undefined} />
       <BarangayField plants={plants} selected={selectedBarangay} onSelect={(name) => setSelectedBarangay(selectedBarangay === name ? 'ALL' : name)} />
       {/* Official Harvest Schedule Table */}
       <OfficePanel
-        title="Incoming Rice Harvest Schedule"
-        subtitle="Fields at 70% crop maturity or later, ordered by estimated harvest date"
+        title="Harvest schedule"
+        subtitle="Farms close to harvest, earliest first"
         noPadding
         rightContent={
           <button
             type="button"
             onClick={() => onNavigateToTab('eartags')}
-            className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-800 hover:underline cursor-pointer"
+            className="cursor-pointer py-2 text-sm font-semibold text-emerald-800 hover:underline"
           >
-            <span>View Full Masterlist</span>
-            <ArrowRight className="h-3 w-3" />
+            See all farm records
           </button>
         }
       >
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[860px] text-left text-xs border-collapse">
-            <thead className="border-b border-slate-200 bg-slate-50 text-[10.5px] font-bold uppercase tracking-wider text-slate-600">
+        {/* A phone shows each farm as one row to tap, so nothing is hidden to the side. */}
+        <ul className="divide-y divide-gov-line text-sm md:hidden">{harvestQueue.slice(0, 8).map(({ parcel, harvest }) => <li key={parcel.tagNumber}>
+          <button type="button" onClick={() => onSelectParcel(parcel)} className="w-full cursor-pointer p-4 text-left hover:bg-gov-green-soft">
+            <span className="flex flex-wrap justify-between gap-x-3"><strong>{formatRegistryName(parcel.raiserName, registryPreferences.uppercaseNames)}</strong><span className="font-semibold">{harvestDay(harvest.estimatedDate)}</span></span>
+            <span className="mt-1 block text-gov-muted">{parcel.barangay}, {areaOf(parcel).toFixed(2)} ha, {parcel.variety || parcel.breed || 'variety not recorded'}</span>
+            <span className="mt-1 block">{harvest.stage}</span></button></li>)}
+          {!harvestQueue.length && <li className="p-4 text-gov-muted">No farm in {selectedName} is close to harvest.</li>}</ul>
+        <div className="hidden overflow-x-auto md:block">
+          <table className="w-full min-w-[860px] text-left text-sm border-collapse">
+            <thead className="border-b border-slate-200 bg-slate-50 text-sm font-semibold text-slate-700">
               <tr>
                 <th className="px-4 py-2.5">Registry ID</th>
-                <th className="px-4 py-2.5">Farmer &amp; Contact</th>
+                <th className="px-4 py-2.5">Farmer and contact</th>
                 <th className="px-4 py-2.5">Barangay</th>
-                <th className="px-4 py-2.5">Rice Variety</th>
+                <th className="px-4 py-2.5">Rice variety</th>
                 <th className="px-4 py-2.5 text-right">Area (ha)</th>
-                <th className="px-4 py-2.5 text-right">Target Yield</th>
-                <th className="px-4 py-2.5">Crop Stage</th>
-                <th className="px-4 py-2.5">Est. Harvest</th>
+                <th className="px-4 py-2.5 text-right">Target yield</th>
+                <th className="px-4 py-2.5">Crop stage</th>
+                <th className="px-4 py-2.5">Harvest date</th>
                 <th className="px-4 py-2.5 text-center">Action</th>
               </tr>
             </thead>
@@ -400,11 +406,11 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                     </td>
                     <td className="px-4 py-2.5">
                       <div className="font-semibold text-slate-900">{formatRegistryName(parcel.raiserName, registryPreferences.uppercaseNames)}</div>
-                      <div className="text-[10.5px] text-slate-500">
+                      <div className="text-xs text-slate-500">
                         {parcel.contactNumber || 'No contact recorded'}
                       </div>
                     </td>
-                    <td className="px-4 py-2.5 text-slate-700">Brgy. {parcel.barangay}</td>
+                    <td className="px-4 py-2.5 text-slate-700">{parcel.barangay}</td>
                     <td className="px-4 py-2.5 text-slate-700">
                       {parcel.variety || parcel.breed || '—'}
                     </td>
@@ -424,23 +430,24 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                       </div>
                     </td>
                     <td className="px-4 py-2.5 font-medium text-slate-800 tabular-nums">
-                      {parseDate(harvest.estimatedDate)?.toLocaleDateString() || 'Not estimated'}
+                      {harvestDay(harvest.estimatedDate)}
                     </td>
                     <td className="px-4 py-2.5 text-center">
                       <button
                         type="button"
                         onClick={() => onSelectParcel(parcel)}
-                        className="rounded-md border border-slate-300 bg-white hover:bg-slate-100 px-2.5 py-1 text-[11px] font-semibold text-slate-700 cursor-pointer"
+                        aria-label={`Open the record of ${parcel.raiserName}`}
+                        className="gov-btn gov-btn-secondary"
                       >
-                        Inspect
+                        Open
                       </button>
                     </td>
                   </tr>
                 ))
               ) : (
                 <tr>
-                  <td colSpan={9} className="py-8 text-center text-xs text-slate-500">
-                    No fields are currently approaching harvest for {selectedName}.
+                  <td colSpan={9} className="py-8 text-center text-sm text-gov-muted">
+                    No farm in {selectedName} is close to harvest.
                   </td>
                 </tr>
               )}

@@ -249,23 +249,20 @@ export interface OfficeKpiItem {
 export const OfficeKpiStrip: React.FC<{ items: OfficeKpiItem[]; animate?: boolean }> = ({ items, animate }) => {
   const colsClass =
     items.length === 4
-      ? 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-4'
-      : 'grid-cols-1 min-[440px]:grid-cols-2 xl:grid-cols-5';
+      ? 'grid-cols-2 lg:grid-cols-4'
+      : 'grid-cols-2 md:grid-cols-3 xl:grid-cols-5';
 
-  const tones = ['text-emerald-700 bg-emerald-50 border-emerald-200', 'text-amber-700 bg-amber-50 border-amber-200', 'text-sky-700 bg-sky-50 border-sky-200',
-    'text-indigo-700 bg-indigo-50 border-indigo-200', 'text-teal-700 bg-teal-50 border-teal-200'];
   return (
-    <section className={`grid ${colsClass} gap-4`}>
+    <section className={`grid ${colsClass} gap-3 sm:gap-4`}>
       {items.map(({ label, value, note, icon: Icon, valueToneClass }, index) => {
-        const tone = tones[index % tones.length];
-        return <article key={label} className={`office-metric flex min-h-40 flex-col justify-between p-5 ${index ? '' : 'office-metric-lead'}`}>
+        return <article key={label} className={`office-metric flex min-w-0 flex-col justify-between p-4 sm:p-5 ${index ? '' : `office-metric-lead ${items.length === 5 ? 'col-span-2 md:col-span-1' : ''}`}`}>
           <div className="flex items-center justify-between gap-2">
-            <span className="office-metric-label text-[11px] font-bold uppercase tracking-wider">{label}</span>
-            {Icon && <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border ${tone}`}><Icon className="h-4 w-4" /></span>}
+            <span className="office-metric-label text-sm font-semibold">{label}</span>
+            {Icon && <span className="hidden h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-800 sm:flex"><Icon className="h-4 w-4" /></span>}
           </div>
-          <div className="mt-4">
-            <div className={`text-3xl font-extrabold tracking-tight tabular-nums ${index ? valueToneClass || 'text-gov-ink' : 'text-white'}`}>{animate ? <CountUp value={String(value)} /> : value}</div>
-            <div className={`office-metric-note mt-1 text-[11px] font-semibold ${tone.split(' ')[0]}`}>{note}</div>
+          <div className="mt-2 sm:mt-4">
+            <div className={`text-2xl font-extrabold sm:text-3xl tracking-tight tabular-nums ${index ? valueToneClass || 'text-gov-ink' : 'text-white'}`}>{animate ? <CountUp value={String(value)} /> : value}</div>
+            <div className="office-metric-note mt-1 text-xs text-gov-muted">{note}</div>
           </div>
         </article>;
       })}
