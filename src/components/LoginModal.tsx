@@ -1,5 +1,6 @@
 import {GoogleLogin,pendingFactor} from './StaffSecurity';
-import React, { useState, useEffect, useId } from 'react';
+import React, { useState, useEffect, useId, useSyncExternalStore } from 'react';
+import { googleNote, onGoogleNote, tellGoogle } from '../utils/googleReturn';
 import { useApp } from '../context/AppContext';
 import { User, isAccountActive } from '../types';
 import { OfficialSealsTrio } from './Seals';
@@ -30,7 +31,10 @@ export const LoginModal: React.FC<LoginModalProps> = ({ isOpen, onClose, onSucce
 
   const [showPassword, setShowPassword] = useState(false);
   const [isSubmittingLogin, setIsSubmittingLogin] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [problem, setError] = useState<string | null>(null);
+  /** Why Google did not sign the person in. The next try clears it. */
+  const note = useSyncExternalStore(onGoogleNote, googleNote);
+  const error = problem || note;
 
   useEffect(() => {
     if (!isOpen) {
@@ -68,6 +72,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({ isOpen, onClose, onSucce
 
     setIsSubmittingLogin(true);
     setError('');
+    tellGoogle('');
     try {
       if (matchedLft && !isAccountActive(matchedLft.status)) {
         setError('Account inactive. Contact the Central Admin.');

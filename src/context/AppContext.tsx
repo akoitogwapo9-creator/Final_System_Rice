@@ -1,5 +1,6 @@
 import { DEFAULT_ASSISTANCE_INTRO, DEFAULT_ASSISTANCE_STEPS, DEFAULT_PRIORITY_NOTE } from '../data/landingContent';
 import {StaffSecurity,pendingFactor} from '../components/StaffSecurity';
+import { cameFromGoogle, notStaff, tellGoogle } from '../utils/googleReturn';
 import { changeStaffPassword } from '../utils/staffAccounts';
 import { publishPosts } from '../utils/publicPosts';
 import { distributionQueueKey, readDistributionQueue, syncDistributionQueue } from '../utils/officeDistribution';
@@ -687,6 +688,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode; syncPortalNaviga
       if(factor){setSecondFactor(factor);return null}
       const staff = await supabaseDb.getStaffAccount();
       if (!staff) {
+        if (cameFromGoogle && user.app_metadata?.providers?.includes('google')) tellGoogle(notStaff(user.email));
         await supabase.auth.signOut({ scope: 'local' }).catch(() => {});
         return null;
       }

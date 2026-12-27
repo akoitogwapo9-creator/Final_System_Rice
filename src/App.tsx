@@ -1,4 +1,5 @@
 import {StaffSecurity} from './components/StaffSecurity';
+import { googleNote, onGoogleNote } from './utils/googleReturn';
 import { AID_TABS, AidTabs } from './components/AidTabs';
 import { OfficeAuditView } from './views/OfficeAuditView';
 import { CropAdvisorView } from './views/CropAdvisorView';
@@ -178,7 +179,8 @@ const AppContent: React.FC = () => {
     }
   }, [activeTab, isCentralAdmin, setActiveTab, setSettingsActiveSubTab]);
 
-  const [isLoginModalOpen, setIsLoginModalOpen] = useState(() => new URLSearchParams(window.location.search).get('login') === '1');
+  const [isLoginModalOpen, setIsLoginModalOpen] = useState(() => Boolean(googleNote()) || new URLSearchParams(window.location.search).get('login') === '1');
+  useEffect(() => onGoogleNote(() => { if (googleNote()) setIsLoginModalOpen(true); }), []);
   useEffect(() => {
     if (currentUser) {
       setViewMode('portal');

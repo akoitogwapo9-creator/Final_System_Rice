@@ -1,15 +1,21 @@
 import {useEffect,useState} from 'react';
 import {supabase,googleEnabled} from '../supabase';
+import {tellGoogle} from '../utils/googleReturn';
 
+/** Shown only while Google is turned on in Supabase, so the button never leads nowhere. */
 export function GoogleLogin(){
   const [enabled,setEnabled]=useState(false);
+  const [busy,setBusy]=useState(false);
   const [failed,setFailed]=useState(false);
-  useEffect(()=>{void googleEnabled().then(setEnabled)},[]);
+  useEffect(()=>{let active=true;void googleEnabled().then((on)=>{if(active)setEnabled(on)});return()=>{active=false}},[]);
   if(!enabled)return null;
-  return <><button type="button" className="gov-btn w-full mt-2" onClick={async()=>{
-    const {error}=await supabase.auth.signInWithOAuth({provider:'google',options:{redirectTo:location.origin+'/?login=1'}});
-    if(error)setFailed(true);
-  }}>Continue with Google · linked staff only</button>{failed&&<p role="alert">Google sign-in unavailable.</p>}</>;
+  return <div className="space-y-2 border-t border-gov-line pt-4"><button type="button" disabled={busy} className="gov-btn gov-btn-secondary w-full py-2.5" onClick={async()=>{
+    setBusy(true);setFailed(false);tellGoogle('');
+    const {error}=await supabase.auth.signInWithOAuth({provider:'google',options:{redirectTo:location.origin+'/?login=1',queryParams:{prompt:'select_account'}}});
+    if(error){setFailed(true);setBusy(false);}
+  }}>{busy?'Opening Google…':'Continue with Google'}</button>
+    <p className="text-sm text-gov-muted">For staff only. Use the Google account with the same email as your staff account.</p>
+    {failed&&<p role="alert" className="text-sm font-semibold text-red-800">Google could not be opened. Check the internet, or use your username and password.</p>}</div>;
 }
 
 export async function pendingFactor(){

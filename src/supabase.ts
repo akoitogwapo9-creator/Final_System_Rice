@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
+import './utils/googleReturn';
 import { clearLegacyLocalAuthStorage, getTabAuthStorageKey } from './utils/sessionAuth';
 
 const supabaseUrl =
