@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { dayText } from '../data/aidPriority';
 import { useApp } from '../context/AppContext';
 import { BARANGAYS, isUserAuthorizedForBarangay } from '../data/barangays';
 import { filterReports, isOpen, KIND_NAMES, KINDS, REPORT_HEADS, reportCells, reportTotals } from '../data/fieldReports';
@@ -50,7 +51,7 @@ export function FieldReportsView() {
     <section aria-label={name} className="overflow-hidden rounded-lg border border-gov-line bg-white"><h2 className="border-b border-gov-line p-4 text-lg font-bold">{name} ({visible.length})</h2>
       {!loaded ? <p role="status" className="p-4 text-sm">Loading reports…</p> : !visible.length ? <p className="p-4 text-sm">{rows.length ? 'No report matches. Try Everything under Show.' : 'No report yet.'}</p> :
         <ul className="divide-y divide-gov-line">{visible.slice(0, shown).map((row) => <li key={row.id}><button type="button" className="flex w-full cursor-pointer flex-wrap items-start justify-between gap-3 p-4 text-left text-sm hover:bg-gov-green-soft" onClick={() => setOpen(row)}>
-          <span className="min-w-0 flex-1"><strong className="block text-base">{row.topic}</strong>{row.farmer_name || 'Whole barangay'}, {row.barangay}<span className="block text-gov-muted">{row.kind}, {row.happened_on}{row.area_ha ? `, ${row.area_ha} ha` : ''}{row.source === 'Farmer' ? ', sent by the farmer' : ''}{row.has_photo ? ', with photo' : ''}</span></span>
+          <span className="min-w-0 flex-1"><strong className="block text-base">{row.topic}</strong>{row.farmer_name || 'Whole barangay'}, {row.barangay}<span className="block text-gov-muted">{row.kind}, {dayText(row.happened_on)}{row.area_ha ? `, ${row.area_ha} ha` : ''}{row.source === 'Farmer' ? ', sent by the farmer' : ''}{row.has_photo ? ', with photo' : ''}</span></span>
           <span className={`rounded px-2 py-1 font-semibold ${STATUS_TONE[row.status]}`}>{row.status}</span></button></li>)}</ul>}
       {visible.length > shown && <button type="button" className="gov-btn gov-btn-secondary m-4" onClick={() => setShown(shown + 30)}>Show more ({visible.length - shown} left)</button>}</section>
     {adding && <ReportForm first={filter.kind || 'Farm inspection'} parcels={own} barangays={barangays} onClose={() => setAdding(false)} onSaved={(warning) => { setAdding(false); setNote(warning); void reload(); }} />}

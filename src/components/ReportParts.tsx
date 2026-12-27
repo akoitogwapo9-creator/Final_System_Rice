@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { dayText } from '../data/aidPriority';
 import type { FormEvent } from 'react';
 import { KIND_NAMES, KINDS, STAGES } from '../data/fieldReports';
 import type { FieldReport, ReportKind, ReportStep } from '../data/fieldReports';
@@ -65,7 +66,7 @@ export function ReportDetails({ report, staff, readOnly, onClose, onSaved }: { r
     try { await answerReport(report.id, String(data.get('status')), String(data.get('note') || ''), String(data.get('person') || '')); onSaved(); }
     catch (reason) { setError((reason as Error).message); } finally { setBusy(false); }
   };
-  const facts = [['Farmer', report.farmer_name || 'Whole barangay'], ['Barangay', report.barangay], ['Date', report.happened_on], [KINDS[report.kind].area, report.area_ha], ['Water depth', report.water_depth_cm == null ? null : `${report.water_depth_cm} cm`], ['Crop stage', report.stage], [KINDS[report.kind].amount, report.amount?.toLocaleString('en-PH')], ['Reported by', report.source === 'Farmer' ? `${report.created_name}, the farmer` : report.created_name], ['Assigned to', report.assigned_to]].filter(([name, value]) => name && value !== null && value !== undefined && value !== '');
+  const facts = [['Farmer', report.farmer_name || 'Whole barangay'], ['Barangay', report.barangay], ['Date', dayText(report.happened_on)], [KINDS[report.kind].area, report.area_ha], ['Water depth', report.water_depth_cm == null ? null : `${report.water_depth_cm} cm`], ['Crop stage', report.stage], [KINDS[report.kind].amount, report.amount?.toLocaleString('en-PH')], ['Reported by', report.source === 'Farmer' ? `${report.created_name}, the farmer` : report.created_name], ['Assigned to', report.assigned_to]].filter(([name, value]) => name && value !== null && value !== undefined && value !== '');
   return <OfficeDialog title={report.topic} subtitle={report.kind} onClose={onClose}><div className="space-y-4 text-sm">
     <span className={`inline-block rounded px-2 py-1 font-semibold ${STATUS_TONE[report.status]}`}>{report.status}</span>
     <dl className="grid gap-x-6 gap-y-2 sm:grid-cols-2">{facts.map(([name, value]) => <div key={String(name)}><dt className="text-gov-muted">{name}</dt><dd className="font-semibold">{value}</dd></div>)}</dl>

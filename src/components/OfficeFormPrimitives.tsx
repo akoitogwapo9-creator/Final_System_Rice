@@ -31,13 +31,13 @@ export const OfficeModalHeader: React.FC<OfficeModalHeaderProps> = ({
 }) => (
   <div className="bg-white px-5 py-3.5 border-b-2 border-gov-forest flex items-center justify-between shrink-0">
     <div className="flex items-center gap-3.5 min-w-0">
-      <OfficialSealsTrio className="shrink-0" />
+      <OfficialSealsTrio className="hidden shrink-0 sm:flex" />
       <div className="min-w-0">
-        <span className="text-[10px] font-semibold uppercase tracking-widest text-gov-muted block truncate">
+        <span className="text-[10px] font-semibold uppercase tracking-widest text-gov-muted hidden truncate sm:block">
           Republic of the Philippines &bull; Municipality of Silago
         </span>
-        <h2 className="font-serif text-base font-bold text-gov-ink leading-tight truncate">{title}</h2>
-        {subtitle && <p className="text-[11px] text-gov-muted truncate">{subtitle}</p>}
+        <h2 className="font-serif text-base font-bold text-gov-ink leading-tight">{title}</h2>
+        {subtitle && <p className="text-[11px] text-gov-muted">{subtitle}</p>}
       </div>
     </div>
 
