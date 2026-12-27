@@ -913,7 +913,7 @@ try {
     await fits('Activity log');
     await shot('activity');
     await page.getByRole('button', { name: 'Changes to records' }).click();
-    await page.getByText('This history is not turned on yet.', { exact: false }).waitFor();
+    await page.getByText('The history of changes is not in this database yet.', { exact: false }).waitFor();
     integrityInstalled = true;
     await page.getByRole('button', { name: 'Finished work' }).click();
     await page.getByRole('button', { name: 'Changes to records' }).click();
@@ -991,7 +991,10 @@ try {
     const [copy] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Save everything (JSON)' }).click()]);
     const backup = JSON.parse(readFileSync(await copy.path(), 'utf8'));
     assert.deepEqual([backup.counts.parcels, backup.counts.registry_distribution, backup.registry_stock[0].item], [backup.parcels.length, tables.registry_distribution.length, 'CERTIFIED SEED']);
-    await page.getByRole('button', { name: 'Security and check', exact: true }).click();
+    // Without the server's own check, the stock is counted from the deliveries and releases.
+    integrityInstalled = false; await page.getByRole('button', { name: 'Security and check', exact: true }).click(); const checkList = page.getByRole('list', { name: 'System check results' });
+    await checkList.getByText('CERTIFIED SEED: the list says', { exact: false }).waitFor(); await checkList.getByText('Let one person at a time edit a farm.').waitFor(); assert.equal(await page.getByText('SUPABASE_UPDATE').count(), 0); await fits('System check'); await checkList.scrollIntoViewIfNeeded(); await shot('system-check');
+    integrityInstalled = true; await page.getByRole('button', { name: 'Check again' }).click();
     await page.getByText('Saved today from this computer.').waitFor();
     await page.getByText('CERTIFIED SEED: the list says 100 bag, deliveries less releases give 104.').waitFor();
     await page.getByLabel('Sign out when no one uses the page for').selectOption('15');

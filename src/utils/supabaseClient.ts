@@ -163,6 +163,10 @@ export function mapFarmerRowToParcel(row: any): FarmParcel {
   if (isNaN(lat) || !lat) lat = 10.5312;
   if (isNaN(lng) || !lng) lng = 125.1643;
 
+  // Sex and email stay inside custom_fields while the farmers table has no columns for them.
+  const { farmer_sex: keptSex, farmer_email: keptEmail, ...otherFields } = row.custom_fields || row.customFields || {};
+  const plainFields = row.custom_fields || row.customFields ? otherFields : undefined;
+
   const isPendingSync = Boolean(row.is_pending_sync || row.isPendingSync);
 
   const parcel: FarmParcel = {
@@ -180,7 +184,7 @@ export function mapFarmerRowToParcel(row: any): FarmParcel {
     farmerVerificationStatus: row.farmer_verification_status || row.farmerVerificationStatus,
     farmerVerifiedBy: row.farmer_verified_by || row.farmerVerifiedBy,
     farmerVerifiedAt: row.farmer_verified_at || row.farmerVerifiedAt,
-    customFields: row.custom_fields || row.customFields,
+    customFields: plainFields,
     isArchived: row.is_archived ?? row.isArchived,
     farmerFamilyName,
     farmerGivenName,
@@ -232,8 +236,8 @@ export function mapFarmerRowToParcel(row: any): FarmParcel {
     fieldPhotoUrl,
     field_photo_url: fieldPhotoUrl,
     gpsAccuracyMeters: row.gpsAccuracyMeters !== undefined ? row.gpsAccuracyMeters : (row.gps_accuracy_m == null ? row.gps_accuracy_m : Number(row.gps_accuracy_m)),
-    farmerSex: row.farmerSex ?? row.farmer_sex,
-    farmerEmail: row.farmerEmail ?? row.farmer_email,
+    farmerSex: row.farmerSex ?? row.farmer_sex ?? keptSex,
+    farmerEmail: row.farmerEmail ?? row.farmer_email ?? keptEmail,
     farmerReviewNote: row.farmerReviewNote ?? row.farmer_review_note,
     polygonCoords: row.polygonCoords || row.polygon_coords || undefined,
     boundaryCoords: row.boundaryCoords || row.boundary_coords || undefined,
@@ -1135,8 +1139,10 @@ export const supabaseDb = {
     });
     let { data, error } = await send(batch.map(sanitizeFarmerPayload));
     if (error?.code === 'PGRST204' && /farmer_sex|farmer_email|gps_accuracy_m/.test(error.message)) {
-      if (batch.some(parcel => parcel.farmerSex || parcel.farmerEmail)) throw new Error('Sex and email are not turned on yet. Leave them empty, or run the newest SUPABASE_UPDATE.sql once in the Supabase SQL Editor.');
-      ({ data, error } = await send(batch.map(parcel => sanitizeFarmerPayload({ ...parcel, farmerSex: undefined, farmerEmail: undefined, gpsAccuracyMeters: undefined }))));
+      ({ data, error } = await send(batch.map(parcel => {
+        const { farmer_sex, farmer_email, gps_accuracy_m: _accuracy, ...row } = sanitizeFarmerPayload(parcel) as Record<string, any>;
+        return { ...row, custom_fields: { ...row.custom_fields, ...(farmer_sex && { farmer_sex }), ...(farmer_email && { farmer_email }) } };
+      }) as ReturnType<typeof sanitizeFarmerPayload>[]));
     }
     if (error) {
       if (!error.code || error.code.startsWith('08')) return queue();

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { describeChange, systemCheck } from '../src/data/systemCheck.ts';
+import { describeChange, stockDifferences, systemCheck } from '../src/data/systemCheck.ts';
 
 const now = Date.parse('2026-12-26T08:00:00+08:00');
 const server = { stock: [], orphans: 0, changes: 12, since: '2026-12-01T00:00:00Z' };
@@ -17,9 +17,16 @@ test('each problem says what to do', () => {
   assert.ok(bad.filter((row) => !row.ok).every((row) => row.todo));
   assert.match(bad.find((row) => row.name === 'Stock and releases').text, /UREA: the list says 93 bag, deliveries less releases give 100/);
 });
+test('stock is compared with deliveries less releases', () => {
+  const urea = { item: 'UREA', category: 'Fertilizer', unit: 'bag' }, log = [{ ...urea, entry_type: 'Restock', quantity: 10 }, { ...urea, entry_type: 'Release', quantity: 2.5 }, { ...urea, entry_type: 'Request', quantity: 4 }];
+  assert.deepEqual(stockDifferences([{ ...urea, quantity: '7.5' }], log), []);
+  assert.deepEqual(stockDifferences([{ ...urea, quantity: 8 }], log), [{ item: 'UREA', unit: 'bag', listed: 8, expected: 7.5 }]);
+  assert.deepEqual(stockDifferences([], log), [{ item: 'UREA', unit: 'bag', listed: 0, expected: 7.5 }]);
+});
 test('a check that could not run is never shown as in order', () => {
-  assert.equal(named({ server: null }, 'Newest database update').ok, false);
-  assert.equal(named({ server: null }, 'Stock and releases'), undefined);
+  assert.equal(named({ server: null }, 'Stock and releases').ok, false);
+  assert.equal(named({ server: { ...server, changes: null } }, 'History of changes').ok, false);
+  assert.equal(named({ server: { ...server, changes: null } }, 'Stock and releases').ok, true);
   assert.equal(named({ server: null, reachable: false }, 'Database').ok, false);
 });
 test('a backup is due after seven days, and a wrong clock does not break it', () => {

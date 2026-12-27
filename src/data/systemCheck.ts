@@ -1,22 +1,33 @@
 /** One finding in Settings, Security and check. "todo" is empty when nothing is needed. */
 export interface CheckRow { name: string; ok: boolean; text: string; todo: string; tab?: 'dashboard' | 'eartags' | 'aid_stock' | 'aid_history' | 'maintenance' }
-export interface ServerCheck { stock: { item: string; unit: string; listed: number; expected: number }[]; orphans: number; changes: number; since: string | null }
+export interface ServerCheck { stock: { item: string; unit: string; listed: number; expected: number }[]; orphans: number; /** Null when the database keeps no history of changes. */ changes: number | null; since: string | null }
 
 const many = (count: number, one: string, more = one + 's') => `${count.toLocaleString('en-PH')} ${count === 1 ? one : more}`;
 export const BACKUP_DAYS = 7;
 
+type Counted = { item: string; category: string; unit: string; quantity: number };
+/** Items whose stock differs from deliveries less releases. */
+export function stockDifferences(stock: Counted[], entries: (Counted & { entry_type: string })[]) {
+  const key = (row: Counted) => JSON.stringify([row.item, row.category, row.unit]), rows = new Map<string, ServerCheck['stock'][number]>();
+  const at = (row: Counted) => rows.get(key(row)) || rows.set(key(row), { item: row.item, unit: row.unit, listed: 0, expected: 0 }).get(key(row))!;
+  for (const row of stock) at(row).listed += Number(row.quantity);
+  for (const row of entries) if (row.entry_type === 'Restock' || row.entry_type === 'Release') at(row).expected += Number(row.quantity) * (row.entry_type === 'Restock' ? 1 : -1);
+  return [...rows.values()].map((row) => ({ ...row, expected: Math.round(row.expected * 1000) / 1000 })).filter((row) => Math.abs(row.listed - row.expected) > 0.001);
+}
+
 /** Turns the figures into plain findings. A check that could not run is never shown as fine. */
 export function systemCheck({ server, reachable, waiting, toCorrect, unverified, duplicates, backupAt, now = Date.now() }: {
-  /** Null means the newest database update is not installed. */
+  /** Null means the records could not be read. */
   server: ServerCheck | null; reachable: boolean; waiting: number; toCorrect: number; unverified: number; duplicates: number; backupAt: number; now?: number;
 }): CheckRow[] {
   const days = backupAt > 0 ? Math.max(0, Math.floor((now - backupAt) / 86400000)) : null;
   const rows: CheckRow[] = [{ name: 'Database', ok: reachable, text: reachable ? 'Connected.' : 'Could not be reached.', todo: reachable ? '' : 'Check the internet, then click Check again.' }];
   if (reachable && server) rows.push(
+    server.changes === null ? { name: 'History of changes', ok: false, text: 'Not in this database yet. It also gives no warning when two people edit the same farm at once. Everything else works.', todo: 'Let one person at a time edit a farm.' } :
     { name: 'Change log', ok: true, text: `Running. ${many(server.changes, 'change')} kept${server.since ? ` since ${new Date(server.since).toLocaleDateString('en-PH', { dateStyle: 'medium' })}` : ''}. It can only be added to.`, todo: '' },
     { name: 'Stock and releases', ok: !server.stock.length, tab: 'aid_stock', text: server.stock.length ? server.stock.map((row) => `${row.item}: the list says ${row.listed} ${row.unit}, deliveries less releases give ${row.expected}`).join('. ') + '.' : 'The stock agrees with every delivery and release.', todo: server.stock.length ? 'Count the actual stock in the office, then find the wrong entry.' : '' },
     { name: 'Releases without a farm', ok: !server.orphans, tab: 'aid_history', text: server.orphans ? `${many(server.orphans, 'release belongs', 'releases belong')} to a farm record that was deleted.` : 'Every release belongs to a farm record.', todo: server.orphans ? 'Check who received it in Assistance History.' : '' });
-  else if (reachable) rows.push({ name: 'Newest database update', ok: false, text: 'Not installed. The stock check, the record history and the overwrite protection are off.', todo: 'Run the newest SUPABASE_UPDATE.sql once in the Supabase SQL Editor.' });
+  else if (reachable) rows.push({ name: 'Stock and releases', ok: false, text: 'Could not be checked.', todo: 'Check the internet, then click Check again.' });
   rows.push(
     { name: 'Updates waiting on this device', ok: !waiting, tab: 'maintenance', text: waiting ? `${many(waiting, 'update is', 'updates are')} not in the database yet.` : 'Everything on this device is sent.', todo: waiting ? 'Open Backup and sync, then send them.' : '' },
     { name: 'Backup', ok: days !== null && days < BACKUP_DAYS, tab: 'maintenance', text: days === null ? 'No backup was saved from this computer.' : days === 0 ? 'Saved today from this computer.' : `Last saved ${many(days, 'day')} ago from this computer.`, todo: days !== null && days < BACKUP_DAYS ? '' : 'Open Backup and sync, then save a copy.' },

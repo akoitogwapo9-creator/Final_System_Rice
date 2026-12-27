@@ -10,7 +10,7 @@ export function RecordChanges({ tag }: { tag?: string }) {
   const load = async (before?: number) => {
     setLoading(true); setError('');
     const { data, error } = await supabaseClient.rpc('registry_changes', { record: tag || null, before_id: before || null });
-    if (error) setError(['PGRST202', '42883'].includes(error.code) ? 'This history is not turned on yet. Run the newest SUPABASE_UPDATE.sql once in the Supabase SQL Editor.' : 'The history could not be loaded. Check the connection and try again.');
+    if (error) setError(['PGRST202', '42883'].includes(error.code) ? 'The history of changes is not in this database yet. The records themselves are complete.' : 'The history could not be loaded. Check the connection and try again.');
     else { const list = (data || []) as ChangeEntry[]; setRows((old) => [...(before ? old : []), ...list.slice(0, 50)]); setMore(list.length > 50); }
     setLoading(false);
   };
