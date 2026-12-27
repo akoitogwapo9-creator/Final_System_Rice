@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
 import { useApp } from '../context/AppContext';
-import { farmerAid, matchesWords } from '../data/aidPriority';
+import { farmerAid, matchesWords, dayText } from '../data/aidPriority';
 import type { AidLevel, AidSources, AidStatus } from '../data/aidPriority';
 import { aidRules, priorityRules } from '../data/aidRules';
 import type { AidRules, ChangeAction, PriorityChange } from '../data/aidRules';
@@ -219,7 +219,7 @@ export function AidHistory({ parcel }: { parcel: FarmParcel }) {
       <ul className="mt-2 divide-y divide-gov-line">{entries.map((entry) => <li key={entry.id} className="flex flex-wrap justify-between gap-x-4 py-2">
         <span><strong>{entry.item}</strong>{entry.quantity && `, ${entry.quantity}`}
           <span className="block text-gov-muted">{subsidyPrograms.find((program) => program.id === entry.programId)?.title || entry.category}</span></span>
-        <span className="text-right">{entry.date || 'No date'}{entry.receipt && <span className="block text-gov-muted">Receipt {entry.receipt}</span>}</span>
+        <span className="text-right">{dayText(entry.date) || 'No date'}{entry.receipt && <span className="block text-gov-muted">Receipt {entry.receipt}</span>}</span>
       </li>)}</ul>}
     {!isAdmin && releases && <p className="mt-2 text-gov-muted">Older manual records are kept by the MAO. Ask the Central Admin if you need them checked.</p>}
   </section>;

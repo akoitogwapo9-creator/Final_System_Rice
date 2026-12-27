@@ -4,7 +4,7 @@ import { X } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { aidByFarmer } from '../data/aidFarmers';
 import type { AidFarmer, AidLine } from '../data/aidFarmers';
-import { farmerAid, matchesWords, releaseDate } from '../data/aidPriority';
+import { farmerAid, matchesWords, releaseDate, dayText } from '../data/aidPriority';
 import { farmerKey } from '../data/officeRegistry';
 import { otherRegistrations } from '../data/samePerson';
 import type { FarmParcel } from '../types';
@@ -75,7 +75,7 @@ export function FarmerAidDialog({ parcel, onClose, onGive, onAdd, onChanged }: {
           {rows.length > 0 && <div className="mt-2 overflow-x-auto"><table className="w-full min-w-[520px] text-left text-sm">
             <thead className="bg-slate-100"><tr>{['Date', 'What was given', 'Receipt', ...(isAdmin ? [''] : [])].map((name) => <th key={name} scope="col" className="p-3">{name || <span className="sr-only">Action</span>}</th>)}</tr></thead>
             <tbody>{rows.map((entry) => { const release = signed.get(entry.id); return <tr key={entry.id} className="border-b border-gov-line align-top">
-              <td className="whitespace-nowrap p-3 tabular-nums">{entry.date || 'No date'}</td>
+              <td className="whitespace-nowrap p-3 tabular-nums">{dayText(entry.date) || 'No date'}</td>
               <td className="p-3"><strong>{entry.item}</strong>{entry.quantity && `, ${entry.quantity}`}<span className="block text-gov-muted">{subsidyPrograms.find((program) => program.id === entry.programId)?.title || entry.category}</span>
                 {entry.person !== parcel && <span className="block text-amber-900">Under the record in {entry.person.barangay}</span>}</td>
               <td className="p-3">{entry.receipt || 'None recorded'}{release?.recipient && release.recipient !== parcel.raiserName && <span className="block text-gov-muted">Received by {release.recipient}</span>}{release?.recorded_by && <span className="block text-gov-muted">Recorded by {release.recorded_by}</span>}</td>
@@ -89,7 +89,7 @@ export function FarmerAidDialog({ parcel, onClose, onGive, onAdd, onChanged }: {
   </dialog>;
 }
 
-const Got = ({ line }: { line?: AidLine }) => line ? <><strong>{line.dateGiven || 'No date'}</strong><span className="block text-gov-muted">{line.itemGiven}, {line.quantityGiven}</span></> : <span className="text-gov-muted">Not yet</span>;
+const Got = ({ line }: { line?: AidLine }) => line ? <><strong>{dayText(line.dateGiven) || 'No date'}</strong><span className="block text-gov-muted">{line.itemGiven}, {line.quantityGiven}</span></> : <span className="text-gov-muted">Not yet</span>;
 
 /** Every farmer in one table. A click opens what that farmer received. */
 export function AidFarmersTable({ parcels, lines, onOpen }: { parcels: FarmParcel[]; lines: AidLine[]; onOpen: (parcel: FarmParcel) => void }) {

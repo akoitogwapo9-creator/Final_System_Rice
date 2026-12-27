@@ -37,7 +37,6 @@ interface DashboardViewProps {
 }
 
 type DashboardMetric = 'ecosystem' | 'barangay' | 'crop' | 'yield' | 'gps';
-type ChartStyle = 'pie' | 'donut' | 'bar' | 'rank' | 'area' | 'line';
 type Segment = { name: string; value: number; color: string; description: string };
 
 const PALETTE = ['#059669', '#2563eb', '#9333ea', '#d97706', '#0d9488', '#be185d', '#4d7c0f', '#c2410c'];
@@ -74,16 +73,16 @@ function getSegments(metric: DashboardMetric, parcels: FarmParcel[]): Segment[] 
     const mapped = parcels.filter(validGps).length;
     return [
       {
-        name: 'GPS Verified',
+        name: 'With a location',
         value: mapped,
         color: '#1b4332',
-        description: 'Records with valid coordinates'
+        description: 'Shown on the map'
       },
       {
-        name: 'Pending GPS Review',
+        name: 'No location yet',
         value: parcels.length - mapped,
         color: '#b45309',
-        description: 'Records requiring coordinates'
+        description: 'Not shown on the map'
       }
     ].filter((segment) => segment.value > 0);
   }
@@ -125,7 +124,7 @@ function getSegments(metric: DashboardMetric, parcels: FarmParcel[]): Segment[] 
     const missing = Math.max(0, parcels.length - recorded);
     if (missing > 0) {
       result.push({
-        name: 'Pending Crop Entry',
+        name: 'No crop recorded',
         value: missing,
         color: '#94a3b8',
         description: 'Planting record not yet assigned'
@@ -171,7 +170,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   const { parcels, lftAccounts, permissions, barangayProfiles, registryPreferences, landingPageConfig, subsidyPrograms } = useApp();
   const [selectedBarangay, setSelectedBarangay] = useState('ALL');
   const [metric, setMetric] = useState<DashboardMetric>('ecosystem');
-  const [chartStyle, setChartStyle] = useState<ChartStyle>('pie');
 
   const visibleParcels = useMemo(
     () =>
@@ -265,21 +263,12 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     }
   ];
 
+  // Crop stages have their own panel below.
   const metricOptions: { key: DashboardMetric; label: string }[] = [
-    { key: 'ecosystem', label: 'Rice Ecosystem & Seed Type' },
-    { key: 'barangay', label: 'Barangay Distribution' },
-    { key: 'crop', label: 'Crop Stage Breakdown' },
-    { key: 'yield', label: 'Projected Yield by Barangay' },
-    { key: 'gps', label: 'GPS Verification Status' }
-  ];
-
-  const chartOptions: { key: ChartStyle; label: string }[] = [
-    { key: 'pie', label: 'Pie' },
-    { key: 'donut', label: 'Donut' },
-    { key: 'bar', label: 'Bar' },
-    { key: 'rank', label: 'Rank' },
-    { key: 'area', label: 'Area' },
-    { key: 'line', label: 'Line' }
+    { key: 'ecosystem', label: 'Farms by kind of field' },
+    { key: 'barangay', label: 'Farms by barangay' },
+    { key: 'yield', label: 'Expected harvest by barangay' },
+    { key: 'gps', label: 'Farms with a location' }
   ];
 
   const selectedName = selectedBarangay === 'ALL' ? 'All 15 Barangays' : selectedBarangay.startsWith('SECTOR:') ?
@@ -460,115 +449,21 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
       </Fold>
       <Fold title="Charts and production" hint="Charts, crop stages, barangay ranking, harvests by season and seed results">
-      {/* Registry Analytics & Distribution Panel */}
-      <OfficePanel
-        title="Rice Farm Visual Analytics & Charts"
-        subtitle="Filter municipal agricultural metrics and inspect category totals."
-        rightContent={
-          <>
-            <select
-              value={metric}
-              onChange={(event) => setMetric(event.target.value as DashboardMetric)}
-              className="cursor-pointer rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-800 outline-none"
-            >
-              {metricOptions.map((option) => (
-                <option key={option.key} value={option.key}>
-                  {option.label}
-                </option>
-              ))}
-            </select>
-
-            <div className="inline-flex items-center rounded-md border border-slate-300 bg-slate-100 p-0.5">
-              {chartOptions.map(({ key, label }) => (
-                <button
-                  key={key}
-                  type="button"
-                  onClick={() => setChartStyle(key)}
-                  className={`rounded-sm px-2.5 py-1 text-[11px] font-semibold transition cursor-pointer ${
-                    chartStyle === key
-                      ? 'bg-white text-slate-900 border border-slate-300'
-                      : 'text-slate-600 hover:text-slate-900 border border-transparent'
-                  }`}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-          </>
-        }
-      >
-        <div className="grid items-start gap-4 lg:grid-cols-12">
-          <div className="lg:col-span-7 border border-slate-200 rounded-md bg-slate-50/60 p-4">
-            <div className="mb-3 flex items-center justify-between text-xs border-b border-slate-200 pb-2">
-              <span className="font-semibold text-slate-800">
-                {metricOptions.find((option) => option.key === metric)?.label}
-              </span>
-              <span className="font-semibold text-slate-600 tabular-nums">
-                {metric === 'yield'
-                  ? `${segmentTotal.toFixed(2)} MT projected`
-                  : `${segmentTotal} total farms`}
-              </span>
-            </div>
-            <Chart
-              key={`${metric}/${chartStyle}/${selectedBarangay}`}
-              segments={segments}
-              total={segmentTotal}
-              style={chartStyle}
-              unit={metric === 'yield' ? 'MT' : 'farms'}
-            />
-          </div>
-
-          <div className="lg:col-span-5 border border-slate-200 rounded-md overflow-hidden">
-            <div className="bg-slate-50 px-3.5 py-2 border-b border-slate-200 flex items-center justify-between text-[11px]">
-              <span className="font-bold uppercase tracking-wide text-slate-700">
-                Distribution Ledger
-              </span>
-              <span className="font-medium text-slate-500">{segments.length} groups</span>
-            </div>
-            {segments.length ? (
-              <div className="max-h-72 overflow-y-auto divide-y divide-slate-200 bg-white">
-                {segments.map((segment) => {
-                  const percent = segmentTotal ? Math.round((segment.value / segmentTotal) * 100) : 0;
-                  return (
-                    <div
-                      key={segment.name}
-                      className="flex items-center justify-between gap-3 px-3.5 py-2.5 text-xs"
-                    >
-                      <div className="flex min-w-0 items-center gap-2.5">
-                        <span
-                          className="h-2.5 w-2.5 shrink-0 rounded-xs"
-                          style={{ backgroundColor: segment.color }}
-                        />
-                        <div className="min-w-0">
-                          <p className="truncate font-semibold text-slate-900">{segment.name}</p>
-                          <p className="truncate text-[11px] text-slate-500">{segment.description}</p>
-                        </div>
-                      </div>
-                      <div className="shrink-0 text-right tabular-nums">
-                        <p className="font-bold text-slate-900">
-                          {metric === 'yield'
-                            ? `${segment.value.toFixed(2)} MT`
-                            : `${segment.value} ${segment.value === 1 ? 'farm' : 'farms'}`}
-                        </p>
-                        <p className="text-[10px] font-semibold text-slate-500">{percent}%</p>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            ) : (
-              <EmptyState text="No records match this metric yet." />
-            )}
-          </div>
-        </div>
+      <OfficePanel title="Count the farms" subtitle="Choose what to count. The longest bar is the highest."
+        rightContent={<label className="flex items-center gap-2 text-sm font-semibold">Show<select value={metric} onChange={(event) => setMetric(event.target.value as DashboardMetric)} className="cursor-pointer rounded-md border border-gov-line bg-white px-2.5 py-2 text-sm">
+          {metricOptions.map((option) => <option key={option.key} value={option.key}>{option.label}</option>)}</select></label>}>
+        {!segments.length || !segmentTotal ? <EmptyState text="Nothing is recorded for this yet." /> : <ul key={`${metric}/${selectedBarangay}`} aria-label="Farm counts" className="space-y-4 text-sm">{segments.map((segment) => <li key={segment.name}>
+          <div className="mb-1 flex flex-wrap justify-between gap-x-4"><span className="font-semibold">{segment.name}<span className="ml-2 font-normal text-gov-muted">{segment.description}</span></span>
+            <span className="tabular-nums"><strong>{metric === 'yield' ? `${segment.value.toFixed(2)} MT` : `${segment.value} ${segment.value === 1 ? 'farm' : 'farms'}`}</strong> ({Math.round(segment.value / segmentTotal * 100)}%)</span></div>
+          <div aria-hidden="true" className="h-3 overflow-hidden rounded bg-slate-100"><div className="chart-grow-x h-full rounded bg-gov-green" style={{ width: `${segment.value / Math.max(...segments.map((row) => row.value)) * 100}%` }} /></div></li>)}</ul>}
       </OfficePanel>
 
       {/* Operational Breakdown Row */}
       <section className="grid gap-6 lg:grid-cols-12">
         <div className="lg:col-span-6">
           <OfficePanel
-            title="Rice Crop Stage Summary"
-            subtitle="Registered farm count grouped by crop growth stage"
+            title="Crop stages"
+            subtitle="How far the crops have grown"
             rightContent={
               <span className="text-[11px] font-semibold text-slate-600 tabular-nums">
                 {visibleParcels.length} farms
@@ -609,8 +504,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
         <div className="lg:col-span-6">
           <OfficePanel
-            title="Barangay Coverage Ranking"
-            subtitle="Leading barangays by registered farms and mapped rice area"
+            title="Barangays with the most rice"
+            subtitle="The six with the largest rice area"
             rightContent={
               <button
                 type="button"
@@ -666,164 +561,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     </div>
   );
 };
-
-function Chart({
-  segments,
-  total,
-  style,
-  unit
-}: {
-  segments: Segment[];
-  total: number;
-  style: ChartStyle;
-  unit: 'farms' | 'MT';
-}) {
-  if (!segments.length || total === 0) {
-    return <EmptyState text="Add rice farm records to generate distribution charts." />;
-  }
-
-  if (style === 'pie' || style === 'donut') {
-    const gradient = `conic-gradient(${segments
-      .reduce<{ css: string; cursor: number }>(
-        (state, segment) => {
-          const start = state.cursor;
-          const end = start + (segment.value / total) * 100;
-          return { css: `${state.css}${segment.color} ${start}% ${end}%,`, cursor: end };
-        },
-        { css: '', cursor: 0 }
-      )
-      .css.slice(0, -1)})`;
-
-    return (
-      <div className="flex min-h-64 flex-col items-center justify-center gap-5 sm:flex-row">
-        <div
-          className={`chart-sweep relative h-44 w-44 shrink-0 rounded-full ${
-            style === 'donut' ? 'border border-slate-200' : ''
-          }`}
-          style={{ background: gradient }}
-        >
-          {style === 'donut' && (
-            <div className="absolute inset-8 flex flex-col items-center justify-center rounded-full bg-white text-center border border-slate-200">
-              <strong className="text-xl font-bold text-slate-900 tabular-nums">
-                {unit === 'MT' ? total.toFixed(1) : total}
-              </strong>
-              <span className="text-[10px] font-semibold uppercase text-slate-500">{unit}</span>
-            </div>
-          )}
-        </div>
-        <div className="grid w-full grid-cols-2 gap-x-4 gap-y-2 text-[11px] sm:max-w-xs">
-          {segments.map((segment) => (
-            <div key={segment.name} className="flex min-w-0 items-center gap-1.5">
-              <span
-                className="h-2.5 w-2.5 shrink-0 rounded-xs"
-                style={{ backgroundColor: segment.color }}
-              />
-              <span className="truncate text-slate-700">{segment.name}</span>
-            </div>
-          ))}
-        </div>
-      </div>
-    );
-  }
-
-  if (style === 'rank') {
-    return (
-      <div className="flex min-h-64 flex-col justify-center gap-2.5">
-        {[...segments]
-          .sort((a, b) => b.value - a.value)
-          .slice(0, 9)
-          .map((segment, index) => (
-            <div
-              key={segment.name}
-              className="grid grid-cols-[24px_minmax(100px,1fr)_minmax(80px,2fr)_48px] items-center gap-2 text-[11px]"
-            >
-              <span className="text-right font-semibold text-slate-500 tabular-nums">{index + 1}</span>
-              <span className="truncate font-medium text-slate-800">{segment.name}</span>
-              <span className="h-2.5 overflow-hidden rounded-xs bg-slate-200">
-                <span
-                  className="chart-grow-x block h-full"
-                  style={{
-                    ['--d' as string]: `${index * 50}ms`,
-                    width: `${(segment.value / Math.max(...segments.map((row) => row.value), 1)) * 100}%`,
-                    backgroundColor: segment.color
-                  }}
-                />
-              </span>
-              <span className="text-right font-bold text-slate-900 tabular-nums">{segment.value}</span>
-            </div>
-          ))}
-      </div>
-    );
-  }
-
-  if (style === 'bar') {
-    return (
-      <div className="flex min-h-64 items-end justify-around gap-3 overflow-x-auto border-b border-slate-300 px-2 pb-1 pt-4">
-        {segments.slice(0, 12).map((segment, index) => (
-          <div key={segment.name} className="flex h-56 min-w-10 flex-col items-center justify-end gap-1.5">
-            <span className="text-[10px] font-semibold text-slate-700 tabular-nums">{segment.value}</span>
-            <div
-              className="chart-grow-y w-8 rounded-t-xs transition-all"
-              style={{
-                ['--d' as string]: `${index * 50}ms`,
-                height: `${Math.max(4, (segment.value / Math.max(...segments.map((row) => row.value), 1)) * 80)}%`,
-                backgroundColor: segment.color
-              }}
-            />
-            <span className="max-w-16 truncate text-[10px] text-slate-600" title={segment.name}>
-              {segment.name}
-            </span>
-          </div>
-        ))}
-      </div>
-    );
-  }
-
-  const points = segments.slice(0, 12).map((segment, index) => ({
-    x: 20 + index * (360 / Math.max(Math.min(segments.length, 12) - 1, 1)),
-    y: 120 - (segment.value / Math.max(...segments.map((row) => row.value), 1)) * 100
-  }));
-  const line = points.map((point, index) => `${index ? 'L' : 'M'} ${point.x} ${point.y}`).join(' ');
-  const area = `${line} L ${points.at(-1)?.x || 380} 132 L ${points[0]?.x || 20} 132 Z`;
-
-  return (
-    <div className="min-h-64 pt-4">
-      <svg viewBox="0 0 400 150" className="h-56 w-full" role="img" aria-label="Registry category comparison">
-        <defs>
-          <linearGradient id="rice-chart-fill" x1="0" x2="0" y1="0" y2="1">
-            <stop offset="0%" stopColor="#1b4332" stopOpacity=".28" />
-            <stop offset="100%" stopColor="#1b4332" stopOpacity=".02" />
-          </linearGradient>
-        </defs>
-        {[30, 75, 120].map((y) => (
-          <line key={y} x1="12" x2="390" y1={y} y2={y} stroke="#cbd5e1" strokeDasharray="3 4" />
-        ))}
-        {style === 'area' && <path className="chart-fade" d={area} fill="url(#rice-chart-fill)" />}
-        <path
-          className="chart-draw"
-          pathLength={1}
-          d={line}
-          fill="none"
-          stroke="#1b4332"
-          strokeWidth={style === 'line' ? 2.5 : 2}
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-        {points.map((point, index) => (
-          <g key={segments[index].name}>
-            <circle cx={point.x} cy={point.y} r="3.5" fill="white" stroke="#1b4332" strokeWidth="2" />
-            <text x={point.x} y="146" textAnchor="middle" fontSize="8" fill="#475569">
-              {segments[index].name.slice(0, 11)}
-            </text>
-            <title>
-              {segments[index].name}: {segments[index].value}
-            </title>
-          </g>
-        ))}
-      </svg>
-    </div>
-  );
-}
 
 function EmptyState({ text }: { text: string }) {
   return (

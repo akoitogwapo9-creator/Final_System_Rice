@@ -19,7 +19,7 @@ import { programWarnings } from '../data/aidRules';
 import { useAllocationData } from '../utils/priorityChanges';
 import { AidTotals, AID_LABELS } from '../components/AidTotals';
 import { barangayTotals } from '../data/aidSummary';
-import { findDuplicateAid, matchesWords, releaseDate, seasonKey } from '../data/aidPriority';
+import { findDuplicateAid, matchesWords, releaseDate, seasonKey, dayText } from '../data/aidPriority';
 import { personKeys } from '../data/samePerson';
 import { PageHead } from './OfficeViews';
 import { ImportRecords } from '../components/ImportRecords';
@@ -433,7 +433,7 @@ export const SubsidiesView: React.FC<{section:SubsidiesViewMode;onOpen:(tab:Port
     const key = 'cash/' + selectedProgram?.id + '/' + parcel.tagNumber;
     if (!earlier || repeatOk === key) return false;
     setRepeatOk(key);
-    showNotice(`${parcel.raiserName} received ${earlier.itemGiven} on ${earlier.dateGiven} from ${earlier.programTitle}. Click again only if the MAO approved another release.`);
+    showNotice(`${parcel.raiserName} received ${earlier.itemGiven} on ${dayText(earlier.dateGiven)} from ${earlier.programTitle}. Click again only if the MAO approved another release.`);
     return true;
   };
   const removeButton = (entry: SubsidyHistoryEntry) => <DeleteRecord about={`${entry.itemGiven}, ${entry.ownerName}`} signed={ledgerIds.has(entry.id)} reverse={aid.ready && ledgerIds.has(entry.id)} onDelete={async (why, returned) => {
@@ -735,7 +735,7 @@ export const SubsidiesView: React.FC<{section:SubsidiesViewMode;onOpen:(tab:Port
     const repeatKey = [parcel.tagNumber, logGiveawayDraft.inputType, logGiveawayDraft.dateGiven].join('/');
     if (near && repeatOk !== repeatKey) {
       setRepeatOk(repeatKey);
-      showNotice(`${parcel.raiserName} received ${near.itemGiven} on ${near.dateGiven}. Save again only if this is a different release.`); return;
+      showNotice(`${parcel.raiserName} received ${near.itemGiven} on ${dayText(near.dateGiven)}. Save again only if this is a different release.`); return;
     }
     const saved = addSubsidyHistoryEntry(
       {
@@ -1171,7 +1171,7 @@ export const SubsidiesView: React.FC<{section:SubsidiesViewMode;onOpen:(tab:Port
                           <td className="p-3"><button type="button" onClick={() => setHistoryOwnerParcel(parcel)} className="cursor-pointer text-left font-bold text-gov-green underline">{formatRegistryName(parcel.raiserName, registryPreferences.uppercaseNames)}</button><span className="block text-gov-muted">{parcel.barangay}, {areaHa.toFixed(2)} ha</span></td>
                           <td className="hidden p-3 sm:table-cell">{!ownerHistory.length ? <span className="text-gov-muted">Nothing yet</span> :
                             <button type="button" onClick={() => setHistoryOwnerParcel(parcel)} className="cursor-pointer text-left font-semibold text-gov-green underline">{ownerHistory[0].inputType === 'Seedlings / Seeds' ? 'Seeds' : ownerHistory[0].inputType}, {ownerHistory[0].dateGiven || 'no date'}{ownerHistory.length > 1 && ` and ${ownerHistory.length - 1} more`}</button>}</td>
-                          <td className="p-3">{isClaimed ? <><strong className="text-emerald-800">Received</strong><span className="block text-gov-muted">{[claim?.claimedAt, claim?.quantityReceived].filter(Boolean).join(', ')}</span></> : 'Not yet'}</td>
+                          <td className="p-3">{isClaimed ? <><strong className="text-emerald-800">Received</strong><span className="block text-gov-muted">{[dayText(claim?.claimedAt), claim?.quantityReceived].filter(Boolean).join(', ')}</span></> : 'Not yet'}</td>
 
                           <td className="whitespace-nowrap p-3 text-right">
                             {!canEditRow ? (
@@ -1314,7 +1314,7 @@ export const SubsidiesView: React.FC<{section:SubsidiesViewMode;onOpen:(tab:Port
                 <tbody className="divide-y divide-slate-200 bg-white">
                   {filteredHistoryEntries.length === 0 ? <tr><td colSpan={5} className="py-10 text-center text-slate-600">No record matches. Clear the search, or add a past release.</td></tr> :
                     filteredHistoryEntries.map((entry) => <tr key={entry.id} className="align-top hover:bg-slate-50">
-                      <td className="whitespace-nowrap p-3 tabular-nums">{entry.dateGiven || 'No date'}</td>
+                      <td className="whitespace-nowrap p-3 tabular-nums">{dayText(entry.dateGiven) || 'No date'}</td>
                       <td className="p-3">{parcels.some((p) => p.tagNumber === entry.parcelTag) ? <button type="button" onClick={() => openFarmer(entry)} title="See everything this farmer received" className="cursor-pointer text-left font-bold text-gov-green underline">{entry.ownerName.toUpperCase()}</button> : <strong>{entry.ownerName.toUpperCase()}</strong>}<span className="block text-gov-muted">{entry.barangay}</span></td>
                       <td className="p-3"><strong>{entry.itemGiven}</strong>, {entry.quantityGiven}<span className="block text-gov-muted">{entry.programTitle}</span></td>
                       <td className="p-3">{entry.slipOrVoucherNo || 'None recorded'}{entry.recipientName && entry.recipientName !== 'Owner (Self)' && <span className="block text-gov-muted">Received by {entry.recipientName}</span>}{entry.releasedBy && <span className="block text-gov-muted">Recorded by {entry.releasedBy}</span>}</td>

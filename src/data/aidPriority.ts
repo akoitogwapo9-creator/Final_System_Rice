@@ -219,6 +219,9 @@ export const releaseDate = (time?: string) => {
   return Number.isFinite(at) ? new Date(at + 8 * 3600000).toISOString().slice(0, 10) : '';
 };
 
+/** A saved day in words, such as Dec 27, 2026. Anything else is shown as it was written. */
+export const dayText = (day?: string) => /^\d{4}-\d{2}-\d{2}$/.test(day || '') && Number.isFinite(Date.parse(day!)) ? new Date(day + 'T00:00:00Z').toLocaleDateString('en-US', { dateStyle: 'medium', timeZone: 'UTC' }) : day || '';
+
 export interface AidEntry { id: string; date: string; category: SubsidyCategory; item: string; quantity: string; receipt: string; programId?: string }
 export interface AidSources { releases: DistributionEntry[]; history: SubsidyHistoryEntry[]; claims: SubsidyClaimRecord[] }
 

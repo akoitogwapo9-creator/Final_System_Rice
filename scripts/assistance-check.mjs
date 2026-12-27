@@ -78,7 +78,7 @@ try {
 
   // Stock: three kinds kept apart, and pesticide needs its batch and expiry.
   await go(/^Stock/); const kinds = page.getByRole('group', { name: 'Kind of stock' }); await button('Seed', kinds).waitFor();
-  const deliver = async (kind, item, unit, amount, batch, until) => { const form = page.locator('form').filter({ has: page.getByLabel('Supplier') });
+  const deliver = async (kind, item, unit, amount, batch, until) => { const form = page.locator('form').filter({ has: page.getByLabel('Supplier') }); if (!await form.count()) await page.getByRole('button', { name: 'Add a delivery' }).click();
     await form.getByLabel('Type').selectOption(kind); await form.getByLabel(/^Item/).fill(item); await form.getByLabel(/^Unit/).selectOption(unit); await form.getByLabel(/^(Quantity|How many|Amount)/).fill(String(amount));
     if (kind !== 'Pesticide') await form.getByText(/^Supplier, batch and expiry/).click();
     await form.getByLabel('Supplier').fill('Sample supplier'); await form.getByLabel('Batch or lot number').fill(batch); await form.getByLabel(/^(Expiry date|Good for planting)/).fill(until); await form.locator('button.gov-btn-primary').click(); await page.getByText(/Delivery (added|saved)|Saved/).first().waitFor(); await page.waitForTimeout(400); };

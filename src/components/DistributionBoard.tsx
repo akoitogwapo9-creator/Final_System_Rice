@@ -1,6 +1,6 @@
 import { programKind } from '../data/assistance';
 import { useMemo, useState } from 'react';
-import { matchesWords, releaseDate } from '../data/aidPriority';
+import { matchesWords, releaseDate, dayText } from '../data/aidPriority';
 import type { AidSources } from '../data/aidPriority';
 import { distributionBoard } from '../data/distributionBoard';
 import type { PriorityChange } from '../data/aidRules';
@@ -130,7 +130,7 @@ export function DistributionBoard({ programs, program, onProgram, parcels, stock
         {!listed.length ? <p className="p-4 text-sm">{view === 'today' ? 'No one has received today.' : board.received.length ? 'No one in this barangay has received yet.' : 'No one yet. The first farmer you give to will appear here.'}</p> :
           <ul className="divide-y divide-gov-line">{listed.slice(0, shown[1]).map((row) => <li key={row.key} className="flex items-start justify-between gap-3 p-4 text-sm">
             <div className="min-w-0">{row.parcel ? <button type="button" title="See what this farmer received" className="cursor-pointer text-left text-base font-bold text-gov-green underline" onClick={() => onHistory(row.parcel!)}>{row.name}</button> : <strong className="text-base">{row.name}</strong>}<span className="block text-gov-muted">{row.barangay}{!row.parcel && ', no longer in the active list'}</span>
-              {row.items.map((item) => <span key={item.id} className="mt-1 block">{item.text}, {item.date || 'no date'}{item.receipt && `, receipt ${item.receipt}`}{item.ledger && <> <button type="button" className="cursor-pointer font-semibold text-gov-green underline" onClick={() => onReceipt(item.id)}>Print receipt</button></>}</span>)}{row.short > 0 && <span className="mt-1 block text-amber-900">{amountText(row.short, board.unit)} less than the amount in the program.</span>}</div>
+              {row.items.map((item) => <span key={item.id} className="mt-1 block">{item.text}, {dayText(item.date) || 'no date'}{item.receipt && `, receipt ${item.receipt}`}{item.ledger && <> <button type="button" className="cursor-pointer font-semibold text-gov-green underline" onClick={() => onReceipt(item.id)}>Print receipt</button></>}</span>)}{row.short > 0 && <span className="mt-1 block text-amber-900">{amountText(row.short, board.unit)} less than the amount in the program.</span>}</div>
             {row.partial && row.parcel && <button type="button" className="gov-btn gov-btn-secondary shrink-0" onClick={() => onGive(row.key, row.parcel!.tagNumber)}>Give the other item</button>}</li>)}</ul>}
         {more(1, listed.length)}
       </section>}

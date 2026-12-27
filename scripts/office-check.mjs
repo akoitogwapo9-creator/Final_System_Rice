@@ -242,11 +242,11 @@ try {
     assert.equal(await page.locator('.rice-sway').first().evaluate(node => getComputedStyle(node).animationName), 'none');
     await page.emulateMedia({ reducedMotion: 'no-preference' });
     // The long parts of the dashboard stay closed until someone needs them.
-    assert.equal(await page.getByRole('heading', { name: 'Rice Farm Visual Analytics & Charts' }).count(), 0);
+    assert.equal(await page.getByRole('heading', { name: 'Count the farms' }).count(), 0);
     const unfold = async name => { const part = page.locator('details').filter({ has: page.locator('summary', { hasText: name }) }).last(); if (await part.getAttribute('open') === null) await part.locator('summary').first().click(); };
     await unfold('Charts and production');
-    await page.getByRole('heading', { name: 'Rice Farm Visual Analytics & Charts' }).scrollIntoViewIfNeeded();
-    await page.getByRole('heading', { name: 'Barangay Coverage Ranking' }).evaluate(node => node.scrollIntoView({ block: 'center' }));
+    await page.getByRole('heading', { name: 'Count the farms' }).scrollIntoViewIfNeeded();
+    await page.getByRole('heading', { name: 'Barangays with the most rice' }).evaluate(node => node.scrollIntoView({ block: 'center' }));
     await shot('dashboard-lower');
 
     await page.getByRole('heading', { name: 'What do you want to do?' }).waitFor();
@@ -483,8 +483,9 @@ try {
     await page.getByText('60 bags stay in stock.', { exact: false }).waitFor();
     await mostFarmers.fill('');
     await page.getByRole('button', { name: 'Give first 100' }).waitFor();
+    await page.getByRole('region', { name: 'Distribution summary' }).getByText('More numbers').click();
     const numbers = await page.getByRole('region', { name: 'Distribution summary' }).innerText();
-    for (const part of [/Eligible farmers\s+230/, /Already served\s+1\b/, /Not yet served\s+229/, /Barangays served\s+1 of 5/, /Recommended to give\s+100 bags/, /Left after giving\s+0 bags/, /Already released\s+1 bag/]) assert.match(numbers, part);
+    for (const part of [/Farmers served\s+1 of 230/, /Not yet served\s+229/, /Barangays served\s+1 of 5/, /Recommended to give\s+100 bags/, /Left after giving\s+0 bags/, /Already released\s+1 bag/]) assert.match(numbers, part);
     await page.getByText('Does each barangay get its fair share?').click();
     const shares = await page.getByRole('table', { name: 'Share of each barangay' }).locator('tbody tr').evaluateAll(list => list.map(row => [...row.cells].map(cell => cell.textContent)));
     assert.deepEqual(shares.map(row => row[1]), Array(5).fill('46'));
@@ -595,8 +596,9 @@ try {
 
     assert.equal(await page.getByText('Set up the program').count(), 0, 'The step bar is still shown');
     await open('Seed & Fertilizer Stock');
-    await page.getByRole('heading', { name: 'Add a delivery' }).waitFor();
     await page.getByText('100 bags', { exact: true }).waitFor();
+    assert.equal(await page.getByRole('heading', { name: 'Add a delivery' }).count(), 0, 'The delivery form is open before it is asked for');
+    await page.getByRole('button', { name: 'Add a delivery' }).click(); await page.getByRole('heading', { name: 'Add a delivery' }).waitFor(); await page.getByRole('button', { name: 'Close', exact: true }).click();
     await page.getByRole('heading', { name: 'Is the stock enough?' }).waitFor();
     await page.getByText('229 farmers waiting, needs 229 bags, 100 bags ready').waitFor();
     await page.getByText('Short by 129 bags').waitFor();
