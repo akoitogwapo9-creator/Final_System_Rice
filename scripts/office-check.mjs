@@ -905,6 +905,14 @@ try {
     assert.equal(await page.locator('main').getByRole('button', { name: 'Print or save PDF' }).count(), 2);
     await page.getByRole('button', { name: 'Save as a file' }).click(); await page.getByRole('menuitem', { name: 'Word, same look as the pages' }).waitFor(); await page.keyboard.press('Escape');
     await page.getByRole('button', { name: 'Edit the text' }).click(); await page.getByText('You are editing the document.').waitFor(); await page.getByRole('button', { name: 'Finish editing' }).first().click(); await page.getByText('You are editing the document.').waitFor({ state: 'detached' });
+    // A text file only fills the form. Nothing is published, or deleted, before the Central Admin confirms.
+    await open('Legal Decrees'); const laws = page.locator('main'), lawsBefore = JSON.stringify(settings.silago_legal_decrees);
+    await laws.locator('input[type=file]').setInputFiles({ name: 'Sample water rule.txt', mimeType: 'text/plain', buffer: Buffer.from('Sample canal words') });
+    const lawForm = page.getByRole('form', { name: 'Add a document' }); await lawForm.waitFor(); assert.equal(await lawForm.getByLabel('Title *').inputValue(), 'Sample water rule'); assert.equal(await lawForm.getByLabel('Date it was passed').inputValue(), ''); assert.equal(JSON.stringify(settings.silago_legal_decrees), lawsBefore, 'A file was published before it was checked');
+    await fits('Law form'); await shot('law-form'); await lawForm.getByRole('button', { name: 'Save and show to the public' }).click(); await laws.getByText('Saved. Everyone can read it on the public page.').waitFor();
+    await laws.getByLabel('Find a document').fill('canal words'); await laws.getByText('1 document', { exact: true }).waitFor(); await laws.getByRole('button', { name: 'Read the text' }).click(); await laws.getByText('Sample canal words').last().waitFor(); await shot('law-found');
+    page.once('dialog', (box) => void box.dismiss()); await laws.getByRole('button', { name: 'Delete Sample water rule' }).click(); assert.equal(await laws.getByRole('heading', { name: 'Sample water rule' }).count(), 1, 'Deleted without a yes');
+    page.once('dialog', (box) => void box.accept()); await laws.getByRole('button', { name: 'Delete Sample water rule' }).click(); await laws.getByText('The document was deleted.').waitFor(); assert.equal(await laws.getByRole('heading', { name: 'Sample water rule' }).count(), 0);
     await open('Activity Log');
     await page.getByLabel('Module').selectOption('Distribution');
     await page.getByText('Release: CERTIFIED SEED, 1 bag').waitFor();

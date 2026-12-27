@@ -39,6 +39,7 @@ import {
   Lock,
   Compass
 } from 'lucide-react';
+import { dayText } from '../data/aidPriority';
 import { EditBarangayDialog } from '../components/EditBarangayDialog';
 import { OfficeCustomFieldsGrid } from '../components/OfficeFormPrimitives';
 import {
@@ -72,8 +73,6 @@ export function LegalDecreesView({ readOnly = false }: { readOnly?: boolean }) {
   const isCentralAdmin = !readOnly && permissions.isCentralAdmin;
   const [category, setCategory] = useState('All Documents');
   const [query, setQuery] = useState('');
-  const [keyword, setKeyword] = useState('');
-  const [selected, setSelected] = useState('');
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [manualOpen, setManualOpen] = useState(false);
   const [draft, setDraft] = useState({ title: '', number: '', dateEnacted: '', category: 'Municipal Ordinances', summary: '', text: '' });
@@ -82,35 +81,27 @@ export function LegalDecreesView({ readOnly = false }: { readOnly?: boolean }) {
   const filtered = docs.filter(
     (d: LegalDecree) =>
       (category === 'All Documents' || d.category === category) &&
-      (!selected || d.id === selected) &&
-      `${d.title} ${d.number} ${d.summary || ''}`.toLowerCase().includes(query.toLowerCase()) &&
-      d.text.toLowerCase().includes(keyword.toLowerCase())
+      `${d.title} ${d.number} ${d.summary || ''} ${d.text || ''}`.toLowerCase().includes(query.trim().toLowerCase())
   );
   const counts = (c: string) => (c === 'All Documents' ? docs.length : docs.filter((d) => d.category === c).length);
 
-  const add = () => {
+  const add = (event: React.FormEvent) => {
+    event.preventDefault();
     if (!isCentralAdmin || !draft.title.trim()) return;
     addLegalDecree(draft);
     setDraft({ title: '', number: '', dateEnacted: '', category: 'Municipal Ordinances', summary: '', text: '' });
     setManualOpen(false);
-    setNotice('Legal decree saved & published to portal and public interface.');
+    setNotice(draft.category === 'Archive' ? 'Saved in the archive. The public cannot see it.' : 'Saved. Everyone can read it on the public page.');
     setTimeout(() => setNotice(''), 3500);
   };
 
+  /** Only the words of a text file can be read here. They fill the form, and nothing is published until it is checked and saved. */
   const importFile = async (file?: File) => {
     if (!isCentralAdmin || !file) return;
-    const text = file.type === 'text/plain' ? await file.text() : `Imported document file: ${file.name}`;
-    const name = file.name.replace(/\.[^.]+$/, '');
-    addLegalDecree({
-      title: name,
-      number: 'Imported Document',
-      category: 'Municipal Ordinances',
-      dateEnacted: new Date().toISOString().slice(0, 10),
-      summary: `Imported from ${file.name}`,
-      text
-    });
-    setNotice(`${file.name} imported and published to the interface.`);
-    setTimeout(() => setNotice(''), 3500);
+    const text = await file.text();
+    setDraft({ title: file.name.replace(/\.[^.]+$/, ''), number: '', dateEnacted: '', category: 'Municipal Ordinances', summary: '', text });
+    setManualOpen(true);
+    setNotice('The text is in the form. Check it, then save.');
   };
 
   return (
@@ -125,32 +116,22 @@ export function LegalDecreesView({ readOnly = false }: { readOnly?: boolean }) {
               setTimeout(() => setNotice(''), 3500);
             } }] }]}>More</ActionMenu>
             <label className="gov-btn gov-btn-secondary cursor-pointer focus-within:outline-2">
-              <Upload className="h-4 w-4" /> Import a file
-              <input type="file" accept=".pdf,.doc,.docx,.txt" className="sr-only" onChange={(e) => importFile(e.target.files?.[0])} />
+              <Upload className="h-4 w-4" /> Open a text file
+              <input type="file" accept=".txt,text/plain" className="sr-only" onChange={(e) => { const file = e.target.files?.[0]; e.target.value = ''; void importFile(file); }} />
             </label>
             <button type="button" className="gov-btn gov-btn-primary" onClick={() => setManualOpen(true)}><Plus className="h-4 w-4" /> Add a document</button>
           </>
         )}
       </PageHead></div>
 
-      <section className={`${card} mb-5 grid gap-3 p-4 md:grid-cols-[minmax(220px,0.8fr)_1fr_1fr]`}>
-        <select aria-label="Document" className={input} value={selected} onChange={(e) => setSelected(e.target.value)}>
-          <option value="">All documents</option>
-          {docs.map((d) => (
-            <option key={d.id} value={d.id}>
-              {d.number ? `${d.number} · ` : ''}
-              {d.title}
-            </option>
-          ))}
-        </select>
-        <input className={input} value={query} onChange={(e) => setQuery(e.target.value)} aria-label="Find by title or number" placeholder="Title or number" />
-        <input className={input} aria-label="Find a word inside the documents" placeholder="Word inside the document" value={keyword} onChange={(e) => setKeyword(e.target.value)} />
-      </section>
+      <label className="mb-4 block max-w-xl text-sm font-semibold">Find a document<input type="search" className={`${input} mt-1 font-normal`} value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Title, number or a word inside it" /></label>
 
-      <div className="mb-4 flex gap-2 overflow-x-auto pb-2">
+      <div className="mb-4 flex flex-wrap gap-2" role="group" aria-label="Kind of document">
         {decreeCategories.map((c) => (
           <button
             key={c}
+            type="button"
+            aria-pressed={category === c}
             onClick={() => setCategory(c)}
             className={`shrink-0 cursor-pointer rounded-full border px-4 py-2 text-xs font-semibold transition ${
               category === c ? 'border-emerald-700 bg-emerald-700 text-white' : 'border-slate-200 bg-white text-slate-600 hover:border-emerald-300'
@@ -165,26 +146,22 @@ export function LegalDecreesView({ readOnly = false }: { readOnly?: boolean }) {
       </div>
 
       {manualOpen && isCentralAdmin && (
-        <div className={`${card} mb-5 grid gap-3 p-5 sm:grid-cols-3`}>
-          <input className={input} placeholder="Document title" value={draft.title} onChange={(e) => setDraft({ ...draft, title: e.target.value })} />
-          <input className={input} placeholder="Ordinance / reference number" value={draft.number} onChange={(e) => setDraft({ ...draft, number: e.target.value })} />
-          <select className={input} value={draft.category} onChange={(e) => setDraft({ ...draft, category: e.target.value })}>
-            {decreeCategories.slice(1, -1).map((c) => (
+        <form onSubmit={add} aria-label="Add a document" className={`${card} mb-5 grid gap-4 p-5 sm:grid-cols-3`}>
+          <label className="block text-sm font-semibold">Title *<input required className={`${input} mt-1`} value={draft.title} onChange={(e) => setDraft({ ...draft, title: e.target.value })} /></label>
+          <label className="block text-sm font-semibold">Number<input className={`${input} mt-1`} placeholder="For example, Ordinance No. 1" value={draft.number} onChange={(e) => setDraft({ ...draft, number: e.target.value })} /></label>
+          <label className="block text-sm font-semibold">Kind<select className={`${input} mt-1`} value={draft.category} onChange={(e) => setDraft({ ...draft, category: e.target.value })}>
+            {decreeCategories.slice(1).map((c) => (
               <option key={c}>{c}</option>
             ))}
-          </select>
-          <input className={input} type="date" placeholder="Date enacted" value={draft.dateEnacted} onChange={(e) => setDraft({ ...draft, dateEnacted: e.target.value })} />
-          <input className={`${input} sm:col-span-2`} placeholder="Brief policy summary" value={draft.summary} onChange={(e) => setDraft({ ...draft, summary: e.target.value })} />
-          <textarea className={`${input} min-h-24 sm:col-span-3`} placeholder="Full sections, provisions, or searchable legal text" value={draft.text} onChange={(e) => setDraft({ ...draft, text: e.target.value })} />
-          <div className="flex gap-2 sm:col-span-3">
-            <button className={primary} onClick={add}>
-              Save &amp; Publish Legal Document
-            </button>
-            <button className={secondary} onClick={() => setManualOpen(false)}>
-              Cancel
-            </button>
+          </select></label>
+          <label className="block text-sm font-semibold">Date it was passed<input className={`${input} mt-1`} type="date" value={draft.dateEnacted} onChange={(e) => setDraft({ ...draft, dateEnacted: e.target.value })} /></label>
+          <label className="block text-sm font-semibold sm:col-span-2">What it is about<input className={`${input} mt-1`} value={draft.summary} onChange={(e) => setDraft({ ...draft, summary: e.target.value })} /></label>
+          <label className="block text-sm font-semibold sm:col-span-3">Full text<textarea className={`${input} mt-1 min-h-32`} value={draft.text} onChange={(e) => setDraft({ ...draft, text: e.target.value })} /></label>
+          <div className="flex flex-wrap gap-2 sm:col-span-3">
+            <button className="gov-btn gov-btn-primary">{draft.category === 'Archive' ? 'Save in the archive' : 'Save and show to the public'}</button>
+            <button type="button" className="gov-btn gov-btn-secondary" onClick={() => { setManualOpen(false); setNotice(''); }}>Cancel</button>
           </div>
-        </div>
+        </form>
       )}
 
       {notice && <p className="mb-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2 text-sm font-medium text-emerald-800">{notice}</p>}
@@ -193,7 +170,7 @@ export function LegalDecreesView({ readOnly = false }: { readOnly?: boolean }) {
         <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4">
           <div>
             <h3 className="font-semibold text-slate-900">{category}</h3>
-            <p className="mt-0.5 text-xs text-slate-500">{filtered.length} registered document{filtered.length === 1 ? '' : 's'}</p>
+            <p className="mt-0.5 text-xs text-slate-500">{filtered.length} document{filtered.length === 1 ? '' : 's'}</p>
           </div>
         </div>
         {filtered.length ? (
@@ -202,7 +179,7 @@ export function LegalDecreesView({ readOnly = false }: { readOnly?: boolean }) {
               const isExpanded = expandedId === d.id;
               return (
                 <article key={d.id} className="px-5 py-4 transition hover:bg-slate-50/70">
-                  <div className="flex items-start justify-between gap-4">
+                  <div className="flex flex-col items-start justify-between gap-3 sm:flex-row sm:gap-4">
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2">
                         {d.number && (
@@ -213,7 +190,7 @@ export function LegalDecreesView({ readOnly = false }: { readOnly?: boolean }) {
                         <span className="rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600">
                           {d.category}
                         </span>
-                        {d.dateEnacted && <span className="text-[11px] text-slate-400">Enacted {d.dateEnacted}</span>}
+                        {d.dateEnacted && <span className="text-xs text-gov-muted">Passed {dayText(d.dateEnacted)}</span>}
                       </div>
                       <h4 className="mt-1.5 font-semibold text-slate-900">{d.title}</h4>
                       {d.summary && <p className="mt-1 text-xs leading-relaxed text-slate-600">{d.summary}</p>}
@@ -225,14 +202,15 @@ export function LegalDecreesView({ readOnly = false }: { readOnly?: boolean }) {
                         className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
                       >
                         <Eye className="h-3.5 w-3.5 text-emerald-700" />
-                        <span>{isExpanded ? 'Hide Text' : 'Read Provisions'}</span>
+                        <span>{isExpanded ? 'Hide the text' : 'Read the text'}</span>
                       </button>
                       {isCentralAdmin && (
                         <button
                           className="cursor-pointer rounded-lg p-2 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
-                          onClick={() => deleteLegalDecree(d.id)}
-                          aria-label="Delete document"
-                          title="Delete legal decree (Central Admin only)"
+                          type="button"
+                          onClick={() => { if (window.confirm(`Delete "${d.title}"? It will also leave the public page. This cannot be undone.`)) { deleteLegalDecree(d.id); setNotice('The document was deleted.'); } }}
+                          aria-label={`Delete ${d.title}`}
+                          title="Delete"
                         >
                           <Trash2 className="h-4 w-4" />
                         </button>
@@ -241,7 +219,7 @@ export function LegalDecreesView({ readOnly = false }: { readOnly?: boolean }) {
                   </div>
                   {isExpanded && (
                     <div className="mt-3 whitespace-pre-line rounded-xl border border-slate-200 bg-slate-50 p-4 text-xs leading-relaxed text-slate-700">
-                      {d.text || 'Full provision text not yet uploaded.'}
+                      {d.text || 'The full text is not written here yet.'}
                     </div>
                   )}
                 </article>
@@ -251,9 +229,9 @@ export function LegalDecreesView({ readOnly = false }: { readOnly?: boolean }) {
         ) : (
           <div className="px-5 py-14 text-center">
             <FileText className="mx-auto mb-3 h-9 w-9 text-slate-300" />
-            <p className="font-medium text-slate-700">No legal documents in this category</p>
+            <p className="font-medium text-slate-700">No document found</p>
             <p className="mt-1 text-sm text-slate-500">
-              {isCentralAdmin ? 'Import a source document or add a manual registry entry.' : 'Try selecting another policy category or clearing your search.'}
+              {isCentralAdmin ? 'Clear the search, choose another kind, or add a document.' : 'Clear the search or choose another kind.'}
             </p>
           </div>
         )}
