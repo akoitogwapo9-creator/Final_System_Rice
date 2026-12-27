@@ -506,13 +506,13 @@ export function OfficeDistributionView({ onOpen, target, section = 'release' }: 
         <label className={label}>Search<input type="search" className={field} value={query} onChange={(event) => setQuery(event.target.value)} /></label>
       </div>
       {loading ? <p role="status">Loading records…</p> : visibleLog.length === 0 ? <p className="text-sm">No records yet.</p> :
-        <div className="max-h-[32rem] overflow-auto"><table className="w-full min-w-[560px] text-left text-sm">
+        <div className="max-h-[32rem] overflow-auto"><table className="stack-table w-full min-w-[560px] text-left text-sm">
           <thead className="sticky top-0 bg-slate-100"><tr>{(section === 'stock' ? ['Date', 'What happened', 'Item', 'Quantity', ...(isAdmin ? ['Delete'] : [])] : ['Date', 'Farmer', 'What was given', 'Receipt']).map((name) => <th key={name} scope="col" className="p-3">{name}</th>)}</tr></thead>
           <tbody>{visibleLog.map((entry) => <tr key={entry.id} className="border-b border-gov-line align-top">
             <td className="whitespace-nowrap p-3">{new Date(entry.recorded_at).toLocaleDateString()}</td>
             {section === 'stock' ? <>
               <td className="p-3">{entry.entry_type === 'Restock' ? 'Delivery added' : entry.entry_type === 'Reversed' ? <>Reversed release of {farmButton(entry)}<span className="block">{entry.reversed_reason}</span></> : <>Given to {farmButton(entry)}</>}{entry.recorded_by && <span className="block text-gov-muted">Recorded by {entry.recorded_by}</span>}</td><td className="p-3">{entry.item}{entry.entry_type === 'Restock' && <span className="block text-gov-muted">{[entry.brand, entry.nutrients, entry.supplier && 'From ' + entry.supplier, entry.batch_no && 'Batch ' + entry.batch_no, entry.expires_on && 'Until ' + entry.expires_on].filter(Boolean).join(', ')}</span>}</td>
-              <td className={`p-3 font-semibold tabular-nums ${entry.entry_type === 'Restock' ? 'text-emerald-800' : ''}`}>{entry.entry_type === 'Restock' ? '+' : entry.entry_type === 'Reversed' ? 'Was ' : '−'}{amountText(entry.quantity, entry.unit)}</td>
+              <td data-label="Quantity" className={`p-3 font-semibold tabular-nums ${entry.entry_type === 'Restock' ? 'text-emerald-800' : ''}`}>{entry.entry_type === 'Restock' ? '+' : entry.entry_type === 'Reversed' ? 'Was ' : '−'}{amountText(entry.quantity, entry.unit)}</td>
               {isAdmin && <td className="p-3">{entry.entry_type !== 'Reversed' && <DeleteRecord reverse={managed && entry.entry_type === 'Release'} about={entry.entry_type === 'Restock' ? `the delivery of ${amountText(entry.quantity, entry.unit)}, ${entry.item}` : `the release to ${entry.farmer_name}`} signed onDelete={(why, returned) => removeEntry(entry.id, why, returned)} />}</td>}
             </> : <>
               <td className="p-3">{farmButton(entry)}<span className="block text-gov-muted">{entry.barangay}</span></td>

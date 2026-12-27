@@ -33,6 +33,9 @@ export const programKind = (category: string) => category === 'Seed' ? 'Seedling
 export const amountText = (quantity: number | null | undefined, unit: string) => { const value = Number(quantity || 0); return `${value} ${['bag', 'pack', 'bottle'].includes(unit) && value !== 1 ? unit + 's' : unit}`; };
 export const manilaToday = (now = Date.now()) => new Date(now + 8 * 3600000).toISOString().slice(0, 10);
 
+/** The database answers in capitals. On screen the same words are written as a normal sentence. */
+export const calm = (text: string) => text.replace(/^[A-Z][A-Z ]{6,}(?=[.:])/, (words) => words[0] + words.slice(1).toLowerCase());
+
 /** Four plain answers on screen. The exact status and its reason stay in the record, the exports and under the answer. */
 export type AidAnswer = 'Can receive now' | 'Waiting' | 'Fully released' | 'Cannot receive';
 export const AID_ANSWERS: AidAnswer[] = ['Can receive now', 'Waiting', 'Fully released', 'Cannot receive'];

@@ -13,7 +13,7 @@ export function DuplicateAid({ groups, action }: { groups: { reason: 'Same progr
   const [open, setOpen] = useState<string[]>([]);
   const ids = groups.map((group) => group.entries[0].id), all = ids.length > 0 && ids.every((id) => open.includes(id));
   const minimize = () => { setClosed(!closed); try { localStorage.setItem(KEY, closed ? 'no' : 'yes'); } catch {} };
-  if (!groups.length) return <OfficePanel title="No duplicates found"><p className="text-sm">Every farmer on record received each input once per season.</p></OfficePanel>;
+  if (!groups.length) return <p role="status" className="rounded-lg border border-gov-line bg-white p-4 text-sm"><strong>No duplicates found.</strong> Every farmer on record received each input once per season.</p>;
   return <OfficePanel noPadding title={`Possible duplicates, ${groups.length}`} subtitle={closed ? undefined : 'Click a farmer to compare the records with the signed receipts. Delete a record only if it was typed twice.'}
     rightContent={<>{!closed && <button type="button" className="gov-btn gov-btn-secondary" onClick={() => setOpen(all ? [] : ids)}>{all ? 'Close all' : 'Open all'}</button>}
       <button type="button" className="gov-btn gov-btn-secondary" aria-expanded={!closed} onClick={minimize}>{closed ? 'Show duplicates' : 'Minimize'}</button></>}>

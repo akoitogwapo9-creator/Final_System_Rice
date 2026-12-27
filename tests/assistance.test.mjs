@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { aidTotals, amountText, answerOf, answerTone, forToday, itemTotals, nextStep, peopleTotals, programLabel, batchState, emptyItem, itemPayload, itemProblem, programKind, rateText, AID_STATUSES } from '../src/data/assistance.ts';
+import { calm, aidTotals, amountText, answerOf, answerTone, forToday, itemTotals, nextStep, peopleTotals, programLabel, batchState, emptyItem, itemPayload, itemProblem, programKind, rateText, AID_STATUSES } from '../src/data/assistance.ts';
 
 const line = (extra) => ({ item: 'I', received: 0, remaining: 4, reserved: null, can_give: 0, status: 'Unclaimed', ...extra });
 
@@ -70,4 +70,10 @@ test('report counts approved plans only, and nothing remains in a finished progr
   assert.deepEqual(itemTotals([program('Draft'), program('Pending Review'), program('Active'), program('Completed')]), [{ generic: 'UREA', category: 'Fertilizer', unit: 'bag', approved: 20, released: 8, left: 6, available: 3 }]);
   assert.deepEqual(itemTotals([program('Draft')]), []); assert.equal(programLabel('Active'), 'Ongoing'); assert.equal(programLabel('Approved'), 'Approved'); assert.equal(programLabel('Draft', 'Wrong area'), 'Rejected');
   const seed = { ...item, generic: 'RC 222', category: 'Seed' }, spray = { ...item, generic: 'A SPRAY', category: 'Pesticide' }; assert.deepEqual(itemTotals([{ status: 'Active', items: [spray, item, seed] }]).map((row) => row.category), ['Seed', 'Fertilizer', 'Pesticide']);
+});
+
+test('A reason in capitals is shown as a normal sentence', () => {
+  assert.equal(calm('WAITING FOR STOCK. The approved amount is kept.'), 'Waiting for stock. The approved amount is kept.');
+  assert.equal(calm('MAO must verify the area.'), 'MAO must verify the area.');
+  assert.equal(calm(''), '');
 });

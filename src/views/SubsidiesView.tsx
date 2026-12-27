@@ -424,7 +424,13 @@ export const SubsidiesView: React.FC<{section:SubsidiesViewMode;onOpen:(tab:Port
   const claimedFarmers = (programId: string) => new Set(subsidyClaims.filter((claim) => claim.programId === programId && claim.claimed)
     .map((claim) => { const parcel = parcels.find((item) => item.tagNumber === claim.parcelTag); return parcel ? farmerKey(parcel) : claim.parcelTag; })).size;
   const servedByOpen = useMemo(() => new Set(subsidyPrograms.filter((program) => program.status === 'Active').flatMap((program) => boards.get(program.id)!.rows.filter((row) => row.status === 'Received').map((row) => row.key))).size, [subsidyPrograms, boards]);
-  const shownPrograms = subsidyPrograms.filter((program) => (!programStatus || program.status === programStatus) &&
+  /** The approved plan decides when there is one, so the button, the count and the label always agree. */
+  const statusOf = (program: GovernmentSubsidyProgram): GovernmentSubsidyProgram['status'] => {
+    const plan = aid.data?.programs.find((item) => item.id === program.id);
+    if (!plan || plan.cash || !plan.items.length) return program.status;
+    return ['Active', 'Temporarily Out of Stock'].includes(plan.status) ? 'Active' : ['Completed', 'Closed', 'Cancelled'].includes(plan.status) ? 'Completed' : 'Upcoming';
+  };
+  const shownPrograms = subsidyPrograms.filter((program) => (!programStatus || statusOf(program) === programStatus) &&
     matchesWords(`${program.title} ${program.itemDescription} ${program.season} ${program.targetBarangay} ${program.fundingSource}`, programQuery));
   const recentCash = (parcel: FarmParcel) => unifiedHistoryEntries.find((entry) => entry.inputType === 'Cash / Voucher' && entry.programId !== selectedProgram?.id &&
     Date.now() - Date.parse(entry.dateGiven) <= 120 * 86400000 && parcels.some((item) => item.tagNumber === entry.parcelTag && farmerKey(item) === farmerKey(parcel)));
@@ -979,10 +985,10 @@ export const SubsidiesView: React.FC<{section:SubsidiesViewMode;onOpen:(tab:Port
           {subsidyPrograms.length > 0 && <div className="flex flex-wrap items-end gap-3">
             <label className="w-full max-w-sm text-sm font-semibold">Find a program<input type="search" value={programQuery} onChange={(event) => setProgramQuery(event.target.value)} className={`${OFFICE_INPUT_CLASS} mt-1`} /></label>
             <div className="flex flex-wrap gap-2" role="group" aria-label="Filter programs by status">{([['', 'All'], ['Active', 'Open'], ['Upcoming', 'Coming soon'], ['Completed', 'Finished']] as const).map(([value, name]) =>
-              <button key={name} type="button" aria-pressed={programStatus === value} onClick={() => setProgramStatus(value)} className={`gov-btn ${programStatus === value ? 'gov-btn-primary' : 'gov-btn-secondary'}`}>{name} {value ? subsidyPrograms.filter((program) => program.status === value).length : subsidyPrograms.length}</button>)}</div>
+              <button key={name} type="button" aria-pressed={programStatus === value} onClick={() => setProgramStatus(value)} className={`gov-btn ${programStatus === value ? 'gov-btn-primary' : 'gov-btn-secondary'}`}>{name} {value ? subsidyPrograms.filter((program) => statusOf(program) === value).length : subsidyPrograms.length}</button>)}</div>
           </div>}
           {subsidyPrograms.length > 0 && !shownPrograms.length && <p className="text-sm">No program matches. Clear the search or choose All.</p>}
-          {shownPrograms.length > 0 && <div className="overflow-x-auto rounded-lg border border-gov-line bg-white"><table aria-label="Programs" className="w-full min-w-[820px] text-left text-sm">
+          {shownPrograms.length > 0 && <div className="overflow-x-auto rounded-lg border border-gov-line bg-white"><table aria-label="Programs" className="stack-table w-full min-w-[820px] text-left text-sm">
             <thead className="bg-slate-100"><tr>{['Program', 'Season and place', 'Release day', 'Farmers served', 'Status', ''].map((name) => <th key={name} scope="col" className="p-3">{name || <span className="sr-only">Action</span>}</th>)}</tr></thead>
             <tbody>{shownPrograms.map((program) => {
             const selected = selectedProgram?.id === program.id;
@@ -991,13 +997,13 @@ export const SubsidiesView: React.FC<{section:SubsidiesViewMode;onOpen:(tab:Port
             const warnings = known && !known.cash ? known.items.length ? [] : ['Add the approved items and rates before giving again'] : programWarnings(program, todayIso());
             const pick = () => { setSelectedProgramId(program.id); setSelectedTags([]); setConfirmDeleteProgramId(null); };
             return <tr key={program.id} onClick={pick} className={`cursor-pointer border-t border-gov-line align-top ${selected ? 'bg-gov-green-soft' : 'hover:bg-slate-50'}`}>
-              <td className="p-3"><button type="button" aria-pressed={selected} className="cursor-pointer text-left text-base font-bold text-gov-green underline">{program.title}</button><span className="block text-gov-muted">{program.itemDescription}{program.defaultQuantity && `, ${program.defaultQuantity}`}</span>
+              <td className="p-3"><button type="button" aria-pressed={selected} className="cursor-pointer text-left text-base font-bold text-gov-green underline">{program.title}</button><span className="block text-gov-muted">{[program.itemDescription, program.defaultQuantity].filter(Boolean).join(', ')}</span>
                 {program.showPublic && program.status !== 'Completed' && <span className="block font-semibold text-gov-green">Shown on the landing page</span>}{warnings.map((note) => <span key={note} className="mt-1 block text-amber-900">{note}</span>)}</td>
               <td className="p-3">{program.season}<span className="block text-gov-muted">{program.targetBarangay}</span></td>
-              <td className="p-3">{program.distributionDate ? releaseDay(program.distributionDate) : 'Not set'}{program.venue && <span className="block text-gov-muted">{program.venue}</span>}</td>
-              <td className="p-3"><strong className="tabular-nums">{given} of {all}</strong>{!known?.items.length && verify > 0 && <span className="block text-amber-900">{verify} to check first</span>}<span aria-hidden="true" className="mt-2 block h-2 w-28 rounded bg-slate-200"><span className="block h-2 rounded bg-gov-green" style={{ width: `${all ? Math.min(100, given / all * 100) : 0}%` }} /></span></td>
-              <td className="p-3"><span className={`inline-block whitespace-nowrap rounded px-2 py-1 font-semibold ${program.status === 'Active' ? 'bg-emerald-100 text-emerald-950' : 'bg-slate-100 text-slate-800'}`}>{known && !known.cash && known.items.length ? programLabel(known.status, known.reject_note) : program.status === 'Active' ? 'Open' : program.status === 'Completed' ? 'Finished' : 'Coming soon'}</span></td>
-              <td className="p-3 text-right"><button type="button" className="gov-btn gov-btn-primary" aria-label={`Prioritize farmers for ${program.title}`} onClick={(event) => { event.stopPropagation(); prioritize(program.id); }}>Prioritize</button></td></tr>;
+              <td data-label="Release day" className="p-3">{program.distributionDate ? releaseDay(program.distributionDate) : 'Not set'}{program.venue && <span className="block text-gov-muted">{program.venue}</span>}</td>
+              <td data-label="Farmers served" className="p-3"><strong className="tabular-nums">{given} of {all}</strong>{!known?.items.length && verify > 0 && <span className="block text-amber-900">{verify} to check first</span>}<span aria-hidden="true" className="mt-2 block h-2 w-28 rounded bg-slate-200"><span className="block h-2 rounded bg-gov-green" style={{ width: `${all ? Math.min(100, given / all * 100) : 0}%` }} /></span></td>
+              <td className="p-3"><span className={`inline-block whitespace-nowrap rounded px-2 py-1 font-semibold ${statusOf(program) === 'Active' ? 'bg-emerald-100 text-emerald-950' : 'bg-slate-100 text-slate-800'}`}>{known && !known.cash && known.items.length ? programLabel(known.status, known.reject_note) : program.status === 'Active' ? 'Open' : program.status === 'Completed' ? 'Finished' : 'Coming soon'}</span></td>
+              <td className="stack-action p-3 text-right"><button type="button" className="gov-btn gov-btn-primary" aria-label={`Prioritize farmers for ${program.title}`} onClick={(event) => { event.stopPropagation(); prioritize(program.id); }}>Prioritize</button></td></tr>;
           })}</tbody></table></div>}
           {selectedProgram && <div className="flex flex-wrap items-center gap-2.5">
             <h2 className="mr-2 text-lg font-bold">{selectedProgram.title}</h2>
@@ -1007,7 +1013,7 @@ export const SubsidiesView: React.FC<{section:SubsidiesViewMode;onOpen:(tab:Port
             <button type="button" onClick={handleExportCsv} className="gov-btn gov-btn-secondary"><Download className="h-4 w-4" /> Export CSV</button>
             {permissions.isCentralAdmin && <button type="button" onClick={() => openEditProgram(selectedProgram)} className="gov-btn gov-btn-secondary"><Pencil className="h-4 w-4" /> Edit program</button>}
             {permissions.isCentralAdmin && <button type="button" onClick={() => copyProgram(selectedProgram)} className="gov-btn gov-btn-secondary"><Copy className="h-4 w-4" /> Copy for a new season</button>}
-            {permissions.isCentralAdmin && (!managed || ['Active', 'Completed'].includes(managed.status)) && <button type="button" onClick={() => { const next = selectedProgram.status === 'Active' ? 'Completed' : 'Active'; void updateSubsidyProgram(selectedProgram.id, { status: next }).then((problem) => { showNotice(problem || (next === 'Active' ? `${selectedProgram.title} is open. Farmers can receive now.` : `${selectedProgram.title} is finished. No one can receive from it until you open it again.`)); return aid.reload(); }); }} className="gov-btn gov-btn-secondary"><CheckCircle2 className="h-4 w-4" /> {selectedProgram.status === 'Active' ? 'Mark as finished' : 'Open this program'}</button>}
+            {permissions.isCentralAdmin && (!managed || ['Active', 'Completed'].includes(managed.status)) && <button type="button" onClick={() => { const next = statusOf(selectedProgram) === 'Active' ? 'Completed' : 'Active'; void updateSubsidyProgram(selectedProgram.id, { status: next }).then((problem) => { showNotice(problem || (next === 'Active' ? `${selectedProgram.title} is open. Farmers can receive now.` : `${selectedProgram.title} is finished. No one can receive from it until you open it again.`)); return aid.reload(); }); }} className="gov-btn gov-btn-secondary"><CheckCircle2 className="h-4 w-4" /> {statusOf(selectedProgram) === 'Active' ? 'Mark as finished' : 'Open this program'}</button>}
             {permissions.isCentralAdmin && subsidyPrograms.length > 1 && claimedFarmers(selectedProgram.id) === 0 && (confirmDeleteProgramId === selectedProgram.id ?
               <span className="inline-flex flex-wrap items-center gap-2 text-sm">Delete {selectedProgram.title}?
                 <button type="button" className="gov-btn gov-btn-danger" onClick={() => { setConfirmDeleteProgramId(null); void deleteSubsidyProgram(selectedProgram.id).then((problem) => { showNotice(problem || `Removed "${selectedProgram.title}".`); return aid.reload(); }); }}>Yes, delete</button>
@@ -1316,7 +1322,7 @@ export const SubsidiesView: React.FC<{section:SubsidiesViewMode;onOpen:(tab:Port
             </div>
 
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[640px] border-collapse text-left text-sm">
+              <table className="stack-table w-full min-w-[640px] border-collapse text-left text-sm">
                 <thead className="bg-slate-100"><tr>{['Date', 'Farmer', 'What was given', 'Receipt', ''].map((name, index) => <th key={index} scope="col" className="p-3">{name || <span className="sr-only">Action</span>}</th>)}</tr></thead>
                 <tbody className="divide-y divide-slate-200 bg-white">
                   {filteredHistoryEntries.length === 0 ? <tr><td colSpan={5} className="py-10 text-center text-slate-600">No record matches. Clear the search, or add a past release.</td></tr> :
