@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
+import { PublicGuides } from '../components/PublicGuides';
+import { NoticeExtras, PublicNotices } from '../components/PublicNotices';
+import type { PublicNotice } from '../utils/notices';
 import { cardCode, showCode } from '../data/farmerCard';
 import { KINDS } from '../data/fieldReports';
 import type { ReportKind } from '../data/fieldReports';
@@ -12,7 +15,7 @@ import { supabaseClient } from '../utils/supabaseClient';
 import { smallPhoto } from '../utils/smallPhoto';
 
 interface Farm { id: string; name: string; label: string; barangay: string; area: number; variety: string | null; planted: string | null; water: string | null; lat: number | null; lng: number | null; rsbsa: string | null; farmer_verified: boolean; farm_verified: boolean; finished: boolean }
-interface Home { farms: Farm[]; assistance: { date: string | null; item: string | null; amount: string | null; season: string | null; receipt: string | null }[]; notices: { id: number; kind: string; title: string; body: string; source: string; valid_until: string | null; created_at: string; read: boolean }[]; reports: { id: string; kind: string; topic: string; notes: string; status: string; date: string; steps: { status: string; note: string; at: string }[] }[] }
+interface Home { farms: Farm[]; assistance: { date: string | null; item: string | null; amount: string | null; season: string | null; receipt: string | null }[]; notices: (Pick<PublicNotice, 'id' | 'kind' | 'title' | 'body' | 'source' | 'valid_until'> & Partial<PublicNotice> & { created_at: string; read: boolean })[]; reports: { id: string; kind: string; topic: string; notes: string; status: string; date: string; steps: { status: string; note: string; at: string }[] }[] }
 
 const KEY = 'silago_farmer_session';
 const read = (key: string) => { try { return sessionStorage.getItem(key) || ''; } catch { return ''; } };
@@ -66,10 +69,12 @@ export function FarmerPage() {
         <nav aria-label="My record" className="grid grid-cols-2 gap-2 sm:grid-cols-4">{tabs.map(([value, name]) => <button key={value} type="button" aria-pressed={part === value} className={`gov-btn min-h-12 justify-center text-base ${part === value ? 'gov-btn-primary' : 'gov-btn-secondary'}`} onClick={() => openPart(value)}>{t(name)}{value === 'notices' && unread > 0 && ` (${unread})`}</button>)}</nav>
         {part === 'farm' && home.farms.map((farm) => <FarmBox key={farm.id} farm={farm} t={t} language={language} />)}
         {part === 'farm' && <p>{t('Something wrong? Send a complaint under Report.')}</p>}
-        {part === 'notices' && <ul aria-label={t('Notices')} className="space-y-3">{!home.notices.length && <li>{t('No notice yet.')}</li>}{home.notices.map((notice) => <li key={notice.id} className="rounded-lg border border-gov-line bg-white p-4"><strong className="text-lg">{notice.title}</strong>{!notice.read && <span className="ml-2 rounded bg-amber-100 px-2 py-0.5 text-sm font-semibold text-amber-950">{t('New')}</span>}<p className="mt-1 whitespace-pre-wrap">{notice.body}</p><p className="mt-2 text-sm text-gov-muted">{day(notice.created_at)}{notice.source && `. ${t('From')}: ${notice.source}`}{notice.valid_until && `. ${t('Good until')} ${day(notice.valid_until)}`}</p></li>)}</ul>}
+        {part === 'notices' && <ul aria-label={t('Notices')} className="space-y-3">{!home.notices.length && <li>{t('No notice yet.')}</li>}{home.notices.map((notice) => <li key={notice.id} className="rounded-lg border border-gov-line bg-white p-4"><strong className="text-lg">{notice.title}</strong>{!notice.read && <span className="ml-2 rounded bg-amber-100 px-2 py-0.5 text-sm font-semibold text-amber-950">{t('New')}</span>}<p className="mt-1 whitespace-pre-wrap">{notice.body}</p><NoticeExtras notice={notice} language={language} /><p className="mt-2 text-sm text-gov-muted">{day(notice.created_at)}{notice.source && `. ${t('From')}: ${notice.source}`}{notice.valid_until && `. ${t('Good until')} ${day(notice.valid_until)}`}</p></li>)}</ul>}
         {part === 'assistance' && <section aria-label={t('Assistance')} className="rounded-lg border border-gov-line bg-white p-4">{!home.assistance.length ? <p>{t('No assistance is recorded yet.')}</p> : <ul className="divide-y divide-gov-line">{home.assistance.map((row, index) => <li key={index} className="py-3"><strong>{row.item || t('Assistance')}{row.amount && `, ${row.amount}`}</strong><span className="block text-sm text-gov-muted">{row.date ? day(row.date) : t('Not recorded')}{row.season && `, ${row.season}`}{row.receipt && `. ${t('Receipt')} ${row.receipt}`}</span></li>)}</ul>}<p className="mt-3 text-sm">{t('Tell the office if an item here was not received or the amount is wrong.')}</p></section>}
         {part === 'report' && <SendReport farms={home.farms} token={token} t={t} explain={explain} onSent={() => load(token)} reports={home.reports} />}
         <button type="button" className="gov-btn gov-btn-secondary min-h-11" onClick={signOut}>{t('Sign out')}</button></>}
+      {!token && <PublicNotices language={language} />}
+      <PublicGuides language={language} inPage />
       <p><a href="/" className="font-semibold text-gov-green underline">{t('Back to the main page')}</a></p></main></div>;
 }
 

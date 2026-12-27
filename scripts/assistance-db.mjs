@@ -17,7 +17,7 @@ create table public.system_settings(key text primary key, value jsonb, updated_a
 create publication supabase_realtime; grant usage on schema public, auth to anon, authenticated;`);
 await db.exec(readFileSync(new URL('../supabase_schema.sql', import.meta.url), 'utf8')).catch(() => db.exec('rollback'));
 export const skipped = [];
-for (const file of readdirSync(root).filter((name) => name.endsWith('.sql') && name < NEW).sort()) for (let left = 40; left; left--) try { await db.exec(readFileSync(new URL(file, root), 'utf8')); break; } catch (error) {
+for (const file of readdirSync(root).filter((name) => name.endsWith('.sql') && name < (process.env.UNTIL || NEW)).sort()) for (let left = 40; left; left--) try { await db.exec(readFileSync(new URL(file, root), 'utf8')); break; } catch (error) {
   await db.exec('rollback').catch(() => {});
   // The live farmers table has more columns than this small copy. Add them as they are asked for.
   const column = error.message.match(/column "(\w+)" of relation "(\w+)" does not exist/);
