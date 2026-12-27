@@ -22,7 +22,6 @@ import { GiveAssistance } from '../components/assistance/GiveAssistance';
 import { StockBatches } from '../components/assistance/StockBatches';
 import type { FarmParcel, PortalTab } from '../types';
 import { stockAlerts } from '../data/stockAlerts';
-import { setLowStock } from '../utils/fieldService';
 import { SupplyPlan } from '../components/SupplyPlan';
 import { saveCsv } from '../utils/download';
 import { PageHead } from './OfficeViews';
@@ -30,7 +29,7 @@ import { ACTIVE_SEASON, getParcelSeasonOptions } from '../data/seasonalProductio
 import { supabaseClient } from '../utils/supabaseClient';
 import {
   cancelDistribution, reverseRelease, DISTRIBUTION_QUEUE_EVENT, distributionQueueKey, loadDistribution, printOfficeDocument,
-  readDistributionQueue, submitDistribution, syncDistributionQueue
+  readDistributionQueue, submitDistribution, syncDistributionQueue, loadStock, setLowStock
 } from '../utils/officeDistribution';
 import type { DistributionDraft, DistributionEntry, StockItem } from '../utils/officeDistribution';
 
@@ -188,12 +187,11 @@ export function OfficeDistributionView({ onOpen, target, section = 'release' }: 
       if (failure) setError(failure);
       setQueue(readDistributionQueue(queueKey));
       const [entries, inventory, manual] = await Promise.all([
-        loadDistribution(), supabaseClient.from('registry_stock').select('*').order('item'), loadPriorityChanges()
+        loadDistribution(), loadStock(), loadPriorityChanges()
       ]);
       setChanges(manual); setLog(entries); setLoaded(true);
-      if (inventory.error) throw inventory.error;
-      setStock(inventory.data);
-      try { localStorage.setItem(queueKey + ':stock', JSON.stringify(inventory.data)); } catch {}
+      setStock(inventory);
+      try { localStorage.setItem(queueKey + ':stock', JSON.stringify(inventory)); } catch {}
       await aidReload();
     } catch (error) {
       setError(error?.message || 'The records could not be loaded. Check the connection and open this page again.');
@@ -212,10 +210,10 @@ export function OfficeDistributionView({ onOpen, target, section = 'release' }: 
       if ((event as CustomEvent<string>).detail !== queueKey) return;
       setQueue(readDistributionQueue(queueKey));
       if (!syncing.current) {
-        void Promise.all([loadDistribution(), supabaseClient.from('registry_stock').select('*').order('item')])
+        void Promise.all([loadDistribution(), loadStock()])
           .then(([entries, inventory]) => {
             setLog(entries);
-            if (inventory.data) setStock(inventory.data);
+            setStock(inventory);
           }).catch((error) => setError(error?.message || 'Unable to refresh the records.'));
       }
     };
@@ -328,7 +326,7 @@ export function OfficeDistributionView({ onOpen, target, section = 'release' }: 
   const alerts = (entry: StockItem) => stockAlerts(entry, log, new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Manila' }));
   const inventory = () => [['Item', 'Type', 'Unit', 'Delivered', 'Given out', 'Left', 'Note'], ...stock.map((entry) => [entry.item, entry.category, entry.unit, moved(entry, 'Restock'), moved(entry, 'Release'), entry.quantity, [alerts(entry).state, alerts(entry).expiring].filter(Boolean).join('. ')])];
   const changeLevel = async (entry: StockItem, value: string) => { setError(''); try { await setLowStock(entry, value === '' ? null : Number(value)); await sync(); } catch (reason) { setError((reason as Error).message); } };
-  const levelForm = (entry: StockItem) => <details className="mt-3 text-sm"><summary className="cursor-pointer font-semibold text-gov-green">Low stock warning{entry.low_at != null && `, at ${amountText(entry.low_at, entry.unit)}`}</summary><form className="mt-2 flex items-end gap-2" onSubmit={(event) => { event.preventDefault(); void changeLevel(entry, String(new FormData(event.currentTarget).get('level') || '')); }}><label className="text-sm">Warn me at {entry.unit}<input key={String(entry.low_at)} name="level" type="number" min="0" step="any" defaultValue={entry.low_at ?? ''} placeholder="Usual" aria-label={`Warn when this much ${entry.item} is left`} className="ml-2 w-20 rounded border border-gov-line-strong px-2 py-1" /></label><button className="cursor-pointer py-1 text-sm font-semibold text-gov-green underline">Save</button></form></details>;
+  const levelForm = (entry: StockItem) => <details className="mt-3 text-sm"><summary className="cursor-pointer font-semibold text-gov-green">Low stock warning{entry.low_at != null && `, at ${amountText(entry.low_at, entry.unit)}`}</summary><form className="mt-2 flex items-end gap-2" onSubmit={(event) => { event.preventDefault(); void changeLevel(entry, String(new FormData(event.currentTarget).get('level') || '')); }}><label className="text-sm">Warn me at ({entry.unit})<input key={String(entry.low_at)} name="level" type="number" min="0" step="any" defaultValue={entry.low_at ?? ''} placeholder="Usual" aria-label={`Warn when this much ${entry.item} is left`} className="ml-2 w-20 rounded border border-gov-line-strong px-2 py-1" /></label><button className="cursor-pointer py-1 text-sm font-semibold text-gov-green underline">Save</button></form></details>;
   const printInventory = () => {
     try { printOfficeDocument({ title: 'Agricultural Assistance Inventory', sections: [{ title: `As of ${new Date().toLocaleDateString('en-PH', { dateStyle: 'long' })}`, rows: inventory() }], signatories: ['Counted by', 'Verified by', 'Noted by the Municipal Agriculturist'] }); }
     catch (error) { setError(error?.message || 'The inventory could not be printed.'); }

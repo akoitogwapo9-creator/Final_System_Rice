@@ -103,10 +103,6 @@ export async function decideList(program_id: string, decision: 'Approved' | 'Ret
   const { error } = await supabaseClient.from('registry_list_approvals').insert({ program_id, decision, note, farmers });
   if (error) throw plainError(error);
 }
-export async function setLowStock(item: { item: string; category: string; unit: string }, level: number | null) {
-  const { error } = await supabaseClient.rpc('set_low_stock', { stock_item: item.item, stock_category: item.category, stock_unit: item.unit, level });
-  if (error) throw plainError(error);
-}
 export async function issueCard(parcel: string): Promise<{ code: string; pin: string }> {
   const { data, error } = await supabaseClient.rpc('issue_farmer_card', { parcel });
   if (error) throw plainError(error);

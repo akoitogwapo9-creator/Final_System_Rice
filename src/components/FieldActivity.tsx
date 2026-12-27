@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { stockAlerts } from '../data/stockAlerts';
 import { newReportCount } from '../utils/fieldService';
+import { loadStock, withDeliveryDetails } from '../utils/officeDistribution';
 import { supabaseClient } from '../utils/supabaseClient';
 import { harvestBoard, inputTotals, latestUpdates } from '../data/farmPlan';
 import { getParcelSeasonOptions, getShortSeasonName, matchesSeasonFilter, seasonOrder, ACTIVE_SEASON } from '../data/seasonalProduction';
@@ -16,9 +17,9 @@ const link = 'text-left font-semibold text-emerald-800 hover:underline';
 /** Work waiting for the office, each linked to the page where it is done. */
 export function OfficeTasks({ parcels, programs, onNavigate }: { parcels: FarmParcel[]; programs: GovernmentSubsidyProgram[]; onNavigate: (tab: PortalTab) => void }) {
   const [desk, setDesk] = useState({ reports: 0, stock: 0 });
-  useEffect(() => { let active = true; void Promise.all([newReportCount(), supabaseClient.from('registry_stock').select('*'), supabaseClient.from('registry_distribution').select('*').eq('entry_type', 'Restock').limit(1000)]).then(([reports, stock, log]) => { if (!active) return;
+  useEffect(() => { let active = true; void Promise.all([newReportCount(), loadStock(), supabaseClient.from('registry_distribution').select('*').eq('entry_type', 'Restock').limit(1000).then(({ data }) => withDeliveryDetails(data || []))]).then(([reports, stock, log]) => { if (!active) return;
     const today = new Date(Date.now() + 28800000).toISOString().slice(0, 10);
-    setDesk({ reports, stock: (stock.data || []).filter((item) => { const alert = stockAlerts(item, log.data || [], today); return alert.state || alert.expiring; }).length }); }).catch(() => {}); return () => { active = false; }; }, []);
+    setDesk({ reports, stock: stock.filter((item) => { const alert = stockAlerts(item, log, today); return alert.state || alert.expiring; }).length }); }).catch(() => {}); return () => { active = false; }; }, []);
   const tasks = useMemo(() => {
     const active = parcels.filter((parcel) => !parcel.isArchived);
     return [

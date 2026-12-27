@@ -2,7 +2,7 @@ import { supabaseClient } from './supabaseClient';
 
 /* Records kept in system_settings, one row each, while their own table is not in the database.
    The database lets only the Central Admin write there, and only signed-in staff read it. */
-const PREFIX = { registry_notices: 'silago_notice:', registry_guides: 'silago_guide:', registry_reports: 'silago_report:', report_photo: 'silago_report_photo:', deleted_entry: 'silago_deleted_entry:', registry_priority_changes: 'silago_priority_change:', registry_analyses: 'silago_analysis:' } as const;
+const PREFIX = { registry_notices: 'silago_notice:', registry_guides: 'silago_guide:', registry_reports: 'silago_report:', report_photo: 'silago_report_photo:', deleted_entry: 'silago_deleted_entry:', registry_priority_changes: 'silago_priority_change:', registry_analyses: 'silago_analysis:', delivery_details: 'silago_delivery:', low_stock: 'silago_low_stock:' } as const;
 export type StoredKind = keyof typeof PREFIX;
 export const absent = (code?: string) => ['PGRST205', '42P01', 'PGRST202', '42883', 'PGRST204', '42703'].includes(code || '');
 /** Ids made here start with s-, so a record is always changed where it was saved. */

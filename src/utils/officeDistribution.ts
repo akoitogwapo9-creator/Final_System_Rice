@@ -38,8 +38,34 @@ export interface DistributionEntry extends DistributionDraft {
 /** A deleted record while the database cannot delete it. Its row stays there. A release goes back to the stock as the entry `return_id`. */
 type KeptDeletion = CancelledEntry & { return_id: string | null; done: boolean };
 
+/** Supplier, batch and expiry of a delivery, kept beside it while the ledger has no columns for them. */
+type DeliveryDetails = Pick<DistributionDraft, 'id' | 'supplier' | 'batch_no' | 'expires_on' | 'brand' | 'nutrients'>;
+
+export async function withDeliveryDetails<T extends { id: string }>(entries: T[]): Promise<T[]> {
+  const kept = new Map((await listStored<DeliveryDetails>('delivery_details')).map((row) => [row.id, row]));
+  return kept.size ? entries.map((entry) => ({ ...entry, ...kept.get(entry.id) })) : entries;
+}
+
+type LowLevel = Pick<StockItem, 'item' | 'category' | 'unit' | 'low_at'>;
+const stockKey = (item: Omit<LowLevel, 'low_at'>) => `${item.category}|${item.unit}|${item.item}`;
+
+/** The stock with its low stock levels. A level is kept in the settings while the stock table has no column for it. */
+export async function loadStock(): Promise<StockItem[]> {
+  const { data, error } = await supabaseClient.from('registry_stock').select('*').order('item');
+  if (error) throw error;
+  if (!data.length || 'low_at' in data[0]) return data;
+  const levels = new Map((await listStored<LowLevel>('low_stock')).map((row) => [stockKey(row), row.low_at]));
+  return data.map((row) => ({ ...row, low_at: levels.get(stockKey(row)) ?? null }));
+}
+
+export async function setLowStock({ item, category, unit }: Omit<LowLevel, 'low_at'>, level: number | null) {
+  const { error } = await supabaseClient.rpc('set_low_stock', { stock_item: item, stock_category: category, stock_unit: unit, level });
+  if (absent(error?.code)) return putStored('low_stock', stockKey({ item, category, unit }), { item, category, unit, low_at: level });
+  if (error) throw new Error(error.message || 'The level was not saved. Check the internet, then try again.');
+}
+
 export async function loadDistribution(releasesOnly = false): Promise<DistributionEntry[]> {
-  const [entries, deleted] = await Promise.all([ledgerRows(releasesOnly), listStored<KeptDeletion>('deleted_entry')]);
+  const [entries, deleted] = await Promise.all([releasesOnly ? ledgerRows(true) : ledgerRows(false).then(withDeliveryDetails), listStored<KeptDeletion>('deleted_entry')]);
   // The release and the entry that returned it are both left out, so the list and the stock still agree.
   const gone = new Set(deleted.filter((row) => row.done).flatMap((row) => [row.id, row.return_id]));
   return gone.size ? entries.filter((entry) => !gone.has(entry.id)) : entries;
@@ -107,7 +133,12 @@ export async function submitDistribution(entry: DistributionDraft) {
     const { repeat_approved: _approved, ...rest } = entry;
     ({ error } = await supabaseClient.from('registry_distribution').insert(rest));
   }
-  if (entry.entry_type === 'Restock' && (error?.code === 'PGRST204' || error?.code === '42703')) throw new Error('Supplier, batch and expiry are not turned on yet. Run the newest SUPABASE_UPDATE.sql once, or clear those boxes and save again.');
+  if (entry.entry_type === 'Restock' && absent(error?.code)) {
+    // The details go first, so a delivery is never in the stock without the expiry that was typed. Trying again writes the same row.
+    const { supplier, batch_no, expires_on, brand, nutrients, ...rest } = entry;
+    await putStored('delivery_details', entry.id, { id: entry.id, supplier, batch_no, expires_on, brand, nutrients } satisfies DeliveryDetails);
+    ({ error } = await supabaseClient.from('registry_distribution').insert(rest));
+  }
   if (error?.code === '23505') {
     const existing = await supabaseClient.from('registry_distribution').select('id').eq('id', entry.id).maybeSingle();
     if (existing.data) return;
