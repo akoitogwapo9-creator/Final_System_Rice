@@ -1,6 +1,7 @@
 import { DEFAULT_ASSISTANCE_INTRO, DEFAULT_ASSISTANCE_STEPS, DEFAULT_PRIORITY_NOTE } from '../data/landingContent';
 import {StaffSecurity,pendingFactor} from '../components/StaffSecurity';
 import { changeStaffPassword } from '../utils/staffAccounts';
+import { publishPosts } from '../utils/publicPosts';
 import { distributionQueueKey, readDistributionQueue, syncDistributionQueue } from '../utils/officeDistribution';
 import { boundaryKey, farmerKey, farmLabel } from '../data/officeRegistry';
 import { RegistryPreferences, REGISTRY_PREFERENCES_KEY, normalizeRegistryPreferences, readRegistryPreferences } from '../data/registryPreferences';
@@ -1873,6 +1874,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode; syncPortalNaviga
     void queueAdminSetting('silago_landing_page_config', updated);
   };
 
+  // Open programs and laws reach visitors when they are saved, and after sign-in if an earlier try failed.
+  const showOnPublicPage = useRef(() => {});
+  showOnPublicPage.current = () => { if (currentUser?.role === 'Central Admin' && navigator.onLine) void publishPosts(updateLandingPageConfig, flushAdminSettings).catch(() => {}); };
+  useEffect(() => { const timer = window.setTimeout(() => showOnPublicPage.current(), 8000); return () => window.clearTimeout(timer); }, [currentUser?.id, currentUser?.role]);
+
   const resetLandingPageConfig = () => {
     if (currentUser?.role !== 'Central Admin') return;
     setLandingPageConfigState(DEFAULT_LANDING_PAGE_CONFIG);
@@ -1900,7 +1906,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode; syncPortalNaviga
     try {
       localStorage.setItem('silago_legal_decrees', JSON.stringify(next));
     } catch {}
-    supabaseDb.setSetting('silago_legal_decrees', next);
+    void supabaseDb.setSetting('silago_legal_decrees', next).then(() => showOnPublicPage.current());
   };
 
   const addLegalDecree = (decree: Omit<LegalDecree, 'id'>) => {
@@ -1972,7 +1978,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode; syncPortalNaviga
     try {
       localStorage.setItem('silago_subsidy_programs', JSON.stringify(next));
     } catch {}
-    supabaseDb.setSetting('silago_subsidy_programs', next);
+    void supabaseDb.setSetting('silago_subsidy_programs', next).then(() => showOnPublicPage.current());
   };
 
   const persistSubsidyClaims = (next: SubsidyClaimRecord[]) => {

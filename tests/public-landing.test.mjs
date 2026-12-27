@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { carryLanding, differentParts, oldDatabase, publishedLanding } from '../src/data/publicLanding.ts';
+import { carryLanding, differentParts, oldDatabase, publishedLanding, publicDecreeRows, publicProgramRows } from '../src/data/publicLanding.ts';
 import { landingPhotos, landingVideos, photoUrl } from '../src/data/landingContent.ts';
 
 const defaults = { heroHeadline: 'Start', footerHoursTitle: 'HOURS', mandateCards: [{ id: '1', tag: '', title: 'Card', description: '' }] };
@@ -35,4 +35,13 @@ test('only small JPEG pictures and secure links are photos', () => {
   for (const bad of ['data:image/svg+xml;base64,AAAA', 'data:text/html;base64,AAAA', photo + '" onerror="x', 'data:image/jpeg;base64,' + 'A'.repeat(300000), 'http://a.test/x.jpg']) assert.equal(photoUrl(bad), '');
   assert.equal(landingPhotos([{ url: photo }]).length, 1);
   assert.equal(landingVideos([{ url: photo }]).length, 0);
+});
+
+test('visitors get only the programs and laws that the office shows', () => {
+  const program = { id: 'P1', title: 'Sample seed', itemDescription: 'Rc 222', defaultQuantity: '1 bag', status: 'Active', showPublic: true, rules: { needApproval: true }, notes: 'Office only' };
+  const shown = publicProgramRows([program, { ...program, showPublic: false }, { ...program, status: 'Completed' }, { ...program, showPublic: 'true' }, null]);
+  assert.equal(shown.length, 1); assert.deepEqual([shown[0].title, shown[0].item, shown[0].venue], ['Sample seed', 'Rc 222', null]);
+  assert.ok(!/Office only|needApproval|P1/.test(JSON.stringify(shown)));
+  assert.equal(publicDecreeRows(undefined), undefined);
+  assert.deepEqual(publicDecreeRows([{ id: 'a', title: 'Law', category: 'Archive' }, { id: 'b', title: 'Law two', category: 'Ordinance', draft: 'x' }]).map((law) => [law.id, 'draft' in law]), [['b', false]]);
 });

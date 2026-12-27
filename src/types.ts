@@ -391,6 +391,9 @@ export interface LandingPageConfig {
   /** Published notices and guides kept with the page while their own tables are not in the database. */
   officeNotices?: import('./utils/notices').PublicNotice[];
   officeGuides?: import('./data/guides').Guide[];
+  /** Programs and laws for visitors, carried here while the public page function does not send them. */
+  officePrograms?: unknown[];
+  officeDecrees?: unknown[];
   sections?: import('./data/landingContent').LandingSections;
   sectionOrder?: import('./data/landingContent').LandingBlock[];
   assistanceIntro?: string;

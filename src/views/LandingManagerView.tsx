@@ -287,8 +287,8 @@ export function LandingManagerView({ part, onPart, onOpen, onOpenSettings }: { p
   };
 
   const published = useDeferredValue(useMemo<Published>(() => ({ revision: 'preview', landing: { ...saved.landing, ...pending.landing }, contact: { ...saved.contact, ...pending.contact }, preferences: { ...saved.preferences, ...pending.preferences },
-    branding: municipalBranding, zones: barangayProfiles, decrees: old ? undefined : legalDecrees,
-    programs: old ? undefined : subsidyPrograms.filter((program) => program.showPublic && program.status !== 'Completed').map((program) => ({ title: program.title, item: program.itemDescription, amount: program.defaultQuantity, season: program.season,
+    branding: municipalBranding, zones: barangayProfiles, decrees: legalDecrees,
+    programs: subsidyPrograms.filter((program) => program.showPublic && program.status !== 'Completed').map((program) => ({ title: program.title, item: program.itemDescription, amount: program.defaultQuantity, season: program.season,
       barangay: program.targetBarangay, date: program.distributionDate, venue: program.venue, bring: program.bring, status: program.status })) }), [old, saved, pending, municipalBranding, barangayProfiles, legalDecrees, subsidyPrograms]));
 
   const at = isBlock(part) ? order.indexOf(part) : -1;
@@ -307,7 +307,7 @@ export function LandingManagerView({ part, onPart, onOpen, onOpenSettings }: { p
       </div>
     </header>
     {!busy && different.length > 0 && <p role="status" className="rounded-md bg-amber-100 p-3 text-sm text-amber-950"><strong>Farmers still see the old version of:</strong> {different.map(partName).join(', ')}. Click Publish changes to show what is here.</p>}
-    {old && <p className="rounded-md bg-slate-100 p-3 text-sm text-slate-900">Your text, photos and videos reach the public page. Open programs, office laws, planted varieties and the received counts do not show there yet. To tell farmers about a program now, write it as a notice in Notices and Guides.</p>}
+    {old && <p className="rounded-md bg-slate-100 p-3 text-sm text-slate-900">Your text, photos and videos reach the public page. So do the open programs and office laws. Only the planted varieties and the received counts do not show there yet.</p>}
 
     {!wide && <div className="space-y-3">
       <label className={label}>Section to edit<select className={input} value={part} onChange={(event) => { onPart(event.target.value as LandingPart); }}>{list.map((id) => <option key={id} value={id}>{SECTIONS[id][0]}{shown(id) ? '' : ' (hidden)'}{edited(id) ? ' (edited)' : ''}</option>)}</select></label>

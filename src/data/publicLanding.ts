@@ -4,7 +4,7 @@ import { photoView } from './photoView.ts';
 import { blockOrder, landingBoard, LANDING_SECTIONS, landingPhotos, landingSteps, landingVideos, photoUrl, showsSection } from './landingContent.ts';
 
 /** Public content that no version of the database function names. It always travels in the unused field described below. */
-const NEWEST_KEYS = ['board', 'aboutView', 'heroView', 'officeNotices', 'officeGuides'] as const satisfies readonly (keyof LandingPageConfig)[];
+const NEWEST_KEYS = ['board', 'aboutView', 'heroView', 'officeNotices', 'officeGuides', 'officePrograms', 'officeDecrees'] as const satisfies readonly (keyof LandingPageConfig)[];
 /** Public content that the first version of the database function leaves out. */
 const LATER_KEYS = ['announcements', 'sections', 'sectionOrder', 'assistanceIntro', 'assistanceSteps', 'priorityNote', 'mandateCards', 'aboutTitle', 'aboutText', 'aboutImage',
   'galleryTitle', 'galleryText', 'gallery', 'videosTitle', 'videosText', 'videos', 'coverageTitle', 'footerOfficeAddress', 'footerCopyright', ...NEWEST_KEYS] as const satisfies readonly (keyof LandingPageConfig)[];
@@ -27,6 +27,16 @@ export function publishedLanding(data: Answer): Landing {
   const keys = oldDatabase(data) ? LATER_KEYS : NEWEST_KEYS.filter((key) => !(key in landing));
   return { ...landing, ...Object.fromEntries((keys as readonly string[]).filter((key) => key in carried).map((key) => [key, carried[key]])) };
 }
+
+type Row = Record<string, unknown>;
+const rows = (value: unknown) => (Array.isArray(value) ? value : []).filter((row): row is Row => !!row && typeof row === 'object');
+const pick = (row: Row, names: readonly (readonly [string, string])[]) => Object.fromEntries(names.map(([to, from]) => [to, row[from] ?? null]));
+/** The same choice and the same fields as the newest database function: only programs that the office ticked for the public. */
+export const publicProgramRows = (value: unknown) => rows(value).filter((row) => row.showPublic === true && ['Active', 'Upcoming'].includes(String(row.status)))
+  .map((row) => pick(row, [['title', 'title'], ['item', 'itemDescription'], ['amount', 'defaultQuantity'], ['season', 'season'], ['barangay', 'targetBarangay'], ['date', 'distributionDate'], ['venue', 'venue'], ['bring', 'bring'], ['status', 'status']]));
+/** Undefined when the office never saved its own list, so the standard list stays. */
+export const publicDecreeRows = (value: unknown) => Array.isArray(value) ? rows(value).filter((row) => row.category !== 'Archive')
+  .map((row) => pick(row, ['id', 'number', 'title', 'category', 'dateEnacted', 'summary', 'text'].map((name) => [name, name] as const))) : undefined;
 
 const line = (value: unknown) => typeof value === 'string' ? value.trim() : value ?? '';
 

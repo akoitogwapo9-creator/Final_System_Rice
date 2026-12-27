@@ -100,8 +100,9 @@ export const LandingPage: React.FC<LandingPageProps> = ({
   const landingPageConfig={...DEFAULT_LANDING_PAGE_CONFIG,...publishedLanding(published)};
   const show=(id:LandingSection)=>showsSection(landingPageConfig.sections,id);
   const hasPhotos=show('gallery') && landingPhotos(landingPageConfig.gallery).length>0;
-  const showPrograms=show('programs') && publicPrograms(published.programs).length>0;
-  const legalDecrees=useMemo(()=>publicDecrees(published.decrees),[published.decrees]);
+  const programs=published.programs ?? landingPageConfig.officePrograms, decrees=published.decrees ?? landingPageConfig.officeDecrees;
+  const showPrograms=show('programs') && publicPrograms(programs).length>0;
+  const legalDecrees=useMemo(()=>publicDecrees(decrees),[decrees]);
   const registryPreferences={...DEFAULT_REGISTRY_PREFERENCES,...published.preferences};
   const municipalBranding={...DEFAULT_MUNICIPAL_BRANDING,...published.branding};
   const officeContactInfo=officeFields(published.contact ?? (published.revision?DEFAULT_OFFICE_CONTACT_INFO:{}));
@@ -151,7 +152,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
 
   // Each part of the page. The office sets the order.
   const blocks: Record<LandingBlock, React.ReactNode> = {
-    programs: showPrograms && <OpenPrograms value={published.programs} language={language} />,
+    programs: showPrograms && <OpenPrograms value={programs} language={language} />,
     advice: show('advice') && <FarmerAdvice language={language} />,
     varieties: show('varieties') && <PopularRice language={language} />,
     board: <><FarmerBoard language={language} sections={landingPageConfig.sections} board={landingPageConfig.board} /><PublicGuides language={language} /></>,

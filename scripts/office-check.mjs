@@ -92,7 +92,7 @@ function answer(request) {
     const decrees = settings.silago_legal_decrees?.filter(law => law.category !== 'Archive') ?? null, contact = settings.silago_office_contact_info, preferences = settings.silago_registry_preferences_v1 || {}, branding = settings.silago_municipal_branding || {};
     const revision = JSON.stringify([landing, programs, decrees, contact, preferences, branding]);
     if (oldDatabase) return { json: request.postDataJSON()?.previous === revision ? null : { revision, contact, preferences, branding, landing: Object.fromEntries(['footerHoursTitle', 'heroHeadline', 'heroDescription', 'heroBgImageUrl', 'heroBgColor', 'heroBgOpacity', 'heroBgBlur', 'heroBgOverlayOpacity', 'publicLogos'].filter(key => key in landing).map(key => [key, landing[key]])) } };
-    return { json: request.postDataJSON()?.previous === revision ? null : { revision, version: 4, landing: Object.fromEntries(Object.entries(landing).filter(([key]) => !['board', 'aboutView', 'heroView', 'officeNotices', 'officeGuides'].includes(key))), programs, decrees, contact, preferences, branding } };
+    return { json: request.postDataJSON()?.previous === revision ? null : { revision, version: 4, landing: Object.fromEntries(Object.entries(landing).filter(([key]) => !['board', 'aboutView', 'heroView', 'officeNotices', 'officeGuides', 'officePrograms', 'officeDecrees'].includes(key))), programs, decrees, contact, preferences, branding } };
   }
   if (name === 'cancel_distribution') {
     if (!cancelReady) return { status: 404, json: { code: 'PGRST202', message: 'Could not find the function' } };
