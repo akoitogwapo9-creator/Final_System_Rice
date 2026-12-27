@@ -254,10 +254,10 @@ export const UnifiedSidebarNav: React.FC<UnifiedSidebarNavProps> = ({
   // Expanded formal office sidebar navigation
   return (
     <div className="flex-1 overflow-y-auto sidebar-scroll space-y-3 px-4 py-4">
+      {header}
       <label className="sidebar-tile flex items-center gap-2 px-3"><Search className="h-4 w-4 shrink-0 opacity-70" />
         <input type="search" aria-label="Find a page" placeholder="Find a page..." value={navSearchQuery} onChange={(event) => setNavSearchQuery(event.target.value)}
-          className="w-full min-w-0 bg-transparent py-3 text-sm outline-none placeholder:text-current placeholder:opacity-60" /></label>
-      {header}
+          className="w-full min-w-0 bg-transparent py-2.5 text-sm outline-none placeholder:text-current placeholder:opacity-60" /></label>
       {menuGroups.map(group => {
         const toggle = isAuthenticated && group.title === 'More records' && !q && !inMore && <button type="button" aria-expanded={moreOpen} onClick={() => setMoreOpen(!moreOpen)} className="flex w-full cursor-pointer items-center justify-between rounded-[10px] px-3.5 py-2.5 text-[13px] font-semibold text-emerald-50 hover:bg-white/10"><span className="text-left">More<span className="block text-xs font-normal text-emerald-100/80">{isCentralAdmin ? 'Settings, accounts, activity and others' : 'Account, activity and others'}</span></span><ChevronDown className={`h-4 w-4 transition ${moreOpen ? 'rotate-180' : ''}`} /></button>;
         if (group.more && isAuthenticated && !showMore) return toggle ? <React.Fragment key={group.title}>{toggle}</React.Fragment> : null;

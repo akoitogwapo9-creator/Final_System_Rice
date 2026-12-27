@@ -10,7 +10,7 @@ const label = 'block text-sm font-semibold text-gov-ink';
 const input = 'mt-1 block w-full rounded border border-gov-line-strong bg-white px-3 py-2.5 text-sm font-normal text-gov-ink outline-none focus:border-gov-green focus:ring-1 focus:ring-gov-green disabled:bg-slate-100';
 
 /** The only page for a staff member's own details and password. */
-export function AccountView({ onSignOut }: { onSignOut: () => void }) {
+export function AccountView() {
   const { currentUser, adminProfile, updateCurrentUserProfile, updateCurrentUserPassword } = useApp();
   const isAdmin = currentUser?.role === 'Central Admin';
   const saved = { name: currentUser?.name || '', contactNumber: currentUser?.contactNumber || '', photoUrl: currentUser?.photoUrl || (isAdmin && adminProfile.photoUrl) || '',
@@ -58,7 +58,6 @@ export function AccountView({ onSignOut }: { onSignOut: () => void }) {
         <div className="min-w-0"><h1 className="break-words text-3xl font-extrabold tracking-tight">{form.name || 'My account'}</h1><p className="text-sm">{isAdmin ? 'Central Admin' : 'Local Farmer Technician'}, username {currentUser?.username}</p>
           {!isAdmin && barangays && <p className="text-sm text-gov-muted">Assigned to {barangays}</p>}</div>
       </div>
-      <button type="button" className="gov-btn gov-btn-secondary" onClick={onSignOut}>Sign out</button>
     </header>
     {notice && <p role={notice.bad ? 'alert' : 'status'} className={`rounded-lg border p-3 text-sm font-semibold ${notice.bad ? 'border-red-300 bg-red-50 text-red-900' : 'border-emerald-300 bg-emerald-50 text-emerald-950'}`}>{notice.text}</p>}
     <div className="grid items-start gap-5 lg:grid-cols-2">

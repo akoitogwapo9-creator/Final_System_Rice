@@ -255,6 +255,18 @@ try {
     const unhide = async name => { const fold = page.locator('aside').getByRole('button', { name: /^More/, expanded: false }); if (['Barangay Crop Health', 'Activity Log', 'Landing Page', 'Settings', 'User Accounts', 'Total User Rating', 'Registry Form Customization', 'Manage Barangay', 'Legal Decrees'].includes(name)) { const item = page.locator('aside').getByRole('button', { name: new RegExp('^' + name) }).first(); await fold.or(item).first().waitFor(); if (!await item.isVisible()) await fold.click(); } };
     const open = async name => { if (width < 1024) await page.getByTitle('Open Navigation Menu').click(); await unhide(name); await page.locator('aside').getByRole('button', { name: PARTS[name] ? /^Agricultural Assistance/ : name }).click();
       if (PARTS[name]) await page.getByRole('navigation', { name: 'Agricultural assistance' }).getByRole('button', { name: PARTS[name] }).click(); };
+    // The name, language and Sign out show once. Phones find the last two in the menu, and the page name on top.
+    if (width < 640) {
+      await page.locator('header.portal-topbar strong').filter({ hasText: 'Dashboard' }).filter({ visible: true }).waitFor();
+      await page.getByTitle('Open Navigation Menu').click();
+      const menu = page.locator('aside.portal-sidebar');
+      await menu.getByLabel('Menu language').selectOption('CEB'); assert.equal(await page.getByLabel('Menu language').inputValue(), 'CEB');
+      await menu.getByLabel('Menu language').selectOption('EN'); await menu.getByRole('button', { name: 'Sign out' }).waitFor();
+      await page.waitForTimeout(400); await shot('menu'); await menu.getByRole('button', { name: 'Close menu' }).click(); await page.waitForTimeout(400);
+    } else {
+      assert.equal(await page.getByRole('button', { name: /sign out/i }).count(), 1); assert.equal(await page.getByText('Sample Admin', { exact: true }).filter({ visible: true }).count(), 1);
+      await page.getByTitle('Collapse sidebar').click(); await page.waitForTimeout(400); await shot('menu-narrow'); await page.getByTitle('Expand sidebar').click(); await page.waitForTimeout(400); await shot('menu');
+    }
     // The map opens with the farms and asks no weather service in the background.
     const asked = [], note = request => asked.push(request.url());
     page.on('request', note);
