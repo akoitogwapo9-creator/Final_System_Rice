@@ -702,7 +702,7 @@ try {
     await fits('Requests');
     await shot('requests');
     await waiting.getByRole('button', { name: 'Give now' }).click();
-    await page.getByText('Not yet received', { exact: true }).first().waitFor();
+    await page.getByRole('status', { name: 'Can this farmer receive?' }).getByText('Can receive').waitFor();
     assert.equal(await page.getByLabel('Why this farmer?').inputValue(), 'Requested and not yet served');
     await page.getByLabel('Number on the signed receipt').fill('R-4');
     await page.getByRole('checkbox', { name: /signed the receipt/ }).check();

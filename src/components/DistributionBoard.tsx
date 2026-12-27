@@ -75,7 +75,7 @@ export function DistributionBoard({ programs, program, onProgram, parcels, stock
   const signers = queue.map((row, index) => ({ ...row, place: index + 1 })).filter((row) => !row.hold && !blocked(row.key) && (!barangay || row.parcel.barangay === barangay) && (!isAdmin || board.reach === null || row.place <= board.reach));
   const signingSheet = () => {
     try {
-      printOfficeDocument({ title: 'Release Day Signing Sheet', landscape: true, sections: [{ title: [program.title, program.season, barangay || 'All barangays', program.distributionDate && 'Release day ' + program.distributionDate, program.venue].filter(Boolean).join(', '),
+      printOfficeDocument({ title: 'Release Day Signing Sheet', landscape: true, sections: [{ title: [program.title, program.season, barangay || 'All barangays', program.distributionDate && 'Release day ' + dayText(program.distributionDate), program.venue].filter(Boolean).join(', '),
         rows: [['No.', 'Farmer', 'Barangay', 'Area (ha)', 'Amount', 'Receipt number', 'Date received', 'Signature'], ...signers.map((row, index) => [index + 1, row.parcel.raiserName, row.parcel.barangay, row.areaHa.toFixed(2), amount(row), '', '', ''])] }],
         signatories: ['Released by', 'Witnessed by', 'Approved by the Municipal Agriculturist'] });
     } catch (reason) { setError(reason instanceof Error ? reason.message : 'The sheet could not be printed.'); }
@@ -90,7 +90,7 @@ export function DistributionBoard({ programs, program, onProgram, parcels, stock
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
         <div className="space-y-4">
           <label className="block text-sm font-semibold">What are you giving?<select value={program.id} onChange={(event) => { onProgram(event.target.value); setShown([PAGE, PAGE]); }} className={field}>{programs.map((item) => <option key={item.id} value={item.id}>{item.title}, {item.season}</option>)}</select></label>
-          {(program.distributionDate || program.venue) && <p className="text-sm leading-relaxed"><strong>Release day:</strong> {[program.distributionDate, program.venue].filter(Boolean).join(', ')}</p>}
+          {(program.distributionDate || program.venue) && <p className="text-sm leading-relaxed"><strong>Release day:</strong> {[dayText(program.distributionDate), program.venue].filter(Boolean).join(', ')}</p>}
           <p className="text-sm leading-relaxed"><strong>In stock:</strong> {kinds.filter((item) => item.quantity > 0).map((item) => `${item.item}, ${item.quantity} ${item.unit}${item.quantity !== 1 && (item.unit === 'bag' || item.unit === 'pack') ? 's' : ''}`).join('; ') || 'nothing left'}.
             {isAdmin && board.reach !== null && waiting > 0 && (board.reach >= waiting ? ' Enough for every farmer still waiting.' : board.reach ? ` Enough for the next ${board.reach} ${board.reach === 1 ? 'farmer' : 'farmers'}.` : ' Not enough for the next farmer.')}</p>
         </div>

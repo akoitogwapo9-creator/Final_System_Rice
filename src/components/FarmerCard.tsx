@@ -2,14 +2,23 @@ import { useEffect, useRef, useState } from 'react';
 import qrcode from 'qrcode-generator';
 import { cardCode, cardLink, showCode } from '../data/farmerCard';
 import { farmerByCard, issueCard } from '../utils/fieldService';
+import { cardsInstalled } from '../utils/notices';
 import type { FarmParcel } from '../types';
 import { OfficeDialog } from './OfficeDialog';
 import { OFFICE_INPUT_CLASS } from './OfficeFormPrimitives';
 
 function draw(code: string) { const qr = qrcode(0, 'M'); qr.addData(cardLink(code, window.location.origin)); qr.make(); return qr; }
 
+/** True once the database can make and read farmer cards. Until then the card buttons stay hidden. */
+function useCards() {
+  const [cards, setCards] = useState(false);
+  useEffect(() => { let active = true; cardsInstalled().then((ready) => { if (active) setCards(ready); }).catch(() => {}); return () => { active = false; }; }, []);
+  return cards;
+}
+
 /** Makes and prints the farmer's card. The PIN is shown once. */
-export function FarmerCardButton({ parcel }: { parcel: FarmParcel }) {
+export function FarmerCardButton(props: { parcel: FarmParcel }) { return useCards() ? <CardMaker {...props} /> : null; }
+function CardMaker({ parcel }: { parcel: FarmParcel }) {
   const [open, setOpen] = useState(false);
   const [card, setCard] = useState<{ code: string; pin: string } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -46,7 +55,8 @@ export function FarmerCardButton({ parcel }: { parcel: FarmParcel }) {
 }
 
 /** Finds a farmer from a card, by camera or by typing the number. */
-export function ScanCard({ parcels, onFound }: { parcels: FarmParcel[]; onFound: (parcel: FarmParcel) => void }) {
+export function ScanCard(props: { parcels: FarmParcel[]; onFound: (parcel: FarmParcel) => void }) { return useCards() ? <CardFinder {...props} /> : null; }
+function CardFinder({ parcels, onFound }: { parcels: FarmParcel[]; onFound: (parcel: FarmParcel) => void }) {
   const [open, setOpen] = useState(false);
   const [error, setError] = useState('');
   const [camera, setCamera] = useState('Starting the camera…');

@@ -1235,13 +1235,7 @@ export const SubsidiesView: React.FC<{section:SubsidiesViewMode;onOpen:(tab:Port
           {historyTable === 'log' && aid.data && <AssistanceLog data={aid.data} version={version} />}
           {historyTable === 'releases' && <OfficePanel title="All releases" subtitle={`${filteredHistoryEntries.length} of ${unifiedHistoryEntries.length} records`} noPadding>
             {/* History Filters */}
-            <div className="flex flex-wrap items-end gap-3 px-4 pt-3 text-sm">
-              <label className="font-semibold">Given from<input type="date" value={dateFrom} onChange={(event) => setDateFrom(event.target.value)} className={`${OFFICE_INPUT_CLASS} mt-1`} /></label>
-              <label className="font-semibold">Given until<input type="date" value={dateTo} onChange={(event) => setDateTo(event.target.value)} className={`${OFFICE_INPUT_CLASS} mt-1`} /></label>
-              {withoutReceipt > 0 && <button type="button" aria-pressed={noReceipt} className={'gov-btn ' + (noReceipt ? 'gov-btn-primary' : 'gov-btn-secondary')} onClick={() => setNoReceipt(!noReceipt)}>No receipt number ({withoutReceipt})</button>}
-              {(noReceipt || dateFrom || dateTo || searchQuery || historyTypeFilter !== 'All') && <button type="button" className="gov-btn gov-btn-secondary" onClick={() => { setDateFrom(''); setDateTo(''); setSearchQuery(''); setHistoryTypeFilter('All'); setNoReceipt(false); }}>Clear filters</button>}
-            </div>
-            <div className="px-4 py-3 border-b border-slate-200 bg-white flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
+            <div className="px-4 pt-4 bg-white flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
               <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 flex-1">
                 <div className="relative flex-1 max-w-md">
                   <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
@@ -1306,6 +1300,12 @@ export const SubsidiesView: React.FC<{section:SubsidiesViewMode;onOpen:(tab:Port
                   </select>
                 </div>
               </div>
+            </div>
+            <div className="flex flex-wrap items-end gap-3 border-b border-gov-line px-4 pb-4 pt-3 text-sm">
+              <label className="font-semibold">Given from<input type="date" value={dateFrom} onChange={(event) => setDateFrom(event.target.value)} className={`${OFFICE_INPUT_CLASS} mt-1`} /></label>
+              <label className="font-semibold">Given until<input type="date" value={dateTo} onChange={(event) => setDateTo(event.target.value)} className={`${OFFICE_INPUT_CLASS} mt-1`} /></label>
+              {withoutReceipt > 0 && <button type="button" aria-pressed={noReceipt} className={'gov-btn ' + (noReceipt ? 'gov-btn-primary' : 'gov-btn-secondary')} onClick={() => setNoReceipt(!noReceipt)}>No receipt number ({withoutReceipt})</button>}
+              {(noReceipt || dateFrom || dateTo || searchQuery || historyTypeFilter !== 'All') && <button type="button" className="gov-btn gov-btn-secondary" onClick={() => { setDateFrom(''); setDateTo(''); setSearchQuery(''); setHistoryTypeFilter('All'); setNoReceipt(false); }}>Clear filters</button>}
             </div>
 
             <div className="overflow-x-auto">

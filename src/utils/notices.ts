@@ -57,7 +57,7 @@ export async function deleteNotice(notice: { id: number | string; attachment_pat
 /** Notices for one farmer can be read only with a farmer card. */
 export async function cardsInstalled() {
   const { error } = await supabaseClient.rpc('farmer_by_card', { card: '-' });
-  return !['PGRST202', '42883'].includes(error?.code || '');
+  return !absent(error?.code);
 }
 
 export async function loadGuides(): Promise<Guide[]> {
