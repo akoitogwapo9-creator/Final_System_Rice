@@ -11,6 +11,7 @@ import { farmerKey, rsbsaReference } from '../data/officeRegistry';
 import { AidFarmersTable, DeletedRecords, DeleteRecord, FarmerAidDialog } from '../components/AidRecords';
 import { DuplicateAid } from '../components/DuplicateAid';
 import { AidGuide } from '../components/AidGuide';
+import { ActionMenu } from '../components/RecordMenus';
 import { AidPriority } from '../components/AidPriority';
 import { DistributionSummary } from '../components/DistributionSummary';
 import { distributionBoard } from '../data/distributionBoard';
@@ -55,6 +56,7 @@ import {
   RotateCcw,
   Search,
   Trash2,
+  Upload,
   Users,
   X
 } from 'lucide-react';
@@ -176,15 +178,6 @@ const releaseDay = (date: string) => {
   const day = new Date(date + 'T12:00:00');
   return Number.isNaN(day.getTime()) ? date : day.toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric' });
 };
-
-function ProgramSummary({ programs, served }: { programs: GovernmentSubsidyProgram[]; served: number }) {
-  const today = new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10);
-  const next = programs.filter((program) => program.status !== 'Completed' && program.distributionDate >= today).sort((a, b) => a.distributionDate.localeCompare(b.distributionDate))[0];
-  const cells = [['Open programs', programs.filter((program) => program.status === 'Active').length], ['Farmers served by open programs', served],
-    ['Next release day', next ? releaseDay(next.distributionDate) : 'None set'], ['Shown on the landing page', programs.filter((program) => program.showPublic && program.status !== 'Completed').length]];
-  return <dl className="grid grid-cols-2 gap-x-6 gap-y-4 rounded-lg border border-gov-line bg-white p-4 sm:p-5 lg:grid-cols-4">{cells.map(([name, value]) =>
-    <div key={name}><dt className="text-sm text-gov-muted">{name}</dt><dd className="mt-0.5 text-2xl font-extrabold tabular-nums">{value}</dd></div>)}</dl>;
-}
 
 const newSetup = (): ProgramSetup => ({ items: [emptyItem()], aidStatus: 'Draft', approvalRef: '', startsOn: '', endsOn: '', repeatNote: '', description: '' });
 
@@ -423,7 +416,7 @@ export const SubsidiesView: React.FC<{section:SubsidiesViewMode;onOpen:(tab:Port
   /** Any record at all, also from farmers who left the registry. Used only to protect a program from being deleted. */
   const claimedFarmers = (programId: string) => new Set(subsidyClaims.filter((claim) => claim.programId === programId && claim.claimed)
     .map((claim) => { const parcel = parcels.find((item) => item.tagNumber === claim.parcelTag); return parcel ? farmerKey(parcel) : claim.parcelTag; })).size;
-  const servedByOpen = useMemo(() => new Set(subsidyPrograms.filter((program) => program.status === 'Active').flatMap((program) => boards.get(program.id)!.rows.filter((row) => row.status === 'Received').map((row) => row.key))).size, [subsidyPrograms, boards]);
+
   /** The approved plan decides when there is one, so the button, the count and the label always agree. */
   const statusOf = (program: GovernmentSubsidyProgram): GovernmentSubsidyProgram['status'] => {
     const plan = aid.data?.programs.find((item) => item.id === program.id);
@@ -956,15 +949,12 @@ export const SubsidiesView: React.FC<{section:SubsidiesViewMode;onOpen:(tab:Port
         </div>
       )}
 
-      {viewMode === 'checklist' ? <PageHead part title="Programs" text="Plan each giveaway here: what, how much, when and where. Click a program to see who has received.">
+      {viewMode === 'checklist' ? <PageHead part title="Programs" text="Write what will be given, how much, when and where. Click a program to open it.">
         <button type="button" onClick={openCreateProgram} className="gov-btn gov-btn-primary"><Plus className="h-4 w-4" /> Add program</button></PageHead> :
       viewMode === 'priority' ? <PageHead part title="Who should receive first" text={managed ? 'Farmers with nothing yet come first. The MAO approves the list.' : 'The same rules score every farmer, and the MAO approves the list.'}>
         <button type="button" onClick={() => onOpen('aid_programs')} className="gov-btn gov-btn-secondary">Back to programs</button></PageHead> :
-      <PageHead part title="Who already received" text="See every farmer, what each one received, and who recorded it. Click a farmer to open the history.">
-        <button type="button" onClick={handleExportCsv} className="gov-btn gov-btn-secondary"><Download className="h-4 w-4" /> Export CSV</button>
-        <button type="button" onClick={() => void saveExcel('assistance-history', [['Date', 'Farmer', 'Barangay', 'Kind', 'Item', 'Quantity', 'Program', 'Receipt', 'Received by', 'Released by'], ...filteredHistoryEntries.map((entry) => [entry.dateGiven || '', entry.ownerName, entry.barangay, entry.inputType, entry.itemGiven, entry.quantityGiven, entry.programTitle, entry.slipOrVoucherNo || '', entry.recipientName || '', entry.releasedBy])]).catch((reason) => showNotice(reason.message))} disabled={!filteredHistoryEntries.length} className="gov-btn gov-btn-secondary">Export Excel</button>
-        <button type="button" onClick={printHistory} disabled={!filteredHistoryEntries.length} className="gov-btn gov-btn-secondary"><Printer className="h-4 w-4" /> Print report</button>
-        <button type="button" onClick={() => setImportOpen(true)} className="gov-btn gov-btn-secondary">Import past assistance</button>
+      <PageHead part title="Who already received" text="Click a farmer to see everything that farmer received.">
+        <ActionMenu label="Print and export" className="gov-btn gov-btn-secondary" groups={[{ items: [{ label: 'Export CSV', icon: Download, onSelect: handleExportCsv }, ...(filteredHistoryEntries.length ? [{ label: 'Export Excel', icon: Download, onSelect: () => void saveExcel('assistance-history', [['Date', 'Farmer', 'Barangay', 'Kind', 'Item', 'Quantity', 'Program', 'Receipt', 'Received by', 'Released by'], ...filteredHistoryEntries.map((entry) => [entry.dateGiven || '', entry.ownerName, entry.barangay, entry.inputType, entry.itemGiven, entry.quantityGiven, entry.programTitle, entry.slipOrVoucherNo || '', entry.recipientName || '', entry.releasedBy])]).catch((reason) => showNotice(reason.message)) }, { label: 'Print report', icon: Printer, onSelect: printHistory }] : []), { label: 'Import past assistance', icon: Upload, onSelect: () => setImportOpen(true) }] }]}>Print and export</ActionMenu>
         <button type="button" onClick={() => openLogPreviousGiveaway()} className="gov-btn gov-btn-primary"><Plus className="h-4 w-4" /> Add past release</button></PageHead>}
       <AidGuide managed={aid.ready} page={viewMode === 'checklist' ? 'aid_programs' : viewMode === 'priority' ? 'aid_priority' : 'aid_history'} isAdmin={permissions.isCentralAdmin} />
 
@@ -980,9 +970,8 @@ export const SubsidiesView: React.FC<{section:SubsidiesViewMode;onOpen:(tab:Port
                 {subsidyPrograms.map((program) => <option key={program.id} value={program.id}>{program.title}, {program.season}{program.status === 'Active' ? '' : ` (${program.status === 'Completed' ? 'finished' : 'coming soon'})`}</option>)}</select></label>} /> :
             <OfficePanel title="No program yet"><p className="text-sm">Set up a program first, then come back to see who to prioritize.</p></OfficePanel>) : <>
           {!subsidyPrograms.length && <OfficePanel title="No program yet"><p className="text-sm">Click Add program to set up the first giveaway.</p></OfficePanel>}
-          {subsidyPrograms.length > 0 && <ProgramSummary programs={subsidyPrograms} served={servedByOpen} />}
           <ApprovedAdvice parcels={parcels} onGive={(tag) => onRelease('', tag)} />
-          {subsidyPrograms.length > 0 && <div className="flex flex-wrap items-end gap-3">
+          {subsidyPrograms.length > 1 && <div className="flex flex-wrap items-end gap-3">
             <label className="w-full max-w-sm text-sm font-semibold">Find a program<input type="search" value={programQuery} onChange={(event) => setProgramQuery(event.target.value)} className={`${OFFICE_INPUT_CLASS} mt-1`} /></label>
             <div className="flex flex-wrap gap-2" role="group" aria-label="Filter programs by status">{([['', 'All'], ['Active', 'Open'], ['Upcoming', 'Coming soon'], ['Completed', 'Finished']] as const).map(([value, name]) =>
               <button key={name} type="button" aria-pressed={programStatus === value} onClick={() => setProgramStatus(value)} className={`gov-btn ${programStatus === value ? 'gov-btn-primary' : 'gov-btn-secondary'}`}>{name} {value ? subsidyPrograms.filter((program) => statusOf(program) === value).length : subsidyPrograms.length}</button>)}</div>
@@ -1008,17 +997,15 @@ export const SubsidiesView: React.FC<{section:SubsidiesViewMode;onOpen:(tab:Port
           {selectedProgram && <div className="flex flex-wrap items-center gap-2.5">
             <h2 className="mr-2 text-lg font-bold">{selectedProgram.title}</h2>
             {!managed && selectedProgram.status === 'Active' && selectedProgram.category !== 'Cash / Voucher' && <button type="button" onClick={() => onOpen('subsidies')} className="gov-btn gov-btn-primary">Give to farmers</button>}
-            <span aria-hidden="true" className="hidden h-8 w-px bg-gov-line-strong lg:block" />
-            <button type="button" onClick={() => setPrintModalOpen(true)} className="gov-btn gov-btn-secondary"><Printer className="h-4 w-4" /> Print official list</button>
-            <button type="button" onClick={handleExportCsv} className="gov-btn gov-btn-secondary"><Download className="h-4 w-4" /> Export CSV</button>
             {permissions.isCentralAdmin && <button type="button" onClick={() => openEditProgram(selectedProgram)} className="gov-btn gov-btn-secondary"><Pencil className="h-4 w-4" /> Edit program</button>}
-            {permissions.isCentralAdmin && <button type="button" onClick={() => copyProgram(selectedProgram)} className="gov-btn gov-btn-secondary"><Copy className="h-4 w-4" /> Copy for a new season</button>}
-            {permissions.isCentralAdmin && (!managed || ['Active', 'Completed'].includes(managed.status)) && <button type="button" onClick={() => { const next = statusOf(selectedProgram) === 'Active' ? 'Completed' : 'Active'; void updateSubsidyProgram(selectedProgram.id, { status: next }).then((problem) => { showNotice(problem || (next === 'Active' ? `${selectedProgram.title} is open. Farmers can receive now.` : `${selectedProgram.title} is finished. No one can receive from it until you open it again.`)); return aid.reload(); }); }} className="gov-btn gov-btn-secondary"><CheckCircle2 className="h-4 w-4" /> {statusOf(selectedProgram) === 'Active' ? 'Mark as finished' : 'Open this program'}</button>}
-            {permissions.isCentralAdmin && subsidyPrograms.length > 1 && claimedFarmers(selectedProgram.id) === 0 && (confirmDeleteProgramId === selectedProgram.id ?
+            <ActionMenu label="More for this program" className="gov-btn gov-btn-secondary" groups={[{ items: [{ label: 'Print official list', icon: Printer, onSelect: () => setPrintModalOpen(true) }, { label: 'Export CSV', icon: Download, onSelect: handleExportCsv },
+              ...(permissions.isCentralAdmin ? [{ label: 'Copy for a new season', icon: Copy, onSelect: () => copyProgram(selectedProgram) }] : []),
+              ...(permissions.isCentralAdmin && (!managed || ['Active', 'Completed'].includes(managed.status)) ? [{ label: statusOf(selectedProgram) === 'Active' ? 'Mark as finished' : 'Open this program', icon: CheckCircle2, onSelect: () => { const next = statusOf(selectedProgram) === 'Active' ? 'Completed' : 'Active'; void updateSubsidyProgram(selectedProgram.id, { status: next }).then((problem) => { showNotice(problem || (next === 'Active' ? `${selectedProgram.title} is open. Farmers can receive now.` : `${selectedProgram.title} is finished. No one can receive from it until you open it again.`)); return aid.reload(); }); } }] : []),
+              ...(permissions.isCentralAdmin && subsidyPrograms.length > 1 && claimedFarmers(selectedProgram.id) === 0 ? [{ label: 'Delete program', icon: Trash2, tone: 'text-red-700', onSelect: () => setConfirmDeleteProgramId(selectedProgram.id) }] : [])] }]}>More</ActionMenu>
+            {permissions.isCentralAdmin && subsidyPrograms.length > 1 && claimedFarmers(selectedProgram.id) === 0 && confirmDeleteProgramId === selectedProgram.id &&
               <span className="inline-flex flex-wrap items-center gap-2 text-sm">Delete {selectedProgram.title}?
                 <button type="button" className="gov-btn gov-btn-danger" onClick={() => { setConfirmDeleteProgramId(null); void deleteSubsidyProgram(selectedProgram.id).then((problem) => { showNotice(problem || `Removed "${selectedProgram.title}".`); return aid.reload(); }); }}>Yes, delete</button>
-                <button type="button" className="gov-btn gov-btn-secondary" onClick={() => setConfirmDeleteProgramId(null)}>Keep it</button></span> :
-              <button type="button" onClick={() => setConfirmDeleteProgramId(selectedProgram.id)} className="gov-btn gov-btn-danger"><Trash2 className="h-4 w-4" /> Delete program</button>)}
+                <button type="button" className="gov-btn gov-btn-secondary" onClick={() => setConfirmDeleteProgramId(null)}>Keep it</button></span>}
             {permissions.isCentralAdmin && claimedFarmers(selectedProgram.id) > 0 && <span className="text-sm text-gov-muted">Farmers already received from it, so it cannot be deleted. Mark it as finished instead.</span>}
           </div>}
 

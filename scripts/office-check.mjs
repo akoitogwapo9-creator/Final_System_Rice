@@ -429,7 +429,8 @@ try {
     await page.getByRole('button', { name: 'Give to farmers' }).click();
     await page.getByRole('heading', { name: 'Not yet received (229)' }).waitFor();
     await open('Assistance Programs');
-    assert.equal(await page.getByRole('button', { name: 'Delete program' }).count(), 0, 'A program with recipients can be deleted');
+    await page.getByRole('button', { name: 'More for this program' }).click(); await page.getByRole('menuitem', { name: 'Mark as finished' }).waitFor();
+    assert.equal(await page.getByRole('menuitem', { name: 'Delete program' }).count(), 0, 'A program with recipients can be deleted'); await page.keyboard.press('Escape');
     await fits('Programs');
     await page.waitForTimeout(400);
     await shot('programs');
@@ -437,7 +438,7 @@ try {
     await page.getByText('Certified seed assistance already gives seeds this season.', { exact: false }).waitFor();
     await page.getByRole('button', { name: 'Cancel' }).click();
     // A copy starts as a coming program and does not change the first one.
-    await page.getByRole('button', { name: 'Copy for a new season' }).click();
+    await page.getByRole('button', { name: 'More for this program' }).click(); await page.getByRole('menuitem', { name: 'Copy for a new season' }).click();
     const form = page.getByRole('dialog', { name: 'Add a program' });
     await form.getByLabel('Where will it be given?').fill('Barangay hall ' + width);
     await shot('program-form');
@@ -559,7 +560,7 @@ try {
     await page.getByText('Is every barangay getting its share?').click();
     await page.getByText('1 of 46 farmers, 2%').waitFor();
     await page.getByText('1 farmer received today.').waitFor();
-    await page.getByRole('button', { name: 'Print signing sheet (100)' }).click();
+    await page.getByRole('button', { name: 'Print lists' }).click(); await page.getByRole('menuitem', { name: 'Signing sheet (100)' }).click();
     assert.equal(await page.frameLocator('iframe[title="Release Day Signing Sheet"]').locator('tbody tr').count(), 100);
     await page.getByRole('combobox', { name: 'Barangay', exact: true }).selectOption('Tubod');
     assert.equal(await page.locator('ol li').filter({ hasText: 'Catmon' }).count(), 0);
@@ -587,7 +588,7 @@ try {
     await page.getByRole('heading', { name: 'Is the stock enough?' }).waitFor();
     await page.getByText('229 farmers waiting, needs 229 bags, 100 bags ready').waitFor();
     await page.getByText('Short by 129 bags').waitFor();
-    await page.getByRole('button', { name: 'Print inventory' }).click();
+    await page.getByRole('button', { name: 'Print and export' }).click(); await page.getByRole('menuitem', { name: 'Print inventory' }).click();
     await page.frameLocator('iframe[title="Agricultural Assistance Inventory"]').getByRole('cell', { name: 'CERTIFIED SEED' }).waitFor({ state: 'attached' });
     await page.getByRole('button', { name: 'See in and out' }).click();
     await page.getByRole('region', { name: 'Stock in and out' }).getByRole('button', { name: /SAMPLE002/ }).first().waitFor();

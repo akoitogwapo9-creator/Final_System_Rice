@@ -36,8 +36,8 @@ const COUNTED: Record<Page, { steps: string[]; fair: string }> = {
 export function AidGuide({ page, isAdmin, managed }: { page: Page; isAdmin: boolean; managed?: boolean }) {
   const guide = (managed ? COUNTED : GUIDES)[page];
   const steps = isAdmin ? guide.steps : page === 'aid_stock' ? ['Check that the item is still in stock before you visit farmers.', 'If it is running low, tell the MAO. Only the Central Admin adds deliveries.'] : guide.steps;
-  return <details className="rounded-lg border border-gov-line bg-white text-sm">
-    <summary className="cursor-pointer px-4 py-3 font-semibold text-gov-green">How to use this page</summary>
+  return <details className="!mt-3 text-sm open:rounded-lg open:border open:border-gov-line open:bg-white">
+    <summary className="w-fit cursor-pointer py-2 font-semibold text-gov-green [details[open]>&]:px-4">How to use this page</summary>
     <div className="grid gap-6 border-t border-gov-line p-4 sm:p-5 lg:grid-cols-[3fr_2fr]">
       <ul className="list-disc space-y-2 pl-5 leading-relaxed">{steps.map((step) => <li key={step}>{step}</li>)}</ul>
       <div><p className="font-semibold">How it stays fair and open</p><p className="mt-1 leading-relaxed">{guide.fair}</p></div>

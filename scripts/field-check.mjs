@@ -120,7 +120,7 @@ try {
     assert.equal(await page.evaluate(() => window.saved), undefined, 'Release saved without reviewing the duplicates');
     await page.getByRole('checkbox', { name: /owner and tenant are not both claiming/ }).check();
     await page.getByRole('checkbox', { name: /I approve giving this input again/ }).check();
-    if (process.env.SHOT_DIR) await page.getByRole('region', { name: 'Confirm the receipt' }).screenshot({ path: join(process.env.SHOT_DIR, `confirm-${width}.png`) });
+    if (process.env.SHOT_DIR) await page.getByRole('region', { name: 'Signed receipt' }).screenshot({ path: join(process.env.SHOT_DIR, `confirm-${width}.png`) });
     await confirm.click();
     await page.waitForFunction(() => window.saved);
     const saved = await page.evaluate(() => window.saved);

@@ -3,8 +3,8 @@ import type { PortalTab } from '../types';
 
 export const AID_TABS: PortalTab[] = ['subsidies', 'aid_programs', 'aid_priority', 'aid_stock', 'aid_history'];
 const TABS = [
-  { tab: 'subsidies', name: 'Give', text: 'Save who receives today', icon: HandHeart, admin: false },
-  { tab: 'aid_programs', name: 'Programs', text: 'What to give, and who goes first', icon: ClipboardList, admin: true },
+  { tab: 'subsidies', name: 'Give', text: 'Record who receives', icon: HandHeart, admin: false },
+  { tab: 'aid_programs', name: 'Programs', text: 'Plan what to give, and to whom', icon: ClipboardList, admin: true },
   { tab: 'aid_stock', name: 'Stock', text: 'What is left in the office', icon: Package, admin: false },
   { tab: 'aid_history', name: 'History', text: 'Who already received', icon: History, admin: true }
 ] as const;

@@ -7,6 +7,8 @@ import type { PriorityChange } from '../data/aidRules';
 import { aidRules } from '../data/aidRules';
 import { useListApproval } from '../utils/fieldService';
 import { ScanCard } from './FarmerCard';
+import { ActionMenu } from './RecordMenus';
+import { FileSignature, Printer } from 'lucide-react';
 import { farmerKey } from '../data/officeRegistry';
 import { amountText } from './DistributionSummary';
 import type { FarmParcel, GovernmentSubsidyProgram } from '../types';
@@ -86,17 +88,16 @@ export function DistributionBoard({ programs, program, onProgram, parcels, stock
         <div><p><strong className="text-4xl font-extrabold tabular-nums">{board.served}</strong> <span className="text-lg">of {board.farmers} farmers{isAdmin ? '' : ' in your barangays'} have received</span></p>
           {checks > 0 && <p className="mt-1 text-sm text-amber-900">{checks} more {checks === 1 ? 'needs' : 'need'} checking first.</p>}
           <div role="progressbar" aria-label="Farmers who have received" aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100} className="mt-3 h-3 overflow-hidden rounded bg-slate-200"><div className="h-full bg-gov-green" style={{ width: `${percent}%` }} /></div>
-          <p className="mt-2 text-sm">{givenToday ? `${givenToday} ${givenToday === 1 ? 'farmer' : 'farmers'} received today.` : 'No one has received today.'}</p>
-          <div className="mt-3 flex flex-wrap gap-2"><button type="button" className="gov-btn gov-btn-secondary" disabled={!signers.length} onClick={signingSheet}>Print signing sheet ({signers.length})</button>
-            <button type="button" className="gov-btn gov-btn-secondary" onClick={print}>Print the full list</button></div></div>
+          <p className="mt-2 text-sm">{givenToday ? `${givenToday} ${givenToday === 1 ? 'farmer' : 'farmers'} received today.` : 'No one has received today.'}</p></div>
       </div>
       {error && <p role="alert" className="mt-3 text-sm text-red-800">{error}</p>}
     </section>
 
     <section aria-label="Farmers" className="rounded-lg border border-gov-line bg-white p-4 sm:p-5">
-      <div className="grid gap-3 sm:grid-cols-[2fr_1fr]"><label className="block text-sm font-semibold">Find a farmer<input type="search" placeholder="Type a name or receipt number" value={search} onChange={(event) => setSearch(event.target.value)} className={field} /></label>
-        <label className="block text-sm font-semibold">Barangay<select value={barangay} onChange={(event) => { setBarangay(event.target.value); setShown([PAGE, PAGE]); }} className={field}><option value="">All barangays</option>{board.barangays.map((row) => <option key={row.name}>{row.name}</option>)}</select></label></div>
-      <div className="mt-3"><ScanCard parcels={parcels} onFound={(parcel) => onGive(farmerKey(parcel), parcel.tagNumber)} /></div>
+      <div className="flex flex-wrap items-end gap-3"><label className="block min-w-60 flex-[2] text-sm font-semibold">Find a farmer<input type="search" placeholder="Type a name or receipt number" value={search} onChange={(event) => setSearch(event.target.value)} className={field} /></label>
+        <label className="block min-w-40 flex-1 text-sm font-semibold">Barangay<select value={barangay} onChange={(event) => { setBarangay(event.target.value); setShown([PAGE, PAGE]); }} className={field}><option value="">All barangays</option>{board.barangays.map((row) => <option key={row.name}>{row.name}</option>)}</select></label>
+        <ScanCard parcels={parcels} onFound={(parcel) => onGive(farmerKey(parcel), parcel.tagNumber)} />
+        <ActionMenu label="Print lists" className="gov-btn gov-btn-secondary min-h-11" groups={[{ items: [...(signers.length ? [{ label: `Signing sheet (${signers.length})`, icon: FileSignature, onSelect: signingSheet }] : []), { label: 'Full list', icon: Printer, onSelect: print }] }]}>Print lists</ActionMenu></div>
       {!searching ? <div className="mt-4 flex flex-wrap gap-2" role="group" aria-label="Choose the list">{([['next', 'Not yet received', board.next.length], ['received', 'Already received', board.received.length]] as const).map(([value, name, count]) =>
         <button key={value} type="button" aria-pressed={view === value} className={`gov-btn min-h-11 ${view === value ? 'gov-btn-primary' : 'gov-btn-secondary'}`} onClick={() => setView(value)}>{name} ({count})</button>)}</div> :
         !next.length && !received.length && <p role="status" className="mt-4 text-sm">No farmer in this program matches. Check the spelling, or register the farmer first.</p>}
