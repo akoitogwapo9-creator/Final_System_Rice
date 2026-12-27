@@ -3,7 +3,7 @@ import { Language } from '../types';
 export const translations = {
   EN: {
     nav: {
-      dashboard: 'Executive Dashboard',
+      dashboard: 'Dashboard',
       lftDashboard: 'LFT Field Dashboard',
       map: 'GIS Rice Map',
       database: 'Rice Farm Records',
@@ -232,7 +232,7 @@ export const translations = {
   },
   CEB: {
     nav: {
-      dashboard: 'Pangulo nga Dashboard',
+      dashboard: 'Dashboard',
       lftDashboard: 'Dashboard sa LFT',
       map: 'Mapa sa Basakan',
       database: 'Talaan sa mga Basakan',

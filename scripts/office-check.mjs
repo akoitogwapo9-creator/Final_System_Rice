@@ -252,7 +252,7 @@ try {
     await page.getByRole('heading', { name: 'What do you want to do?' }).waitFor();
     const releasesBefore = writes.filter(row => row.name === 'registry_distribution').length;
     // Pages used now and then are under More.
-    const unhide = async name => { const fold = page.locator('aside').getByRole('button', { name: /^More/, expanded: false }); if (['Barangay Crop Health', 'Activity Log', 'Landing Page', 'Settings'].includes(name)) { const item = page.locator('aside').getByRole('button', { name: new RegExp('^' + name) }).first(); await fold.or(item).first().waitFor(); if (!await item.isVisible()) await fold.click(); } };
+    const unhide = async name => { const fold = page.locator('aside').getByRole('button', { name: /^More/, expanded: false }); if (['Barangay Crop Health', 'Activity Log', 'Landing Page', 'Settings', 'User Accounts', 'Total User Rating', 'Registry Form Customization', 'Manage Barangay', 'Legal Decrees'].includes(name)) { const item = page.locator('aside').getByRole('button', { name: new RegExp('^' + name) }).first(); await fold.or(item).first().waitFor(); if (!await item.isVisible()) await fold.click(); } };
     const open = async name => { if (width < 1024) await page.getByTitle('Open Navigation Menu').click(); await unhide(name); await page.locator('aside').getByRole('button', { name: PARTS[name] ? /^Agricultural Assistance/ : name }).click();
       if (PARTS[name]) await page.getByRole('navigation', { name: 'Agricultural assistance' }).getByRole('button', { name: PARTS[name] }).click(); };
     // The map opens with the farms and asks no weather service in the background.
@@ -549,6 +549,7 @@ try {
     await page.getByLabel('Find a farmer').fill('farmer sample001');
     await page.getByRole('button', { name: 'Check and give' }).click();
     await page.getByText('Received in the last 6 months').waitFor();
+    await page.getByLabel('Can this farmer receive?').getByText('Check first').waitFor();
     await page.getByText(/Already received Certified seed on/).waitFor();
     await page.getByRole('checkbox', { name: /I approve giving this input again/ }).waitFor();
     await fits('Distribution');
@@ -559,6 +560,12 @@ try {
     await page.getByRole('button', { name: 'Already received (1)' }).click();
     await page.getByRole('heading', { name: 'Already received (1)' }).waitFor();
     assert.equal(await page.getByRole('heading', { name: /^Not yet received/ }).count(), 0, 'Two lists show at once');
+    // The end of a release day has its own list, on screen and on paper.
+    await page.getByRole('button', { name: 'Received today (1)' }).click();
+    await page.getByRole('heading', { name: 'Received today (1)' }).waitFor();
+    await page.getByRole('button', { name: 'Print lists' }).click(); await page.getByRole('menuitem', { name: 'Releases today (1)' }).click();
+    await page.frameLocator('iframe[title="Releases Today"]').getByRole('cell', { name: 'SAMPLE002, FARMER' }).waitFor({ state: 'attached' });
+    await shot('today');
     await page.getByRole('button', { name: 'Not yet received (229)' }).click();
     await page.getByText('Enough for the next 100 farmers.').waitFor();
     await page.getByText('Is every barangay getting its share?').click();
@@ -576,6 +583,7 @@ try {
     assert.equal(await page.getByRole('button', { name: 'Give', exact: true }).count(), 0, 'A farmer who already received can be given again');
     await page.getByLabel('Find a farmer').fill('sample003');
     await page.getByRole('button', { name: 'Give', exact: true }).click();
+    await page.getByLabel('Can this farmer receive?').getByText('Can receive').waitFor();
     await page.getByLabel('Why this farmer?').selectOption({ index: 1 });
     await page.getByLabel('Number on the signed receipt').fill('R-3');
     await page.getByRole('checkbox', { name: /signed the receipt/ }).check();
@@ -865,6 +873,7 @@ try {
     assert.equal(farmers.find(farm => farm.id === 'TEST-3').revision, 4);
     farmers.forEach(farm => { delete farm.revision; });
     await page.reload();
+    for (const [name, heading, file] of [['User Accounts', 'User Accounts', 'accounts'], ['Total User Rating', 'Total User Rating', 'rating'], ['Registry Form Customization', 'Registry Form', 'form'], ['Manage Barangay', 'Manage Barangay', 'barangays'], ['Legal Decrees', 'Legal Decrees & Ordinances', 'decrees']]) { await open(name); if (heading) await page.getByRole('heading', { name: heading, exact: true, level: 1 }).waitFor(); await page.waitForTimeout(500); assert.doesNotMatch(await page.locator('main').innerText(), /09244030033/, 'A made-up number is on the page'); await fits(file); await shot(file); }
     await open('Activity Log');
     await page.getByLabel('Module').selectOption('Distribution');
     await page.getByText('Release: CERTIFIED SEED, 1 bag').waitFor();

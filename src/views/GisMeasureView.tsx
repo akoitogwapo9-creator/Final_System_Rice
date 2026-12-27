@@ -1,3 +1,4 @@
+import { PageHead } from './OfficeViews';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
@@ -217,9 +218,7 @@ export const GisMeasureView: React.FC<GisMeasureViewProps> = ({ barangay, onSave
   };
 
   return <div className="space-y-5">
-    <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
-      <div className="flex items-start gap-4"><span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-800 ring-1 ring-emerald-100"><Map className="h-6 w-6"/></span><div><div className="mb-1 text-[10px] font-bold uppercase tracking-[0.14em] text-emerald-800">Official Registry · Silago, Southern Leyte</div><h1 className="text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">Measure GIS: Plot &amp; Measure Boundary</h1><p className="mt-1 text-sm leading-relaxed text-slate-500">Click on the satellite or street map to plot vertices along the boundary perimeter. Drag vertices to calibrate.</p></div></div>
-    </section>
+    <PageHead title="Measure a barangay" text="Draw the boundary on the map to get its area, and keep the barangay details up to date." />
 
     <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
       <div className="mb-4 flex flex-wrap items-start justify-between gap-3"><div><h2 className="text-base font-bold text-slate-900">Barangay information &amp; classification</h2><p className="mt-1 text-xs text-slate-500">Update the barangay profile, center coordinates, and rice production classification.</p></div><button type="button" onClick={detectGps} className="inline-flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-800 transition hover:bg-emerald-100"><Crosshair className="h-4 w-4"/>Auto-Detect Current GPS</button></div>

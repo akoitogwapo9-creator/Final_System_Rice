@@ -1,3 +1,5 @@
+import { PageHead } from './OfficeViews';
+import { ActionMenu } from '../components/RecordMenus';
 import React, { useMemo, useState, useEffect, useRef, useCallback } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
@@ -56,12 +58,6 @@ const input = 'w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 
 const primary = 'inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-700 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-emerald-800';
 const secondary = 'inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50';
 
-function PageBanner({ icon: Icon, title, subtitle, children }: { icon: React.ElementType; title: string; subtitle: string; children?: React.ReactNode }) {
-  return <section className={`${card} mb-5 flex flex-wrap items-center justify-between gap-4 p-5 sm:p-6`}>
-    <div className="flex min-w-0 items-start gap-4"><span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-800 ring-1 ring-emerald-100"><Icon className="h-6 w-6" /></span><div><div className="mb-1 text-[10px] font-bold uppercase tracking-[0.14em] text-emerald-800">Official Registry</div><h2 className="text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">{title}</h2><p className="mt-1 max-w-3xl text-sm leading-relaxed text-slate-500">{subtitle}</p></div></div>
-    {children && <div className="flex flex-wrap items-center gap-2">{children}</div>}
-  </section>;
-}
 
 const decreeCategories = DECREE_CATEGORIES;
 
@@ -80,7 +76,6 @@ export function LegalDecreesView({ readOnly = false }: { readOnly?: boolean }) {
   const [selected, setSelected] = useState('');
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [manualOpen, setManualOpen] = useState(false);
-  const [historyOpen, setHistoryOpen] = useState(false);
   const [draft, setDraft] = useState({ title: '', number: '', dateEnacted: '', category: 'Municipal Ordinances', summary: '', text: '' });
   const [notice, setNotice] = useState('');
 
@@ -120,48 +115,27 @@ export function LegalDecreesView({ readOnly = false }: { readOnly?: boolean }) {
 
   return (
     <div>
-      <PageBanner
-        icon={FileText}
-        title="Legal Decrees & Ordinances Management"
-        subtitle="OFFICIAL LAW REGISTRY · Legislative database of enacted Municipal Ordinances, resolutions, executive orders, and national rice policies displayed across the portal and public interface."
-      >
-        {isCentralAdmin ? (
+      <div className="mb-5"><PageHead title="Legal Decrees & Ordinances" text="Laws and ordinances about rice farming. Everyone can read them on the public page, except archived ones.">
+        {isCentralAdmin && (
           <>
-            <button className={secondary} onClick={() => setHistoryOpen(!historyOpen)}>
-              Import History
-            </button>
-            <button
-              className={secondary}
-              onClick={() => {
-                resetLegalDecrees();
-                setNotice('Registry restored to official Silago municipal & national rice laws.');
-                setTimeout(() => setNotice(''), 3500);
-              }}
-            >
-              <RotateCcw className="h-4 w-4" />
-              Reset to Official Laws
-            </button>
-            <label className={`${secondary} cursor-pointer`}>
-              <Upload className="h-4 w-4" />
-              Import Legal Document
-              <input type="file" accept=".pdf,.doc,.docx,.txt" className="hidden" onChange={(e) => importFile(e.target.files?.[0])} />
+            <ActionMenu label="More for these documents" className="gov-btn gov-btn-secondary" groups={[{ items: [{ label: 'Put back the original list', icon: RotateCcw, onSelect: () => {
+              if (!window.confirm('Replace all documents here with the original list? Documents that you added will be removed.')) return;
+              resetLegalDecrees();
+              setNotice('The original list is back.');
+              setTimeout(() => setNotice(''), 3500);
+            } }] }]}>More</ActionMenu>
+            <label className="gov-btn gov-btn-secondary cursor-pointer focus-within:outline-2">
+              <Upload className="h-4 w-4" /> Import a file
+              <input type="file" accept=".pdf,.doc,.docx,.txt" className="sr-only" onChange={(e) => importFile(e.target.files?.[0])} />
             </label>
-            <button className={primary} onClick={() => setManualOpen(true)}>
-              <Plus className="h-4 w-4" />
-              Manual Entry
-            </button>
+            <button type="button" className="gov-btn gov-btn-primary" onClick={() => setManualOpen(true)}><Plus className="h-4 w-4" /> Add a document</button>
           </>
-        ) : (
-          <span className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-bold text-emerald-800">
-            <ShieldCheck className="h-4 w-4" />
-            Read-Only Law Reference
-          </span>
         )}
-      </PageBanner>
+      </PageHead></div>
 
       <section className={`${card} mb-5 grid gap-3 p-4 md:grid-cols-[minmax(220px,0.8fr)_1fr_1fr]`}>
-        <select className={input} value={selected} onChange={(e) => setSelected(e.target.value)}>
-          <option value="">Select Legal Decree / Ordinance</option>
+        <select aria-label="Document" className={input} value={selected} onChange={(e) => setSelected(e.target.value)}>
+          <option value="">All documents</option>
           {docs.map((d) => (
             <option key={d.id} value={d.id}>
               {d.number ? `${d.number} · ` : ''}
@@ -169,8 +143,8 @@ export function LegalDecreesView({ readOnly = false }: { readOnly?: boolean }) {
             </option>
           ))}
         </select>
-        <input className={input} value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search title or ordinance number..." />
-        <input className={input} placeholder="Search section or provision keyword..." value={keyword} onChange={(e) => setKeyword(e.target.value)} />
+        <input className={input} value={query} onChange={(e) => setQuery(e.target.value)} aria-label="Find by title or number" placeholder="Title or number" />
+        <input className={input} aria-label="Find a word inside the documents" placeholder="Word inside the document" value={keyword} onChange={(e) => setKeyword(e.target.value)} />
       </section>
 
       <div className="mb-4 flex gap-2 overflow-x-auto pb-2">
@@ -189,23 +163,6 @@ export function LegalDecreesView({ readOnly = false }: { readOnly?: boolean }) {
           </button>
         ))}
       </div>
-
-      {historyOpen && isCentralAdmin && (
-        <section className={`${card} mb-5 p-5`}>
-          <h3 className="font-semibold text-slate-900">Registry Document Log</h3>
-          <p className="mt-1 text-sm text-slate-500">
-            {docs.length} active legal decree{docs.length === 1 ? '' : 's'} synced to both the executive portal and public interface.
-          </p>
-          <div className="mt-3 divide-y divide-slate-100">
-            {docs.slice(0, 8).map((d) => (
-              <div key={d.id} className="flex justify-between py-2 text-sm">
-                <span className="font-medium text-slate-700">{d.title}</span>
-                <span className="text-slate-500">{d.category}</span>
-              </div>
-            ))}
-          </div>
-        </section>
-      )}
 
       {manualOpen && isCentralAdmin && (
         <div className={`${card} mb-5 grid gap-3 p-5 sm:grid-cols-3`}>
@@ -529,7 +486,7 @@ export function BarangaysView({ onNavigate, onMeasureBarangay }: { onNavigate: (
       `${getBarangayLabel(row.name, barangayProfiles)} ${row.focalPerson} ${row.terrain}`.toLowerCase().includes(query.trim().toLowerCase());
   });
   const zoneColors: Record<string, string> = {
-    Coastal: 'border-blue-200 bg-blue-50 text-blue-800',
+    Coastal: 'border-gov-line bg-gov-green-soft text-gov-green',
     Upland: 'border-emerald-200 bg-emerald-50 text-emerald-800',
     'Lowland / Plain': 'border-amber-200 bg-amber-50 text-amber-800',
     'Poblacion / Urban': 'border-violet-200 bg-violet-50 text-violet-800',
@@ -679,12 +636,13 @@ export function BarangaysView({ onNavigate, onMeasureBarangay }: { onNavigate: (
   };
 
   return (
-    <div ref={surveyorTopRef} className="mx-auto w-full max-w-6xl space-y-4 px-1 py-1 sm:px-2">
+    <div ref={surveyorTopRef} className="mx-auto w-full max-w-7xl space-y-6">
+      <PageHead title="Manage Barangay" text="The 15 barangays of Silago, with their area, zone and focal person." />
       {/* 1. TOP SECTION: INTERACTIVE LIVE GIS BOUNDARY SURVEYOR MAP (Matching Reference Image 2) */}
       <section className={`${card} space-y-3 p-3`}>
         <button type="button" aria-expanded={boundaryEditorOpen} onClick={() => setBoundaryEditorOpen(!boundaryEditorOpen)}
-          className="flex w-full items-center justify-between gap-2 text-left text-sm font-semibold text-blue-900">
-          <span>Boundary Survey · {getBarangayLabel(activeBarangay.name, barangayProfiles)}</span>
+          className="flex w-full items-center justify-between gap-2 text-left text-sm font-semibold text-gov-ink">
+          <span>Draw or correct the boundary of {getBarangayLabel(activeBarangay.name, barangayProfiles)}</span>
           {boundaryEditorOpen ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
         </button>
         {boundaryEditorOpen && <div className="space-y-3">
@@ -749,7 +707,7 @@ export function BarangaysView({ onNavigate, onMeasureBarangay }: { onNavigate: (
             Measured Area:{' '}
             <strong className="text-emerald-700 font-bold">{measuredAreaHa.toFixed(2)} Hectares</strong>
             {' • '}
-            Perimeter: <strong className="text-blue-700 font-bold">{measuredPerimeterKm.toFixed(3)} km</strong>
+            Perimeter: <strong className="text-gov-green font-bold">{measuredPerimeterKm.toFixed(3)} km</strong>
           </div>
           <div className="flex items-center gap-2">
             <button
@@ -830,10 +788,10 @@ export function BarangaysView({ onNavigate, onMeasureBarangay }: { onNavigate: (
                       <button
                         type="button"
                         onClick={() => setEditingBarangayModal(b)}
-                        className="mt-2 inline-flex items-center gap-1 text-[11px] font-semibold text-blue-800 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-lg px-2.5 py-1 transition cursor-pointer"
+                        className="mt-2 inline-flex items-center gap-1 text-[11px] font-semibold text-gov-green bg-gov-green-soft hover:bg-gov-green-soft border border-gov-line rounded-lg px-2.5 py-1 transition cursor-pointer"
                         title="Edit barangay details"
                       >
-                        <Pencil className="w-3 h-3 text-blue-700" />
+                        <Pencil className="w-3 h-3 text-gov-green" />
                         <span>Edit name &amp; zone</span>
                       </button>
                   </td>
@@ -923,8 +881,8 @@ const FIELD_TYPES: Record<string, string> = {
   'Date Field': 'Date', 'Number Field': 'Number'
 };
 const CORE_LOCK_NOTE = 'This field is built into the registry and cannot be deleted or change type.';
-const builderButton = 'rounded-md border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-blue-50 disabled:opacity-40';
-const builderPrimary = 'rounded-md bg-blue-700 px-3 py-2 text-sm font-semibold text-white hover:bg-blue-800';
+const builderButton = 'rounded-md border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-gov-green-soft disabled:opacity-40';
+const builderPrimary = 'rounded-md bg-gov-forest px-3 py-2 text-sm font-semibold text-white hover:bg-gov-green';
 const builderInput = 'w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900';
 
 function BuilderSwitch({ label, fieldName, checked, disabled, onChange }: {
@@ -935,7 +893,7 @@ function BuilderSwitch({ label, fieldName, checked, disabled, onChange }: {
       title={disabled ? 'Turn off Required before hiding this core field.' : undefined}>
       <input type="checkbox" role="switch" checked={checked} disabled={disabled} className="peer sr-only"
         aria-label={`${label}: ${fieldName}`} onChange={(event) => onChange(event.target.checked)} />
-      <span aria-hidden="true" className="relative h-4 w-7 rounded-full bg-slate-400 after:absolute after:left-0.5 after:top-0.5 after:h-3 after:w-3 after:rounded-full after:bg-white after:transition-transform peer-checked:bg-blue-700 peer-checked:after:translate-x-3 peer-focus-visible:ring-2 peer-focus-visible:ring-blue-500 peer-focus-visible:ring-offset-2 peer-disabled:opacity-50" />
+      <span aria-hidden="true" className="relative h-4 w-7 rounded-full bg-slate-400 after:absolute after:left-0.5 after:top-0.5 after:h-3 after:w-3 after:rounded-full after:bg-white after:transition-transform peer-checked:bg-gov-forest peer-checked:after:translate-x-3 peer-focus-visible:ring-2 peer-focus-visible:ring-gov-green peer-focus-visible:ring-offset-2 peer-disabled:opacity-50" />
       {label}
     </label>
   );
@@ -1047,14 +1005,14 @@ export function RegistryFormCustomizationView() {
     'crop-ecosystem': ecosystems, 'crop-ia': irrigationAssociations, 'crop-tenure': tenures, 'crop-season': seasons
   };
 
-  const rowButton = "inline-flex items-center rounded border border-slate-200 px-1.5 py-0.5 text-xs font-semibold text-blue-800 hover:bg-blue-50 disabled:opacity-30";
+  const rowButton = "inline-flex items-center rounded border border-slate-200 px-1.5 py-0.5 text-xs font-semibold text-gov-green hover:bg-gov-green-soft disabled:opacity-30";
 
   return (
     <div className="mx-auto flex h-full min-h-0 max-w-[100rem] flex-col gap-2 overflow-hidden">
-      <header className="z-20 flex shrink-0 flex-wrap items-center justify-between gap-3 rounded-lg border border-blue-100 bg-white px-3 py-2 shadow-sm">
+      <header className="z-20 flex shrink-0 flex-wrap items-center justify-between gap-3 rounded-lg border border-gov-line bg-white px-3 py-2 shadow-sm">
         <div>
-          <h1 className="text-lg font-bold text-blue-950">Form Customization</h1>
-          <span className="text-xs text-slate-600">{dirty ? 'Unpublished changes' : 'Published settings'}</span>
+          <h1 className="text-2xl font-extrabold tracking-tight text-gov-ink">Registry Form</h1>
+          <span className="text-xs text-slate-600">{dirty ? 'You have changes that staff cannot see yet.' : 'Choose what staff fill in when they register a farm.'}</span>
         </div>
         <div className="flex flex-wrap gap-2">
           <button type="button" className={builderButton} onClick={() => setResetOpen(true)}>Reset Default</button>
@@ -1065,10 +1023,10 @@ export function RegistryFormCustomizationView() {
         </div>
       </header>
 
-      <nav aria-label="Form switcher" className="grid shrink-0 grid-cols-2 gap-1 rounded-lg border border-blue-100 bg-white p-1">
+      <nav aria-label="Form switcher" className="grid shrink-0 grid-cols-2 gap-1 rounded-lg border border-gov-line bg-white p-1">
         {(Object.keys(FORM_NAMES) as FormTarget[]).map((target) => (
           <button key={target} type="button" aria-pressed={target === formTarget} onClick={() => setFormTarget(target)}
-            className={`rounded-md px-3 py-2 text-left text-sm font-semibold ${target === formTarget ? 'bg-blue-700 text-white' : 'text-blue-950 hover:bg-blue-50'}`}>
+            className={`rounded-md px-3 py-2 text-left text-sm font-semibold ${target === formTarget ? 'bg-gov-forest text-white' : 'text-gov-ink hover:bg-gov-green-soft'}`}>
             {FORM_NAMES[target]}
           </button>
         ))}
@@ -1077,17 +1035,17 @@ export function RegistryFormCustomizationView() {
       <nav aria-label="Form sections" className="flex shrink-0 flex-wrap gap-1">
         {formSections.map((section) => (
           <button key={section.id} type="button" aria-pressed={activeSection?.id === section.id}
-            className={`${builderButton} aria-pressed:border-blue-400 aria-pressed:bg-blue-50 aria-pressed:text-blue-900`}
+            className={`${builderButton} aria-pressed:border-gov-green aria-pressed:bg-gov-green-soft aria-pressed:text-gov-ink`}
             onClick={() => setSectionIds({ ...sectionIds, [formTarget]: section.id })}>{section.label}</button>
         ))}
         <button type="button" className={builderButton} onClick={() => setNewSection('')}>Add Section</button>
       </nav>
-      {notice && <p role="status" className="rounded-md bg-blue-50 px-3 py-2 text-sm text-blue-900">{notice}</p>}
+      {notice && <p role="status" className="rounded-md bg-gov-green-soft px-3 py-2 text-sm text-gov-ink">{notice}</p>}
 
       <div className="grid min-h-0 flex-1 grid-rows-[minmax(0,1fr)_minmax(0,1fr)] gap-2 overflow-hidden lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] lg:grid-rows-1">
         <section className="flex min-h-0 min-w-0 flex-col gap-1">
           <header className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="font-semibold text-blue-950">{activeSection?.label}</h2>
+            <h2 className="font-semibold text-gov-ink">{activeSection?.label}</h2>
             <div className="flex flex-wrap gap-2">
               {activeSection && !activeSection.isCore && (
                 <button type="button" className={builderButton} onClick={() => {
@@ -1104,7 +1062,7 @@ export function RegistryFormCustomizationView() {
             <article key={field.id} className="flex min-w-[460px] items-center justify-between gap-2 rounded-md border border-slate-200 bg-white px-3 py-2">
               <div className="flex min-w-0 items-center gap-1.5">
                 <h3 title={field.name} className="truncate text-sm font-semibold text-slate-900">{field.name}</h3>
-                <span className="shrink-0 rounded bg-blue-50 px-1 py-0.5 text-[10px] font-medium text-blue-800">
+                <span className="shrink-0 rounded bg-gov-green-soft px-1 py-0.5 text-[10px] font-medium text-gov-green">
                   {FIELD_TYPES[field.fieldType || 'Text Field'] || field.fieldType}
                 </span>
                 {coreField(field) && <span tabIndex={0} title={CORE_LOCK_NOTE} aria-label={CORE_LOCK_NOTE} className="inline-flex shrink-0 items-center gap-1 text-[10px] text-slate-600"><Lock className="h-3 w-3" /> Core</span>}
@@ -1132,9 +1090,9 @@ export function RegistryFormCustomizationView() {
           </div>
         </section>
 
-        <aside className="flex min-h-0 min-w-0 flex-col rounded-lg border border-blue-100 bg-white p-3" aria-label="Live form preview">
-          <h2 className="font-semibold text-blue-950">Live Form Preview</h2>
-          <p className="my-2 rounded-md bg-blue-50 p-2 text-xs text-blue-900">
+        <aside className="flex min-h-0 min-w-0 flex-col rounded-lg border border-gov-line bg-white p-3" aria-label="Live form preview">
+          <h2 className="font-semibold text-gov-ink">Live Form Preview</h2>
+          <p className="my-2 rounded-md bg-gov-green-soft p-2 text-xs text-gov-ink">
             Interactive Preview — Changes apply to live forms once you click Publish Form Changes
           </p>
           <div className="min-h-0 overflow-y-auto overscroll-contain">
@@ -1157,7 +1115,7 @@ export function RegistryFormCustomizationView() {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/40 p-4">
           <form role="dialog" aria-modal="true" aria-label={editor.isNew ? 'Add Field' : 'Edit Field'} onSubmit={saveField}
             className="max-h-[90dvh] w-full max-w-lg space-y-3 overflow-auto rounded-lg bg-white p-5 shadow-xl">
-            <h2 className="text-base font-semibold text-blue-950">{editor.isNew ? 'Add Field' : 'Edit Field'}</h2>
+            <h2 className="text-base font-semibold text-gov-ink">{editor.isNew ? 'Add Field' : 'Edit Field'}</h2>
             <label className="block text-sm">Field Label
               <input required className={builderInput} value={editor.field.name} onChange={(event) => setEditor({ ...editor, field: { ...editor.field, name: event.target.value } })} />
             </label>
@@ -1216,7 +1174,7 @@ export function RegistryFormCustomizationView() {
       {resetOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/40 p-4">
           <div role="dialog" aria-modal="true" aria-label="Reset Form Defaults" className="w-full max-w-md space-y-3 rounded-lg bg-white p-5">
-            <h2 className="font-semibold text-blue-950">Restore the default form fields?</h2>
+            <h2 className="font-semibold text-gov-ink">Restore the default form fields?</h2>
             <p className="text-sm text-slate-600">This replaces the draft for both forms. Saved farmer and crop records are kept.</p>
             <div className="flex justify-end gap-2">
               <button type="button" className={builderButton} onClick={() => setResetOpen(false)}>Cancel</button>

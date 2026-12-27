@@ -1,6 +1,6 @@
 import { programKind } from '../data/assistance';
 import { useMemo, useState } from 'react';
-import { matchesWords } from '../data/aidPriority';
+import { matchesWords, releaseDate } from '../data/aidPriority';
 import type { AidSources } from '../data/aidPriority';
 import { distributionBoard } from '../data/distributionBoard';
 import type { PriorityChange } from '../data/aidRules';
@@ -34,7 +34,7 @@ export function DistributionBoard({ programs, program, onProgram, parcels, stock
 }) {
   const [search, setSearch] = useState('');
   const [shown, setShown] = useState([PAGE, PAGE]);
-  const [view, setView] = useState<'next' | 'received'>('next');
+  const [view, setView] = useState<'next' | 'today' | 'received'>('next');
   const [error, setError] = useState('');
   const [barangay, setBarangay] = useState('');
   const board = useMemo(() => distributionBoard({ program, parcels, stock, changes, ...sources }), [program, parcels, stock, changes, sources.releases, sources.history, sources.claims]);
@@ -42,6 +42,10 @@ export function DistributionBoard({ programs, program, onProgram, parcels, stock
   const queue = useMemo(() => isAdmin ? board.next : [...board.next].sort((a, b) => a.parcel.raiserName.localeCompare(b.parcel.raiserName)), [board, isAdmin]);
   const next = queue.map((row, index) => ({ ...row, place: index + 1 })).filter((row) => (!barangay || row.parcel.barangay === barangay) && matchesWords(`${row.parcel.raiserName} ${row.parcel.barangay} ${row.parcel.swineNameOrId}`, search));
   const received = board.received.filter((row) => (!barangay || row.barangay === barangay) && matchesWords(`${row.name} ${row.barangay} ${row.items.map((item) => item.receipt).join(' ')}`, search));
+  const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Manila' });
+  // The same list, only the releases saved today, for the end of a release day.
+  const isToday = (row: typeof received[number]) => row.items.some((item) => item.date === today);
+  const listed = !search.trim() && view === 'today' ? received.filter(isToday) : received;
   const required = aidRules(program.rules).needApproval, approval = useListApproval(required ? program.id : '');
   const signed = new Set(approval.approval?.decision === 'Approved' ? approval.approval.farmers.map((line) => line.key) : []);
   const blocked = (key: string) => required && !signed.has(key);
@@ -59,8 +63,13 @@ export function DistributionBoard({ programs, program, onProgram, parcels, stock
       ], signatories: ['Prepared by', 'Verified by', 'Approved by the Municipal Agriculturist'] });
     } catch (reason) { setError(reason instanceof Error ? reason.message : 'The list could not be printed.'); }
   };
-  const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Manila' });
-  const givenToday = board.received.filter((row) => row.items.some((item) => item.date === today)).length;
+  const givenToday = board.received.filter(isToday).length;
+  const printToday = () => {
+    const rows = board.received.filter((row) => (!barangay || row.barangay === barangay) && isToday(row)).flatMap((row) => row.items.filter((item) => item.date === today).map((item) => [row.name, row.barangay, item.text, item.receipt || 'Not written']));
+    try {
+      printOfficeDocument({ title: 'Releases Today', sections: [{ title: `${program.title}, ${program.season}. ${releaseDate(new Date().toISOString())}. ${rows.length} ${rows.length === 1 ? 'release' : 'releases'}${barangay ? ' in ' + barangay : ''}`, rows: [['No.', 'Farmer', 'Barangay', 'What was given', 'Receipt'], ...rows.map((row, index) => [index + 1, ...row])] }], signatories: ['Released by', 'Checked against the signed receipts by', 'Noted by the Municipal Agriculturist'] });
+    } catch (reason) { setError(reason instanceof Error ? reason.message : 'The list could not be printed.'); }
+  };
   const amount = (row: typeof queue[number]) => row.amount === null ? program.defaultQuantity : amountText(row.amount, board.unit || 'units');
   // Only farmers with nothing left to check, and for the admin only as many as the stock can serve.
   const signers = queue.map((row, index) => ({ ...row, place: index + 1 })).filter((row) => !row.hold && !blocked(row.key) && (!barangay || row.parcel.barangay === barangay) && (!isAdmin || board.reach === null || row.place <= board.reach));
@@ -97,8 +106,8 @@ export function DistributionBoard({ programs, program, onProgram, parcels, stock
       <div className="flex flex-wrap items-end gap-3"><label className="block min-w-60 flex-[2] text-sm font-semibold">Find a farmer<input type="search" placeholder="Type a name or receipt number" value={search} onChange={(event) => setSearch(event.target.value)} className={field} /></label>
         <label className="block min-w-40 flex-1 text-sm font-semibold">Barangay<select value={barangay} onChange={(event) => { setBarangay(event.target.value); setShown([PAGE, PAGE]); }} className={field}><option value="">All barangays</option>{board.barangays.map((row) => <option key={row.name}>{row.name}</option>)}</select></label>
         <ScanCard parcels={parcels} onFound={(parcel) => onGive(farmerKey(parcel), parcel.tagNumber)} />
-        <ActionMenu label="Print lists" className="gov-btn gov-btn-secondary min-h-11" groups={[{ items: [...(signers.length ? [{ label: `Signing sheet (${signers.length})`, icon: FileSignature, onSelect: signingSheet }] : []), { label: 'Full list', icon: Printer, onSelect: print }] }]}>Print lists</ActionMenu></div>
-      {!searching ? <div className="mt-4 flex flex-wrap gap-2" role="group" aria-label="Choose the list">{([['next', 'Not yet received', board.next.length], ['received', 'Already received', board.received.length]] as const).map(([value, name, count]) =>
+        <ActionMenu label="Print lists" className="gov-btn gov-btn-secondary min-h-11" groups={[{ items: [...(signers.length ? [{ label: `Signing sheet (${signers.length})`, icon: FileSignature, onSelect: signingSheet }] : []), ...(givenToday ? [{ label: `Releases today (${givenToday})`, icon: Printer, onSelect: printToday }] : []), { label: 'Full list', icon: Printer, onSelect: print }] }]}>Print lists</ActionMenu></div>
+      {!searching ? <div className="mt-4 flex flex-wrap gap-2" role="group" aria-label="Choose the list">{([['next', 'Not yet received', board.next.length], ['today', 'Received today', givenToday], ['received', 'Already received', board.received.length]] as const).map(([value, name, count]) =>
         <button key={value} type="button" aria-pressed={view === value} className={`gov-btn min-h-11 ${view === value ? 'gov-btn-primary' : 'gov-btn-secondary'}`} onClick={() => setView(value)}>{name} ({count})</button>)}</div> :
         !next.length && !received.length && <p role="status" className="mt-4 text-sm">No farmer in this program matches. Check the spelling, or register the farmer first.</p>}
     </section>
@@ -116,14 +125,14 @@ export function DistributionBoard({ programs, program, onProgram, parcels, stock
             {!blocked(row.key) && <button type="button" className={`gov-btn shrink-0 ${row.hold ? 'gov-btn-secondary' : 'gov-btn-primary'}`} onClick={() => onGive(row.key, row.parcel.tagNumber)}>{row.hold ? 'Check' : 'Give'}</button>}</li>)}</ol>}
         {more(0, next.length)}
       </section>}
-      {(searching ? received.length > 0 : view === 'received') && <section aria-labelledby="received-title" className="overflow-hidden rounded-lg border border-gov-line bg-white">
-        <div className="border-b border-gov-line p-4"><h2 id="received-title" className="text-lg font-bold">Already received ({board.received.length})</h2><p className="text-sm text-gov-muted">These farmers cannot receive again from this program.</p></div>
-        {!received.length ? <p className="p-4 text-sm">{board.received.length ? 'No one in this barangay has received yet.' : 'No one yet. The first farmer you give to will appear here.'}</p> :
-          <ul className="divide-y divide-gov-line">{received.slice(0, shown[1]).map((row) => <li key={row.key} className="flex items-start justify-between gap-3 p-4 text-sm">
+      {(searching ? received.length > 0 : view !== 'next') && <section aria-labelledby="received-title" className="overflow-hidden rounded-lg border border-gov-line bg-white">
+        <div className="border-b border-gov-line p-4"><h2 id="received-title" className="text-lg font-bold">{!searching && view === 'today' ? `Received today (${givenToday})` : `Already received (${board.received.length})`}</h2><p className="text-sm text-gov-muted">These farmers cannot receive again from this program.</p></div>
+        {!listed.length ? <p className="p-4 text-sm">{view === 'today' ? 'No one has received today.' : board.received.length ? 'No one in this barangay has received yet.' : 'No one yet. The first farmer you give to will appear here.'}</p> :
+          <ul className="divide-y divide-gov-line">{listed.slice(0, shown[1]).map((row) => <li key={row.key} className="flex items-start justify-between gap-3 p-4 text-sm">
             <div className="min-w-0">{row.parcel ? <button type="button" title="See what this farmer received" className="cursor-pointer text-left text-base font-bold text-gov-green underline" onClick={() => onHistory(row.parcel!)}>{row.name}</button> : <strong className="text-base">{row.name}</strong>}<span className="block text-gov-muted">{row.barangay}{!row.parcel && ', no longer in the active list'}</span>
               {row.items.map((item) => <span key={item.id} className="mt-1 block">{item.text}, {item.date || 'no date'}{item.receipt && `, receipt ${item.receipt}`}{item.ledger && <> <button type="button" className="cursor-pointer font-semibold text-gov-green underline" onClick={() => onReceipt(item.id)}>Print receipt</button></>}</span>)}{row.short > 0 && <span className="mt-1 block text-amber-900">{amountText(row.short, board.unit)} less than the amount in the program.</span>}</div>
             {row.partial && row.parcel && <button type="button" className="gov-btn gov-btn-secondary shrink-0" onClick={() => onGive(row.key, row.parcel!.tagNumber)}>Give the other item</button>}</li>)}</ul>}
-        {more(1, received.length)}
+        {more(1, listed.length)}
       </section>}
     </div>
 

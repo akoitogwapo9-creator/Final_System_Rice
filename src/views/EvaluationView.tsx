@@ -1,3 +1,4 @@
+import { PageHead } from './OfficeViews';
 import { supabase } from '../supabase';
 import React, { useState, useMemo } from 'react';
 import { useApp } from '../context/AppContext';
@@ -698,13 +699,10 @@ export const EvaluationView: React.FC<{onCompleted:(submitted:boolean)=>void}> =
   };
 
   if(!admin && busy && !answered) return <p role="status">Checking submission…</p>;
-  if(failed) return <div role="alert">Ratings unavailable. <button onClick={()=>reload(v=>v+1)}>Retry</button></div>;
-  if(admin) return <section className="rounded-xl border bg-white p-6 space-y-4">
-    <h1 className="text-xl font-bold">Total User Rating</h1>
-    <p className="text-sm text-slate-600">ISO 25010 · Average across 34 questions, counting each staff account’s latest submission once.</p>
+  if(failed) return <div className="mx-auto max-w-7xl space-y-6">{admin && <PageHead title="Total User Rating" text="Average of the 34 ISO 25010 questions." />}<div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-gov-line bg-white p-5"><p>The ratings could not be loaded. Check the internet connection, then try again.</p><button type="button" className="gov-btn gov-btn-secondary" onClick={()=>reload(v=>v+1)}>Try again</button></div></div>;
+  if(admin) return <div className="mx-auto max-w-7xl space-y-6"><PageHead title="Total User Rating" text="Average of the 34 ISO 25010 questions. Only the latest answer of each staff account is counted."><button type="button" disabled={busy} className="gov-btn gov-btn-secondary" onClick={()=>reload(v=>v+1)}>Refresh ratings</button></PageHead><section className="space-y-4 rounded-lg border border-gov-line bg-white p-6">
     <div aria-live="polite" className="text-3xl font-bold text-emerald-800">{busy ? 'Loading…' : summary?.users ? summary.mean?.toFixed(2)+' / 5' : 'No ratings yet'}</div>
     <p>{summary?.users ?? 0} users rated the system</p>
-    <button disabled={busy} className="rounded-lg bg-emerald-800 text-white px-4 py-2" onClick={()=>reload(v=>v+1)}>Refresh ratings</button>
     <h2 className="border-t pt-5 text-lg font-bold">Ratings &amp; feedback ({summary?.entries.length ?? 0})</h2>
     {summary?.entries.map((entry,i)=><article key={i} className="rounded-xl border p-4 space-y-3">
       <header className="flex flex-wrap justify-between gap-2">
@@ -723,7 +721,7 @@ export const EvaluationView: React.FC<{onCompleted:(submitted:boolean)=>void}> =
           </li>)}</ol>
       </details>
     </article>)}
-  </section>;
+  </section></div>;
   return (
     <div className="space-y-6 pb-16">
       {/* Official Print Header (Only visible in Print / PDF Export) */}

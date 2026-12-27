@@ -439,7 +439,7 @@ const AppContent: React.FC = () => {
       case 'map':
         return t('nav.map', 'GIS Rice Farm Map & Georeferenced Polygons');
       case 'gis_measure':
-        return 'Measure GIS: Plot & Measure Boundary';
+        return 'Measure a barangay';
       case 'eartags':
         return t('nav.database', 'Rice Farm Records Database');
       case 'subsidies':
@@ -450,16 +450,16 @@ const AppContent: React.FC = () => {
       case 'reports':
         return t('nav.reports', 'Official Rice Farm Registry Reports');
       case 'accounts':
-        return 'Manage System Accounts & Access';
+        return 'User Accounts';
       case 'photos':
         return t('nav.photos', 'Photo, Media & Municipal Seals Settings');
       case 'evaluation':
         return isCentralAdmin ? 'Total User Rating' : t('nav.evaluation', 'ISO/IEC 25010 Software Quality Evaluation');
       case 'settings':
         return isCentralAdmin ? 'Settings' : t('nav.settings', 'Account Settings');
-      case 'legal_decrees': return 'Legal Decrees & Ordinances Management';
-      case 'barangays': return 'Manage Silago Barangays';
-      case 'account': return 'My Account & Profile Settings';
+      case 'legal_decrees': return 'Legal Decrees & Ordinances';
+      case 'barangays': return 'Manage Barangay';
+      case 'account': return 'My Account';
       case 'registry_form': return 'Form Customization';
       case 'landing_cms': return 'Landing Page';
       case 'harvest': return 'Ready for Harvest';

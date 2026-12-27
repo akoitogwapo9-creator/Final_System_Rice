@@ -298,7 +298,7 @@ export function LandingManagerView({ part, onPart, onOpen, onOpenSettings }: { p
 
   return <div className="space-y-4">
     <header className="sticky top-0 z-20 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-gov-line bg-white px-4 py-3">
-      <div><h1 className="text-xl font-bold">Landing Page</h1>
+      <div><h1 className="text-3xl font-extrabold leading-tight tracking-tight">Landing Page</h1>
         <p role="status" className={`text-sm ${notice?.bad ? 'font-semibold text-red-800' : 'text-gov-muted'}`}>{notice?.text || (dirty ? 'You have changes that farmers cannot see yet.' : live === null ? 'Checking the public page…' : live === 'offline' ? 'The public page could not be checked. Check the internet connection.' : different.length ? 'The public page is not the same as this page yet.' : 'The public page is the same as this page.')}</p></div>
       <div className="flex flex-wrap gap-2">
         {discarding ? <><button type="button" className="gov-btn gov-btn-danger" onClick={discard}>Remove my changes</button><button type="button" className="gov-btn gov-btn-secondary" onClick={() => setDiscarding(false)}>Keep them</button></> :

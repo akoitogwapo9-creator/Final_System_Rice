@@ -51,11 +51,11 @@ export function AccountView({ onSignOut }: { onSignOut: () => void }) {
   const text = (key: 'name' | 'contactNumber' | 'title' | 'office' | 'email', name: string, type = 'text') =>
     <label className={label}>{name}<input type={type} maxLength={160} className={input} value={form[key]} onChange={(event) => put({ [key]: event.target.value })} /></label>;
 
-  return <div className="mx-auto max-w-5xl space-y-5">
+  return <div className="mx-auto max-w-7xl space-y-5">
     <header className="flex flex-wrap items-center justify-between gap-4">
       <div className="flex min-w-0 items-center gap-4">
         <span className="grid h-16 w-16 shrink-0 place-items-center overflow-hidden rounded-xl bg-gov-green text-2xl font-bold text-white">{form.photoUrl ? <SafeImage src={form.photoUrl} alt="Your photo" fallbackType="farmer" className="h-full w-full object-cover" /> : (form.name || 'S').charAt(0).toUpperCase()}</span>
-        <div className="min-w-0"><h1 className="break-words text-2xl font-bold">{form.name || 'My account'}</h1><p className="text-sm">{isAdmin ? 'Central Admin' : 'Local Farmer Technician'}, username {currentUser?.username}</p>
+        <div className="min-w-0"><h1 className="break-words text-3xl font-extrabold tracking-tight">{form.name || 'My account'}</h1><p className="text-sm">{isAdmin ? 'Central Admin' : 'Local Farmer Technician'}, username {currentUser?.username}</p>
           {!isAdmin && barangays && <p className="text-sm text-gov-muted">Assigned to {barangays}</p>}</div>
       </div>
       <button type="button" className="gov-btn gov-btn-secondary" onClick={onSignOut}>Sign out</button>
