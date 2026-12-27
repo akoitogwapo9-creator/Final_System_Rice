@@ -164,10 +164,10 @@ export function SettingsView({ onEditLanding, onOpen }: { onEditLanding: (sectio
   const number = (key: 'mapLatitude' | 'mapLongitude' | 'mapZoom' | 'areaPrecision' | 'sackKg', name: string, min: number, max: number, step: number | 'any') =>
     <label className={label}>{name}<input type="number" min={min} max={max} step={step} className={input} value={Number.isNaN(form[key]) ? '' : form[key]} onChange={(event) => put(key, event.target.valueAsNumber)} /></label>;
 
-  return <div className="mx-auto max-w-5xl space-y-4">
+  return <div className="mx-auto max-w-7xl space-y-4">
     <header className="sticky top-0 z-20 space-y-3 rounded-xl border border-gov-line bg-white p-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div><h1 className="text-xl font-bold">Settings</h1><p role="status" className={`text-sm ${notice?.bad ? 'font-semibold text-red-800' : 'text-gov-muted'}`}>{notice?.text || (changed ? 'You have changes that are not saved.' : 'These apply to the whole system and to printed reports.')}</p></div>
+        <div><h1 className="text-3xl font-extrabold leading-tight tracking-tight">Settings</h1><p role="status" className={`text-sm ${notice?.bad ? 'font-semibold text-red-800' : 'text-gov-muted'}`}>{notice?.text || (changed ? 'You have changes that are not saved.' : 'These apply to the whole system and to printed reports.')}</p></div>
         {keys && <div className="flex flex-wrap gap-2"><button type="button" className={plain} disabled={saving} onClick={original}>Use the original values</button><button type="button" className="gov-btn gov-btn-primary" disabled={saving || !changed} onClick={() => void save()}>{saving ? 'Saving…' : 'Save'}</button></div>}
       </div>
       <nav aria-label="Settings sections" className="flex flex-wrap gap-1">{TABS.map(([id, name]) => <button key={id} type="button" aria-pressed={tab === id} onClick={() => setTab(id)}

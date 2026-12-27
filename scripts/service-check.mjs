@@ -165,7 +165,7 @@ try {
   await go('subsidies'); await page.getByRole('button', { name: 'Give', exact: true }).first().waitFor(); assert.equal(await page.getByRole('button', { name: 'Give', exact: true }).count(), 5); await page.getByText('Not on the approved list').first().waitFor(); await fits('Give');
 
   // Stock: batch, expiry and a chosen low level.
-  await go('aid_stock'); await page.getByText('Batch B-7 expires on', { exact: false }).waitFor(); await page.getByLabel('Warn when this much UREA is left').fill('12'); await page.getByRole('button', { name: 'Save', exact: true }).click(); await page.getByText('Running low', { exact: true }).waitFor();
+  await go('aid_stock'); await page.getByText('Batch B-7 expires on', { exact: false }).waitFor(); await page.locator('summary', { hasText: 'Low stock warning' }).first().click(); await page.getByLabel('Warn when this much UREA is left').fill('12'); await page.getByRole('button', { name: 'Save', exact: true }).click(); await page.getByText('Running low', { exact: true }).waitFor();
   await page.getByLabel('Item or variety').fill('UREA'); await page.getByText('Supplier, batch and expiry (optional)').click(); await page.getByLabel('Batch or lot number').fill('B-8'); await page.getByLabel('Nutrients on the bag').fill('46-0-0'); await shot('stock', true); await fits('Stock');
 
   // Farmer card: made, then found again by its number.

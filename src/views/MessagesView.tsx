@@ -4,6 +4,7 @@ import { OfficePanel, OFFICE_INPUT_CLASS, OFFICE_SELECT_CLASS } from '../compone
 import { useApp } from '../context/AppContext';
 import { BARANGAYS } from '../data/barangays';
 import { supabase } from '../supabase';
+import { PageHead } from './OfficeViews';
 
 interface Message { id: string; created_at: string; sender_id: string; sender_name: string; audience: string; priority: 'Routine' | 'Advisory' | 'Urgent'; subject: string; body: string }
 type State = { message_id: string; read_at: string | null; hidden: boolean };
@@ -46,6 +47,7 @@ export function MessagesView({ box }: { box: ReturnType<typeof useOfficeMessages
   const [removing, setRemoving] = useState('');
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
+  const [writing, setWriting] = useState(false);
   const text = query.trim().toLowerCase();
   const visible = messages.filter((message) => !text || `${message.subject} ${message.body} ${message.sender_name} ${message.audience}`.toLowerCase().includes(text));
   const audience = (value: string) => value === 'ALL' ? 'All barangays' : value === 'ADMIN' ? 'Municipal Agriculture Office' : `Barangay ${value}`;
@@ -65,7 +67,7 @@ export function MessagesView({ box }: { box: ReturnType<typeof useOfficeMessages
     const form = event.currentTarget;
     const data = new FormData(form);
     const value = (name: string) => String(data.get(name) || '').trim();
-    if (await act(() => supabase.from('registry_messages').insert({ audience: isAdmin ? value('audience') : 'ADMIN', priority: value('priority'), subject: value('subject'), body: value('body') }), 'Message sent.')) form.reset();
+    if (await act(() => supabase.from('registry_messages').insert({ audience: isAdmin ? value('audience') : 'ADMIN', priority: value('priority'), subject: value('subject'), body: value('body') }), 'Message sent.')) { form.reset(); setWriting(false); }
   };
   const mark = (message: Message, change: { read_at?: string; hidden?: boolean }) => act(() => supabase.from('registry_message_state').upsert(
     { message_id: message.id, read_at: state[message.id]?.read_at || new Date().toISOString(), hidden: false, ...change }, { onConflict: 'message_id,user_id' }));
@@ -76,18 +78,20 @@ export function MessagesView({ box }: { box: ReturnType<typeof useOfficeMessages
   };
 
   return <div className="mx-auto max-w-7xl space-y-6">
-    <div><h1 className="text-3xl font-extrabold tracking-tight">Messages</h1><p className="mt-1 text-sm text-slate-600">{isAdmin ? 'Send advisories to all barangays or to the LFT officer of one barangay.' : 'Read advisories from the MAO and send your reports.'}</p></div>
+    <PageHead title="Messages" text={isAdmin ? 'Read reports from the field, and send advisories to the barangays.' : 'Read advisories from the MAO and send your reports.'}>
+      {status !== 'setup' && !writing && <button type="button" className="gov-btn gov-btn-primary" onClick={() => { setNotice(''); setWriting(true); }}>New message</button>}</PageHead>
     {status === 'setup' ? <OfficePanel title="One setup step is left"><p className="text-sm">Messages need a table in Supabase. Ask the system administrator to run <code>20261224000200_office_messages.sql</code> in the SQL Editor, then open this page again.</p></OfficePanel> : <>
       {status === 'error' && <p role="alert" className="text-sm text-red-800">Messages could not be loaded. Check the connection. <button type="button" className="underline" onClick={() => void refresh()}>Try again</button></p>}
-      <OfficePanel title={isAdmin ? 'Send a message' : 'Message the MAO'}>
+      {notice && !writing && <p role="status" className="rounded-lg border border-emerald-300 bg-emerald-50 p-4 text-sm font-semibold text-emerald-950">{notice}</p>}
+      {writing && <OfficePanel title={isAdmin ? 'Send a message' : 'Message the MAO'}>
         <form onSubmit={send} className="grid gap-4 text-sm sm:grid-cols-2">
           {isAdmin && <label className="font-semibold">Send to<select name="audience" className={OFFICE_SELECT_CLASS}><option value="ALL">All barangays</option>{BARANGAYS.map((barangay) => <option key={barangay.name} value={barangay.name}>Barangay {barangay.name}</option>)}</select></label>}
           <label className="font-semibold">Priority<select name="priority" className={OFFICE_SELECT_CLASS}><option>Routine</option><option>Advisory</option><option>Urgent</option></select></label>
-          <label className="font-semibold sm:col-span-2">Subject<input name="subject" required maxLength={150} className={OFFICE_INPUT_CLASS} /></label>
+          <label className="font-semibold sm:col-span-2">Subject<input autoFocus name="subject" required maxLength={150} className={OFFICE_INPUT_CLASS} /></label>
           <label className="font-semibold sm:col-span-2">Message<textarea name="body" required maxLength={2000} rows={4} className={OFFICE_INPUT_CLASS} /></label>
-          <div className="flex items-center gap-3 sm:col-span-2"><button disabled={busy || status !== 'ready'} className="gov-btn gov-btn-primary">Send message</button><span role="status">{notice}</span></div>
+          <div className="flex items-center gap-3 sm:col-span-2"><button disabled={busy || status !== 'ready'} className="gov-btn gov-btn-primary">Send message</button><button type="button" className="gov-btn gov-btn-secondary" onClick={() => setWriting(false)}>Cancel</button><span role="status">{notice}</span></div>
         </form>
-      </OfficePanel>
+      </OfficePanel>}
       <OfficePanel title={unread ? `Inbox, ${unread} unread` : 'Inbox'} noPadding rightContent={<input type="search" aria-label="Search messages" placeholder="Search messages" value={query} onChange={(event) => setQuery(event.target.value)} className={`${OFFICE_INPUT_CLASS} sm:w-64`} />}>
         {status === 'loading' ? <p role="status" className="p-6 text-sm">Loading messages…</p> : !visible.length ? <p className="p-6 text-sm">{messages.length ? 'No message matches this search.' : 'No messages yet.'}</p> :
           <ul className="divide-y divide-gov-line text-sm">{visible.map((message) => {

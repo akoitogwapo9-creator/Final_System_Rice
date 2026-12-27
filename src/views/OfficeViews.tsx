@@ -2,6 +2,7 @@ import { HarvestWeather } from '../components/HarvestWeather';
 import { harvestMonths } from '../data/harvestAdvice';
 import { calculateCropGrowthStage } from '../data/riceVarieties';
 import { RecordChanges } from '../components/RecordChanges';
+import { ActionMenu } from '../components/RecordMenus';
 import { useEffect, useMemo, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
 import { CalendarCheck, Download, Printer, RefreshCw } from 'lucide-react';
@@ -69,15 +70,13 @@ export function HarvestReadyView({ onSelectParcel }: { onSelectParcel: (parcel: 
   };
 
   return <div className="mx-auto max-w-7xl space-y-6">
-    <PageHead title="Ready for Harvest" text="Fields at 70% maturity or later. Set a harvest day, print the slip, then log the result in the farm record.">
+    <PageHead title="Ready for Harvest" text="Fields that are almost ripe. Set a harvest day, then print the slip.">
       <button type="button" className="gov-btn gov-btn-secondary" disabled={!rows.length} onClick={() => saveCsv('silago-ready-for-harvest', [['Farmer', 'Parcel', 'Barangay', 'Variety', 'Area (ha)', 'Estimated harvest', 'Status', 'Scheduled', 'Buyer', 'Hauler'],
         ...visible.map((row) => [row.parcel.raiserName, row.parcel.tagNumber, row.parcel.barangay, row.parcel.breed, Number(row.parcel.areaHa || row.parcel.weightKg || 0), row.date, statusOf(row), row.schedule, row.buyer, row.hauler])])}><Download className="h-4 w-4" /> Export CSV</button>
     </PageHead>
     {error && <p role="alert" className="text-sm text-red-800">{error}</p>}
     <OfficeKpiStrip items={[{ label: 'Near harvest', value: rows.length, note: 'Fields to watch' }, { label: 'Scheduled', value: count('Scheduled'), note: 'With a harvest day' },
       { label: 'Due soon', value: count('Due'), note: 'Within 14 days' }, { label: 'Overdue', value: count('Overdue'), note: 'Past the estimated date' }]} />
-    <HarvestWeather rows={rows} />
-    {months.length > 0 && <details className="rounded-lg border border-gov-line bg-white p-4 text-sm"><summary className="cursor-pointer font-semibold text-gov-green">Harvest calendar by month</summary><div className="mt-3 overflow-x-auto"><table className="w-full min-w-[520px] text-left"><thead><tr>{['Month', 'Farms', 'Area (ha)', 'Barangays'].map((name) => <th key={name} scope="col" className="p-2">{name}</th>)}</tr></thead><tbody>{months.map((row) => <tr key={row.month} className="border-t border-gov-line"><th scope="row" className="p-2">{new Date(row.month + '-01T00:00:00Z').toLocaleDateString('en-PH', { month: 'long', year: 'numeric', timeZone: 'UTC' })}</th><td className="p-2">{row.farms}</td><td className="p-2">{row.area}</td><td className="p-2">{row.places.join(', ')}</td></tr>)}</tbody></table></div><p className="mt-2 text-gov-muted">Every standing crop with a planting date, from its variety’s usual number of days.</p></details>}
     <OfficePanel title="Harvest registry" noPadding rightContent={<>
       <input type="search" aria-label="Search harvest registry" placeholder="Farmer, parcel, barangay or buyer" value={query} onChange={(event) => setQuery(event.target.value)} className={`${OFFICE_INPUT_CLASS} sm:w-72`} />
       <select aria-label="Harvest status" value={filter} onChange={(event) => setFilter(event.target.value)} className={`${OFFICE_SELECT_CLASS} sm:w-44`}><option value="">All statuses</option>{['Scheduled', 'Overdue', 'Due', 'Ripening'].map((status) => <option key={status}>{status}</option>)}</select></>}>
@@ -98,6 +97,8 @@ export function HarvestReadyView({ onSelectParcel }: { onSelectParcel: (parcel: 
             <button className="gov-btn gov-btn-primary">Save schedule</button></form>}
         </li>)}</ul>}
     </OfficePanel>
+    <HarvestWeather rows={rows} />
+    {months.length > 0 && <details className="rounded-lg border border-gov-line bg-white p-4 text-sm"><summary className="cursor-pointer font-semibold text-gov-green">Harvest calendar by month</summary><div className="mt-3 overflow-x-auto"><table className="w-full min-w-[520px] text-left"><thead><tr>{['Month', 'Farms', 'Area (ha)', 'Barangays'].map((name) => <th key={name} scope="col" className="p-2">{name}</th>)}</tr></thead><tbody>{months.map((row) => <tr key={row.month} className="border-t border-gov-line"><th scope="row" className="p-2">{new Date(row.month + '-01T00:00:00Z').toLocaleDateString('en-PH', { month: 'long', year: 'numeric', timeZone: 'UTC' })}</th><td className="p-2">{row.farms}</td><td className="p-2">{row.area}</td><td className="p-2">{row.places.join(', ')}</td></tr>)}</tbody></table></div><p className="mt-2 text-gov-muted">Every standing crop with a planting date, from its variety’s usual number of days.</p></details>}
   </div>;
 }
 
@@ -156,11 +157,10 @@ export function ActivityLogView() {
   const when = (time: number) => new Date(time).toLocaleString('en-PH', { timeZone: 'Asia/Manila', dateStyle: 'medium', timeStyle: 'short' });
   const table = () => [['Date and time', 'Staff', 'Module', 'Barangay', 'Record', 'Details'], ...visible.map((entry) => [when(entry.time), entry.staff || 'Not recorded', entry.module, entry.barangay, entry.record, entry.detail])];
   return <div className="mx-auto max-w-7xl space-y-6">
-    <PageHead title="Activity Log" text={permissions.isCentralAdmin ? 'Finished work shows what was recorded. Changes to records shows who added, edited or deleted something. Only the super admin sees sign-ins and account changes.' : 'Registrations, verifications, crop records and releases.'}>
+    <PageHead title="Activity Log" text={permissions.isCentralAdmin ? 'See what staff recorded, and who changed or deleted a record.' : 'Registrations, verifications, crop records and releases.'}>
       {view === 'work' && <>
       <button type="button" className="gov-btn gov-btn-secondary" onClick={() => setReload((value) => value + 1)}><RefreshCw className="h-4 w-4" /> Refresh</button>
-      <button type="button" className="gov-btn gov-btn-secondary" disabled={!visible.length} onClick={() => saveCsv('silago-activity', table())}><Download className="h-4 w-4" /> Export CSV</button>
-      <button type="button" className="gov-btn gov-btn-secondary" disabled={!visible.length} onClick={() => printOfficeDocument({ title: 'Registry Activity Log', sections: [{ title: `${from || 'Start'} to ${to || today()}`, rows: table().slice(0, 501) }], signatories: ['Prepared by', 'Municipal Agriculturist'] })}><Printer className="h-4 w-4" /> Print</button></>}
+      {visible.length > 0 && <ActionMenu label="Print and export" className="gov-btn gov-btn-secondary" groups={[{ items: [{ label: 'Export CSV', icon: Download, onSelect: () => saveCsv('silago-activity', table()) }, { label: 'Print', icon: Printer, onSelect: () => printOfficeDocument({ title: 'Registry Activity Log', sections: [{ title: `${from || 'Start'} to ${to || today()}`, rows: table().slice(0, 501) }], signatories: ['Prepared by', 'Municipal Agriculturist'] }) }] }]}>Print and export</ActionMenu>}</>}
     </PageHead>
     {permissions.isCentralAdmin && <div role="group" aria-label="What to show" className="flex flex-wrap gap-2">{([['work', 'Finished work'], ['changes', 'Changes to records']] as const).map(([id, name]) => <button key={id} type="button" aria-pressed={view === id} onClick={() => setView(id)} className={`gov-btn min-h-11 ${view === id ? 'gov-btn-primary' : 'gov-btn-secondary'}`}>{name}</button>)}</div>}
     {view === 'changes' ? <OfficePanel title="Changes to records" noPadding><RecordChanges /></OfficePanel> : <>

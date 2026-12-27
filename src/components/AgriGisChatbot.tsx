@@ -1100,6 +1100,8 @@ export const IDLE_ATTENTION_GREETINGS = [
   "Nagkinahanglan ka og tabang sa RSBSA o GIS parcel lookup? I-click ko! 🗺️"
 ];
 
+export const ASSISTANT_EVENT = 'silago:assistant';
+
 export const AgriGisChatbot: React.FC<AgriGisChatbotProps> = ({
   viewMode,
   activeTab,
@@ -1207,146 +1209,21 @@ export const AgriGisChatbot: React.FC<AgriGisChatbotProps> = ({
   const [isDraggingFile, setIsDraggingFile] = useState(false);
   const dragCounterRef = useRef<number>(0);
 
-  // Draggable Floating Button Position State (Moveable anywhere & saved in localStorage)
-  const [btnPosition, setBtnPosition] = useState<{ x: number; y: number } | null>(() => {
-    try {
-      const saved = localStorage.getItem('silago_ricessistant_pos');
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (typeof parsed.x === 'number' && typeof parsed.y === 'number') {
-          const maxX = Math.max(12, (typeof window !== 'undefined' ? window.innerWidth : 1200) - 70);
-          const maxY = Math.max(12, (typeof window !== 'undefined' ? window.innerHeight : 800) - 70);
-          return {
-            x: Math.min(Math.max(12, parsed.x), maxX),
-            y: Math.min(Math.max(12, parsed.y), maxY)
-          };
-        }
-      }
-    } catch {}
-    return null;
-  });
-
-  const dragStartRef = useRef<{ startX: number; startY: number; initX: number; initY: number } | null>(null);
-  const isDraggingRef = useRef<boolean>(false);
-  const hasMovedRef = useRef<boolean>(false);
-
-  // Resize listener to keep button inside viewport if window size changes
+  // The header button opens and closes the chat, so nothing floats over the page.
+  const toggleChat = () => {
+    if (isOpen && !isMinimized) { setIsMinimized(true); return; }
+    if (!isOpen) setMessages([getFreshWelcomeMessage()]);
+    setIsOpen(true);
+    setIsMinimized(false);
+    setTimeout(() => inputRef.current?.focus(), 150);
+  };
+  const toggleRef = useRef(toggleChat);
+  toggleRef.current = toggleChat;
   useEffect(() => {
-    const handleResize = () => {
-      setBtnPosition((prev) => {
-        if (!prev) return prev;
-        const maxX = Math.max(12, window.innerWidth - 68);
-        const maxY = Math.max(12, window.innerHeight - 68);
-        if (prev.x > maxX || prev.y > maxY) {
-          const clamped = {
-            x: Math.min(prev.x, maxX),
-            y: Math.min(prev.y, maxY)
-          };
-          try {
-            localStorage.setItem('silago_ricessistant_pos', JSON.stringify(clamped));
-          } catch {}
-          return clamped;
-        }
-        return prev;
-      });
-    };
-    window.addEventListener('resize', handleResize);
-    return () => window.removeEventListener('resize', handleResize);
+    const toggle = () => toggleRef.current();
+    window.addEventListener(ASSISTANT_EVENT, toggle);
+    return () => window.removeEventListener(ASSISTANT_EVENT, toggle);
   }, []);
-
-  const handlePointerDown = (e: React.PointerEvent<HTMLElement>) => {
-    if (e.button !== 0) return; // Only primary button
-    const target = e.currentTarget;
-    try {
-      target.setPointerCapture(e.pointerId);
-    } catch {}
-
-    const rect = target.getBoundingClientRect();
-    dragStartRef.current = {
-      startX: e.clientX,
-      startY: e.clientY,
-      initX: rect.left,
-      initY: rect.top
-    };
-    isDraggingRef.current = true;
-    hasMovedRef.current = false;
-  };
-
-  const handlePointerMove = (e: React.PointerEvent<HTMLElement>) => {
-    if (!isDraggingRef.current || !dragStartRef.current) return;
-    const dx = e.clientX - dragStartRef.current.startX;
-    const dy = e.clientY - dragStartRef.current.startY;
-
-    if (!hasMovedRef.current && Math.hypot(dx, dy) > 5) {
-      hasMovedRef.current = true;
-    }
-
-    if (hasMovedRef.current) {
-      const btnSize = 56;
-      const maxX = Math.max(12, window.innerWidth - btnSize - 12);
-      const maxY = Math.max(12, window.innerHeight - btnSize - 12);
-      const newX = Math.min(Math.max(12, dragStartRef.current.initX + dx), maxX);
-      const newY = Math.min(Math.max(12, dragStartRef.current.initY + dy), maxY);
-      setBtnPosition({ x: newX, y: newY });
-    }
-  };
-
-  const handlePointerUp = (e: React.PointerEvent<HTMLElement>) => {
-    if (!isDraggingRef.current) return;
-    const target = e.currentTarget;
-    try {
-      target.releasePointerCapture(e.pointerId);
-    } catch {}
-    isDraggingRef.current = false;
-
-    if (hasMovedRef.current) {
-      setBtnPosition((currentPos) => {
-        if (currentPos) {
-          try {
-            localStorage.setItem('silago_ricessistant_pos', JSON.stringify(currentPos));
-          } catch {}
-        }
-        return currentPos;
-      });
-    }
-  };
-
-  const getChatWindowStyle = (): React.CSSProperties => {
-    if (!btnPosition) {
-      return { position: 'fixed', bottom: '24px', right: '24px', zIndex: 9999 };
-    }
-    const chatWidth = Math.min(420, typeof window !== 'undefined' ? window.innerWidth - 24 : 420);
-    const chatHeight = Math.min(580, typeof window !== 'undefined' ? window.innerHeight - 24 : 580);
-
-    let left: number;
-    if (btnPosition.x > (typeof window !== 'undefined' ? window.innerWidth / 2 : 500)) {
-      left = btnPosition.x - chatWidth - 12;
-      if (left < 12) {
-        left = (typeof window !== 'undefined' ? window.innerWidth : 1200) - chatWidth - 12;
-      }
-    } else {
-      left = btnPosition.x + 56 + 12;
-      if (left + chatWidth > (typeof window !== 'undefined' ? window.innerWidth : 1200) - 12) {
-        left = 12;
-      }
-    }
-
-    let top = btnPosition.y - chatHeight + 56;
-    if (top < 12) {
-      top = btnPosition.y;
-    }
-    const winHeight = typeof window !== 'undefined' ? window.innerHeight : 800;
-    const winWidth = typeof window !== 'undefined' ? window.innerWidth : 1200;
-    top = Math.max(12, Math.min(top, winHeight - chatHeight - 12));
-    left = Math.max(12, Math.min(left, winWidth - chatWidth - 12));
-
-    return {
-      position: 'fixed',
-      left: `${Math.round(left)}px`,
-      top: `${Math.round(top)}px`,
-      zIndex: 9999
-    };
-  };
 
   // Web Speech API Voice Recognition Toggle
   const toggleListening = () => {
@@ -3260,73 +3137,7 @@ export const AgriGisChatbot: React.FC<AgriGisChatbotProps> = ({
 
   return (
     <div className="no-print">
-      {/* 1. Sleek Draggable Circular Floating Button (Unobtrusive circular launcher) */}
-      {(!isOpen || isMinimized) && (
-        <div
-          onPointerDown={handlePointerDown}
-          onPointerMove={handlePointerMove}
-          onPointerUp={handlePointerUp}
-          onClick={(e) => {
-            if (hasMovedRef.current) return;
-            if (isMinimized) {
-              setIsMinimized(false);
-
-              setTimeout(() => inputRef.current?.focus(), 150);
-            } else {
-              setIsOpen(true);
-              setIsMinimized(false);
-              setMessages([getFreshWelcomeMessage()]);
-              setTimeout(() => inputRef.current?.focus(), 150);
-            }
-          }}
-          className="fixed z-[9999] w-14 h-14 rounded-full bg-gradient-to-br from-[#0B1E38] via-[#102A4E] to-[#123E28] hover:from-[#0e2747] hover:to-[#174d32] text-white shadow-[0_8px_30px_rgba(0,0,0,0.35)] hover:shadow-[0_12px_36px_rgba(16,185,129,0.35)] border-2 border-emerald-400/60 hover:border-emerald-300 ring-2 ring-black/20 flex items-center justify-center cursor-grab active:cursor-grabbing hover:scale-105 active:scale-95 transition-transform duration-150 select-none group animate-in fade-in zoom-in-90 duration-200"
-          style={
-            btnPosition
-              ? {
-                  position: 'fixed',
-                  left: `${btnPosition.x}px`,
-                  top: `${btnPosition.y}px`,
-                  zIndex: 9999,
-                  touchAction: 'none'
-                }
-              : {
-                  position: 'fixed',
-                  bottom: '24px',
-                  right: '24px',
-                  zIndex: 9999,
-                  touchAction: 'none'
-                }
-          }
-          title="RiceSsistant AI 🌾 • I-drag para ibalhin, i-click para mag-chat (Drag to move, click to chat)"
-          aria-label="RiceSsistant AI"
-        >
-          <RiceSsistantLogo size={32} className="shrink-0 pointer-events-none drop-shadow-md" />
-
-          {/* Online Pulsing Indicator Dot */}
-          <span className="absolute top-0.5 right-0.5 flex h-3.5 w-3.5 pointer-events-none">
-            <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
-            <span className="relative inline-flex rounded-full h-3.5 w-3.5 bg-emerald-500 border-2 border-[#0B1E38] shadow-xs" />
-          </span>
-
-          {/* Close X button if minimized */}
-          {isMinimized && (
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                handleCloseChat();
-              }}
-              className="absolute -top-1 -left-1 w-5 h-5 rounded-full bg-slate-800/90 hover:bg-red-600 text-white flex items-center justify-center border border-white/30 shadow-md cursor-pointer transition-colors"
-              title="Close chat"
-              aria-label="Close"
-            >
-              <X className="w-3 h-3" />
-            </button>
-          )}
-        </div>
-      )}
-
-      {/* 2. Clean Modern Chat Window */}
+      {/* Chat window */}
       {isOpen && !isMinimized && (
         <div
           role="dialog"
@@ -3362,8 +3173,7 @@ export const AgriGisChatbot: React.FC<AgriGisChatbotProps> = ({
               await processExcelFile(droppedFiles[0]);
             }
           }}
-          className="fixed z-[9999] w-[380px] sm:w-[420px] h-[580px] max-h-[85vh] flex flex-col bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden animate-in fade-in slide-in-from-bottom-4 duration-200 ring-1 ring-black/5"
-          style={getChatWindowStyle()}
+          className="fixed bottom-4 right-3 z-[9999] h-[580px] max-h-[80vh] w-[min(420px,calc(100vw-1.5rem))] sm:right-6 flex flex-col bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden animate-in fade-in slide-in-from-bottom-4 duration-200 ring-1 ring-black/5"
         >
           {/* Drag and Drop Visual Dropzone Overlay (Hidden by default with pointer-events-none opacity-0, strictly scoped within chat window) */}
           <div

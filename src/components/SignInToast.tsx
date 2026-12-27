@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { ShieldCheck, CheckCircle2, X } from 'lucide-react';
+import { CheckCircle2, X } from 'lucide-react';
 
 interface SignInToastProps {
   isOpen: boolean;
@@ -19,8 +19,7 @@ export const SignInToast: React.FC<SignInToastProps> = ({
   autoDismissMs = 2000
 }) => {
   const [isExiting, setIsExiting] = useState(false);
-  const dynamicDisplayName =
-    name?.trim() || (role === 'Central Admin' ? 'Admin' : 'Field Officer / Ka-Agri');
+  const shownName = name?.trim() || role;
 
   useEffect(() => {
     if (!isOpen) {
@@ -50,30 +49,15 @@ export const SignInToast: React.FC<SignInToastProps> = ({
     <div
       role="status"
       aria-live="polite"
-      className={`fixed top-5 left-1/2 -translate-x-1/2 z-[100] transition-all duration-300 ${
+      className={`fixed bottom-4 left-1/2 -translate-x-1/2 sm:left-auto sm:right-6 sm:translate-x-0 z-[100] transition-all duration-300 ${
         isExiting
-          ? "pointer-events-none opacity-0 -translate-y-4 scale-95"
-          : 'pointer-events-auto opacity-100 translate-y-0 scale-100 animate-in fade-in slide-in-from-top-4 duration-300'
+          ? "pointer-events-none opacity-0 translate-y-4 scale-95"
+          : 'pointer-events-auto opacity-100 translate-y-0 scale-100 animate-in fade-in slide-in-from-bottom-4 duration-300'
       }`}
     >
-      <div className="bg-slate-900/95 text-white border border-emerald-500/40 shadow-2xl rounded-xl px-5 py-3 flex items-center gap-3 backdrop-blur-md min-w-[320px] max-w-[90vw] ring-1 ring-white/10 select-none">
-        {/* Emerald Verified Shield Badge Icon */}
-        <div className="w-9 h-9 rounded-xl bg-emerald-500/20 border border-emerald-400/40 flex items-center justify-center shrink-0 text-emerald-400 shadow-xs">
-          <ShieldCheck className="w-5 h-5 text-emerald-400" />
-        </div>
-
-        {/* Content Details */}
-        <div className="flex-1 min-w-0 pr-1">
-          <div className="flex items-center gap-1.5">
-            <h4 className="text-xs font-bold text-white tracking-wide truncate">
-              Signed In: {dynamicDisplayName}
-            </h4>
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-ping shrink-0" />
-          </div>
-          <p className="text-[11px] text-emerald-300/90 font-medium truncate mt-0.5">
-            Authenticated as {role} ({station})
-          </p>
-        </div>
+      <div className="flex max-w-[90vw] items-center gap-3 rounded-lg border border-emerald-300 bg-white px-4 py-3 text-gov-ink shadow-lg">
+        <CheckCircle2 aria-hidden="true" className="h-5 w-5 shrink-0 text-gov-green" />
+        <p className="min-w-0 text-sm"><strong className="block truncate">Signed in as {shownName}</strong><span className="block truncate text-gov-muted">{role}, {station}</span></p>
 
         {/* Dismiss Button */}
         <button
@@ -82,7 +66,7 @@ export const SignInToast: React.FC<SignInToastProps> = ({
             setIsExiting(true);
             setTimeout(onDismiss, 200);
           }}
-          className="p-1 text-slate-400 hover:text-white hover:bg-white/10 rounded-lg transition shrink-0 cursor-pointer"
+          className="p-1 text-gov-muted hover:bg-gov-canvas rounded-lg shrink-0 cursor-pointer"
           title="Dismiss notification"
           aria-label="Dismiss notification"
         >

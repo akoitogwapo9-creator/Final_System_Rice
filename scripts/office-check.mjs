@@ -696,7 +696,7 @@ try {
     if (width < 1024) await page.getByTitle('Open Navigation Menu').click();
     await page.getByRole('button', { name: /Rice Farm Records/ }).click();
     await page.getByText('230 farmers · 230 records').waitFor();
-    await page.getByText('230 Farms', { exact: true }).waitFor();
+    await page.getByText(/^230 farms\./).waitFor();
     await fits('Records');
     await shot('records');
 
@@ -877,10 +877,16 @@ try {
     await fits('Changes to records');
     await shot('changes');
 
+    // The assistant opens from the header, so it never covers a button on the page.
+    const ask = page.getByRole('button', { name: 'Ask the assistant' });
+    await ask.click(); await page.getByRole('dialog', { name: 'RiceSsistant' }).waitFor(); await fits('Assistant'); await shot('assistant');
+    await page.getByRole('dialog', { name: 'RiceSsistant' }).evaluate(node => { const box = node.getBoundingClientRect(); if (box.left < 0 || box.right > innerWidth || box.top < 0 || box.bottom > innerHeight) throw new Error('The assistant leaves the screen'); });
+    await ask.click(); await page.getByRole('dialog', { name: 'RiceSsistant' }).waitFor({ state: 'detached' });
     await page.getByRole('button', { name: 'Messages, 1 unread' }).click();
     await page.getByRole('button', { name: /Kuhol report/ }).click();
     await page.getByText('Snails in Purok 2.').waitFor();
     await page.getByRole('heading', { name: 'Inbox', exact: true }).waitFor();
+    await page.getByRole('button', { name: 'New message' }).click();
     await page.getByLabel('Subject').fill('Planting advisory');
     await page.getByLabel('Message', { exact: true }).fill('Clean the canals this week.');
     await page.getByRole('button', { name: 'Send message' }).click();

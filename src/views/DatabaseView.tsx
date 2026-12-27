@@ -30,6 +30,7 @@ import { currentCrop, READY_NOTE } from '../data/officeViews';
 import { farmArea, matchesColumns, recordColumns, sortByColumn } from '../data/recordColumns';
 import type { CropFacts, RecordColumn } from '../data/recordColumns';
 import { ActionMenu, ColumnDialog, SideScroller } from '../components/RecordMenus';
+import { PageHead } from './OfficeViews';
 import type { MenuGroup } from '../components/RecordMenus';
 import { canUserRecordSeasonalProduction } from '../utils/rbac';
 import { saveCsv } from '../utils/download';
@@ -38,7 +39,7 @@ import { recordPdf } from '../utils/recordPdf';
 import {
   AlertTriangle, Archive, ArchiveRestore, ArrowDown, ArrowUp, CheckCircle2, CheckSquare, ChevronDown, ChevronRight, CircleCheck, Columns2,
   EllipsisVertical, Eye, FileDown, FileSpreadsheet, FileText, HandHeart, Loader2, Lock, MapPin, PackageCheck, Pencil, Plus, Printer, QrCode, RefreshCw,
-  Search, Sparkles, Tag, Trash2, Upload, User as UserIcon, Wheat, X
+  Search, Sparkles, Trash2, Upload, User as UserIcon, Wheat, X
 } from 'lucide-react';
 
 interface DatabaseViewProps {
@@ -78,7 +79,6 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
   const [searchQuery, setSearchQuery] = useState(initialSearchQuery || '');
   // Synchronize external filter triggers from RiceSsistant
   useEffect(() => { if (initialSearchQuery !== undefined) setSearchQuery(initialSearchQuery); }, [initialSearchQuery]);
-  const [searchScope, setSearchScope] = useState<'all' | 'tag' | 'farmer'>('all');
   const [selectedBarangay, setSelectedBarangay] = useState('ALL');
   const [selectedSeason, setSelectedSeason] = useState('ALL_SEASONS');
   const [statusFilter, setStatusFilter] = useState('all');
@@ -107,7 +107,7 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
     window.addEventListener(IMPORT_EVENT, receive);
     return () => window.removeEventListener(IMPORT_EVENT, receive);
   }, [permissions.canAddParcels]);
-  useEffect(() => { setSelectedTags([]); setCurrentPage(1); }, [selectedBarangay, selectedSeason, searchQuery, searchScope, statusFilter, columnFilters, readyOnly, showArchived]);
+  useEffect(() => { setSelectedTags([]); setCurrentPage(1); }, [selectedBarangay, selectedSeason, searchQuery, statusFilter, columnFilters, readyOnly, showArchived]);
   useEffect(() => {
     if (!actionNotice) return;
     const timer = setTimeout(() => setActionNotice(null), 6000);
@@ -166,8 +166,7 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
     const has = (...values: (string | undefined)[]) => values.some((value) => value?.toLowerCase().includes(q));
     const rows = parcels.filter((p) => {
       if (Boolean(p.isArchived || p.is_archived) !== showArchived || readyOnly && !readyTags.has(p.tagNumber)) return false;
-      if (q && !(searchScope === 'tag' ? has(p.tagNumber, p.swineNameOrId) : has(p.raiserName, getFarmerDisplayName(p)) ||
-        searchScope === 'all' && has(p.tagNumber, p.swineNameOrId, p.breed, p.barangay, p.purok, p.focalPerson))) return false;
+      if (q && !(has(p.raiserName, getFarmerDisplayName(p)) || has(p.tagNumber, p.swineNameOrId, p.breed, p.barangay, p.purok, p.focalPerson))) return false;
       if (selectedBarangay === 'MY_ASSIGNED' ? userAssigned && !userAssigned.some((b) => matchBarangay(p.barangay, b)) :
         selectedBarangay.startsWith('SECTOR:') ? getBarangayPublicSector(p.barangay, barangayProfiles) !== selectedBarangay.slice(7) :
         selectedBarangay === 'ASSIGNED_10' ? !ASSIGNED_10_BARANGAYS.some((b) => matchBarangay(p.barangay, b)) :
@@ -181,12 +180,12 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
     });
     const column = sort.id === 'farmer' ? { value: getFarmerDisplayName } : sort.id === 'tag' ? { value: (p: FarmParcel) => p.tagNumber } : columns.find((item) => item.id === sort.id) || { value: getFarmerDisplayName };
     return sortByColumn(rows, column, sort.descending);
-  }, [parcels, searchQuery, searchScope, statusFilter, selectedBarangay, columnFilters, columns, readyOnly, readyTags, userAssigned, showArchived, sort, barangayProfiles, registryPreferences]);
+  }, [parcels, searchQuery, statusFilter, selectedBarangay, columnFilters, columns, readyOnly, readyTags, userAssigned, showArchived, sort, barangayProfiles, registryPreferences]);
 
   const archivedCount = parcels.filter((p) => Boolean(p.isArchived || p.is_archived)).length;
   const advancedCount = Object.values(columnFilters).filter((value) => value.trim()).length + (selectedSeason !== 'ALL_SEASONS' ? 1 : 0);
-  const filterCount = advancedCount + [searchQuery.trim(), searchScope !== 'all', selectedBarangay !== 'ALL', statusFilter !== 'all', showArchived, readyOnly].filter(Boolean).length;
-  const resetFilters = () => { setSearchQuery(''); setSearchScope('all'); setSelectedBarangay('ALL'); setStatusFilter('all'); setSelectedSeason('ALL_SEASONS'); setColumnFilters({}); setShowArchived(false); setReadyOnly(false); };
+  const filterCount = advancedCount + [searchQuery.trim(), selectedBarangay !== 'ALL', statusFilter !== 'all', showArchived, readyOnly].filter(Boolean).length;
+  const resetFilters = () => { setSearchQuery(''); setSelectedBarangay('ALL'); setStatusFilter('all'); setSelectedSeason('ALL_SEASONS'); setColumnFilters({}); setShowArchived(false); setReadyOnly(false); };
 
   const farmerGroups = useMemo(() => groupRegistryRows(filteredParcels), [filteredParcels]);
   const totalPages = Math.max(1, Math.ceil(farmerGroups.length / FARMERS_PER_PAGE));
@@ -234,7 +233,7 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
   const listColumns = (list: RecordColumn[]): string[][] => [['No.', 'Farm / Parcel ID', 'Farmer', ...list.map((column) => column.label)],
     ...filteredParcels.map((parcel, index) => [String(index + 1), parcel.tagNumber, getFarmerDisplayName(parcel), ...list.map((column) => column.value(parcel) || '')])];
   const paperColumns = columns.filter((column) => printColumns.includes(column.id));
-  const scopeTitle = `${showArchived ? 'Archived records' : 'Active records'}, ${filteredParcels.length} ${filteredParcels.length === 1 ? 'farm' : 'farms'}, ${totalArea.toFixed(registryPreferences.areaPrecision)} ha`;
+  const scopeTitle = `${showArchived ? 'Record Archives' : 'Active records'}, ${filteredParcels.length} ${filteredParcels.length === 1 ? 'farm' : 'farms'}, ${totalArea.toFixed(registryPreferences.areaPrecision)} ha`;
   const signatories = ['Prepared by', registryPreferences.agriculturistName ? `${registryPreferences.agriculturistName}, Municipal Agriculturist` : 'Municipal Agriculturist'];
   const printList = () => attempt(() => printOfficeDocument({ title: 'Official Rice Farm Registry', landscape: paperColumns.length > 5, sections: [{ title: scopeTitle, rows: listColumns(paperColumns) }], signatories }));
   const exportCsv = () => saveCsv('silago-rice-records', listColumns(columns));
@@ -378,16 +377,11 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
       {actionNotice && <div role="status" className="flex items-center justify-between gap-3 rounded-xl border border-emerald-300 bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-950">
         {actionNotice}<button type="button" aria-label="Close message" onClick={() => setActionNotice(null)} className="cursor-pointer p-1"><X className="h-4 w-4" /></button></div>}
 
-      <section className="records-card p-5">
-        <div className="flex flex-wrap items-center gap-2.5"><h1 className="text-[22px] font-bold leading-tight tracking-tight">{t('database.title', 'Rice Farm Records Registry')}</h1>
-          <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-sm font-bold text-emerald-900">{parcels.filter((p) => !(p.isArchived || p.is_archived)).length} Farms</span></div>
-        <p className="mt-1.5 text-sm text-stone-600">Central list of Silago rice farms with fixed farm ID tags, crop age counted from planting, and MAO verification.</p>
-        <div className="mt-4 flex flex-wrap gap-2.5">
-          <button type="button" aria-pressed={showArchived} onClick={() => setShowArchived(!showArchived)} className={`records-btn ${showArchived ? '!border-amber-400 !bg-amber-50' : ''}`}><Archive className="h-4 w-4" /> {showArchived ? 'Back to active records' : 'Record Archives'} <span className="tabular-nums">{archivedCount}</span></button>
-          <ActionMenu wide label="More actions" groups={moreActions} className="records-btn">More actions <ChevronDown className="h-4 w-4" /></ActionMenu>
-          {permissions.canAddParcels && <button type="button" onClick={onOpenAddParcel} className="records-btn records-btn-main"><Plus className="h-4 w-4" /> Register Farm</button>}
-        </div>
-      </section>
+      <PageHead title="Rice Farm Records" text={`${parcels.filter((p) => !(p.isArchived || p.is_archived)).length} farms. Find a farmer, then open Actions to view, edit or print the record.`}>
+        <button type="button" aria-pressed={showArchived} onClick={() => setShowArchived(!showArchived)} className={`records-btn ${showArchived ? '!border-amber-400 !bg-amber-50' : ''}`}><Archive className="h-4 w-4" /> {showArchived ? 'Back to active records' : 'Record Archives'} <span className="tabular-nums">{archivedCount}</span></button>
+        <ActionMenu wide label="More actions" groups={moreActions} className="records-btn">More actions <ChevronDown className="h-4 w-4" /></ActionMenu>
+        {permissions.canAddParcels && <button type="button" onClick={onOpenAddParcel} className="records-btn records-btn-main"><Plus className="h-4 w-4" /> Register Farm</button>}
+      </PageHead>
 
       {importing && <ImportRecords kind={importing.kind} file={importing.file} accept={importing.accept} onClose={() => setImporting(null)} />}
       {choosing && <ColumnDialog title={choosing === 'view' ? 'Choose visible columns' : 'Select print columns'} columns={columns} chosen={choosing === 'view' ? visibleColumns.map((column) => column.id) : printColumns}
@@ -396,11 +390,7 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
       <section aria-label="Search and filters" className="records-card space-y-4 p-5">
         <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
           <div className="relative flex-1"><Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-stone-500" />
-            <input type="search" aria-label="Search records" value={searchQuery} onChange={(event) => setSearchQuery(event.target.value)} placeholder="Search by Farm ID Tag or Farmer Name" className="records-input !pl-11" /></div>
-          <div role="group" aria-label="Search scope" className="flex shrink-0 items-center gap-1 rounded-xl border border-stone-200 bg-stone-100 p-1 text-xs font-semibold">
-            <span className="hidden px-2 text-[11px] font-bold uppercase tracking-wider text-stone-600 sm:inline">Scope:</span>
-            {([['all', 'All Fields', null], ['tag', 'Tag ID', Tag], ['farmer', 'Owner Name', UserIcon]] as const).map(([id, label, Icon]) => <button key={id} type="button" aria-pressed={searchScope === id} onClick={() => setSearchScope(id)}
-              className={`flex min-h-11 flex-1 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-3 ${searchScope === id ? 'bg-white font-bold text-gov-ink shadow-sm' : 'text-stone-700 hover:bg-white/60'}`}>{Icon && <Icon className="h-3.5 w-3.5" />}{label}</button>)}</div>
+            <input type="search" aria-label="Search records" value={searchQuery} onChange={(event) => setSearchQuery(event.target.value)} placeholder="Type a farmer name, Farm ID, variety or barangay" className="records-input !pl-11" /></div>
         </div>
         <div className="grid gap-3 text-sm font-semibold md:grid-cols-2">
           <label>Barangay<select value={selectedBarangay} onChange={(event) => setSelectedBarangay(event.target.value)} className="records-input mt-1.5">
@@ -412,17 +402,17 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
             <option value="irrigated">Irrigated Lowland (NIA)</option><option value="rainfed">Rainfed Lowland</option><option value="owner">Owner-Cultivated</option><option value="tenant">Tenanted / Leased</option></select></label>
         </div>
         <div className="border-t border-stone-100 pt-3">
-          <button type="button" aria-expanded={showAdvancedFilters} onClick={() => setShowAdvancedFilters(!showAdvancedFilters)} className="flex min-h-11 cursor-pointer items-center gap-2 text-sm font-semibold"><ChevronDown className={`h-4 w-4 transition-transform ${showAdvancedFilters ? 'rotate-180' : ''}`} /> Advanced filters <span className={`${chip} ${tones.gray}`}>{advancedCount} active</span></button>
+          <button type="button" aria-expanded={showAdvancedFilters} onClick={() => setShowAdvancedFilters(!showAdvancedFilters)} className="flex min-h-11 cursor-pointer items-center gap-2 text-sm font-semibold"><ChevronDown className={`h-4 w-4 transition-transform ${showAdvancedFilters ? 'rotate-180' : ''}`} /> Advanced filters {advancedCount > 0 && <span className={`${chip} ${tones.gray}`}>{advancedCount} active</span>}</button>
           {showAdvancedFilters && <div className="mt-2 grid gap-3 text-sm font-semibold sm:grid-cols-2 lg:grid-cols-3">
             <label>Season<select value={selectedSeason} onChange={(event) => setSelectedSeason(event.target.value)} className="records-input mt-1.5"><option value="ALL_SEASONS">All Seasons</option>{seasonOptions.map((season) => <option key={season} value={season}>{getShortSeasonName(season)}</option>)}</select></label>
             {columns.filter((column) => !['barangay', 'season'].includes(column.id)).map((column) => <label key={column.id}>{column.label}<input value={columnFilters[column.id] || ''} onChange={(event) => setColumnFilters({ ...columnFilters, [column.id]: event.target.value })} placeholder={`Filter ${column.label}...`} className="records-input mt-1.5" /></label>)}
           </div>}
         </div>
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-stone-100 pt-3 text-sm text-stone-600">
-          <p className="flex flex-wrap items-center gap-2"><span className={`${chip} ${tones.gray} !text-xs`}>{filterCount} active {filterCount === 1 ? 'filter' : 'filters'}</span>
+          <p className="flex flex-wrap items-center gap-2">{filterCount > 0 && <span className={`${chip} ${tones.gray} !text-xs`}>{filterCount} active {filterCount === 1 ? 'filter' : 'filters'}</span>}
             Showing {farmsHere ? `${farmsBefore + 1}–${farmsBefore + farmsHere}` : '0'} of {filteredParcels.length} {searching ? 'matching farms' : 'farms'}
             {filterCount > 0 && <button type="button" onClick={resetFilters} className="cursor-pointer font-bold text-emerald-800 underline">Reset</button>}</p>
-          <p>Database Total: {parcels.length} recorded farms ({totalArea.toFixed(registryPreferences.areaPrecision)} ha shown)</p>
+          <p>Total area shown: {totalArea.toFixed(registryPreferences.areaPrecision)} ha</p>
         </div>
       </section>
 
