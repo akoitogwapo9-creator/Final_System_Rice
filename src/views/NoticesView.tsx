@@ -13,7 +13,7 @@ import { ActionMenu } from '../components/RecordMenus';
 import { manilaToday } from '../components/ReportParts';
 import { useRows } from '../utils/fieldService';
 import type { Notice } from '../utils/fieldService';
-import { addNotice, addNoticeFile, cardsInstalled, changeNotice, deleteGuide, deleteNotice, dropNoticeFile, loadGuides, noticeFileLink, noticeFileProblem, NOTICE_FILE_TYPES, isPhotoText, saveGuide } from '../utils/notices';
+import { addNotice, addNoticeFile, farmerNoticesInstalled, changeNotice, deleteGuide, deleteNotice, dropNoticeFile, loadGuides, noticeFileLink, noticeFileProblem, NOTICE_FILE_TYPES, isPhotoText, saveGuide } from '../utils/notices';
 import type { NoticeStatus, PublicNotice } from '../utils/notices';
 import { publicBehind, publishPosts } from '../utils/publicPosts';
 import { withTimeout } from '../utils/supabaseClient';
@@ -108,7 +108,7 @@ function NoticeForm({ row, isAdmin, photosOnly, onClose, onSaved }: { row: Row |
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState('');
   const official = kind === 'Weather' || kind === 'Flood';
-  useEffect(() => { let active = true; if (!row) cardsInstalled().then((ready) => { if (active) setCards(ready); }).catch(() => {}); return () => { active = false; }; }, [row]);
+  useEffect(() => { let active = true; if (!row) farmerNoticesInstalled().then((ready) => { if (active) setCards(ready); }).catch(() => {}); return () => { active = false; }; }, [row]);
   const save = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault(); const data = new FormData(event.currentTarget, (event.nativeEvent as SubmitEvent).submitter), text = (name: string) => String(data.get(name) || '').trim();
     const status = text('status') as NoticeStatus; setProblem('');
@@ -128,7 +128,7 @@ function NoticeForm({ row, isAdmin, photosOnly, onClose, onSaved }: { row: Row |
     <div className="grid gap-4 sm:grid-cols-2"><label className="block font-semibold">About<select value={kind} onChange={(event) => setKind(event.target.value)} className={field}>{[...new Set([...NOTICE_KINDS, kind])].map((name) => <option key={name}>{name}</option>)}</select></label>
       {row?.parcel_id ? <p><span className="block font-semibold">Who should see it?</span>One farmer. This cannot be changed.</p> : <label className="block font-semibold">Who should see it?<select value={to} onChange={(event) => setTo(event.target.value)} className={field}>{isAdmin && <option value="all">Every farmer</option>}<option value="barangay">One barangay</option>{!row && cards && <option value="farmer">One farmer</option>}</select></label>}</div>
     {to === 'barangay' && <label className="block font-semibold">Barangay<select name="barangay" required defaultValue={row?.barangay || ''} className={field}><option value="" disabled>Choose</option>{barangays.map((name) => <option key={name}>{name}</option>)}</select></label>}
-    {to === 'farmer' && !row && <><FarmerPicker parcels={own} value={farm} onChange={setFarm} /><p className="text-gov-muted">Only this farmer reads it, after signing in with the farmer card.</p></>}
+    {to === 'farmer' && !row && <><FarmerPicker parcels={own} value={farm} onChange={setFarm} /><p className="text-gov-muted">Only this farmer reads it, after signing in with their access code.</p></>}
     <label className="block font-semibold">Title<input name="title" required minLength={3} maxLength={120} defaultValue={row?.title} className={field} /></label>
     <label className="block font-semibold">Message<textarea name="body" required rows={4} maxLength={1500} defaultValue={row?.body} className={field} /></label>
     <div className="grid gap-4 sm:grid-cols-2"><label className="block font-semibold">Date of the activity (optional)<input name="event" type="date" defaultValue={row?.event_on || ''} className={field} /></label>

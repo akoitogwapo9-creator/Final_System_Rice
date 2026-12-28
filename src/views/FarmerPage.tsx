@@ -18,7 +18,7 @@ import { absent } from '../utils/settingsStore';
 import { smallPhoto } from '../utils/smallPhoto';
 
 interface Farm { id: string; name: string; label: string; barangay: string; area: number; variety: string | null; planted: string | null; water: string | null; lat: number | null; lng: number | null; rsbsa: string | null; farmer_verified: boolean; farm_verified: boolean; finished: boolean }
-interface Home { farms: Farm[]; assistance: { date: string | null; item: string | null; amount: string | null; season: string | null; receipt: string | null }[]; notices: (Pick<PublicNotice, 'id' | 'kind' | 'title' | 'body' | 'source' | 'valid_until'> & Partial<PublicNotice> & { created_at: string; read: boolean })[]; reports: { id: string; kind: string; topic: string; notes: string; status: string; date: string; steps: { status: string; note: string; at: string }[] }[] }
+interface Home { farms: Farm[]; assistance: { date: string | null; item: string | null; amount: string | null; season: string | null; receipt: string | null }[]; notices: (Pick<PublicNotice, 'id' | 'kind' | 'title' | 'body' | 'source' | 'valid_until'> & Partial<PublicNotice> & { created_at: string; read: boolean })[] | null; reports: ({ id: string; kind: string; topic: string; notes: string; status: string; date: string; steps: { status: string; note: string; at: string }[] }[]) | null }
 
 const KEY = 'silago_farmer_session';
 const read = (key: string) => { try { return sessionStorage.getItem(key) || ''; } catch { return ''; } };
@@ -58,34 +58,35 @@ export function FarmerPage() {
     setBusy(true); setError('');
     const { data, error: failed } = await supabaseClient.rpc('farmer_sign_in', { card, pin });
     setBusy(false);
-    if (failed) setError(explain(failed)); else if (!data?.token) setError(data?.error || 'The card number or PIN is wrong.'); else { keep(data.token); setToken(data.token); }
+    if (failed) setError(explain(failed)); else if (!data?.token) setError(data?.error || 'The access code or PIN is wrong.'); else { keep(data.token); setToken(data.token); }
   };
   const signOut = () => { void supabaseClient.rpc('farmer_sign_out', { token }).then(() => {}); keep(''); setToken(''); setHome(null); setPart('farm'); setCard(''); };
-  const unread = home?.notices.filter((notice) => !notice.read).length || 0;
+  const unread = home?.notices?.filter((notice) => !notice.read).length || 0;
   const openPart = (value: typeof part) => { setPart(value); if (value === 'notices' && unread) void supabaseClient.rpc('farmer_read_notices', { token }).then(() => {}); };
-  const tabs = [['farm', 'My farm'], ['notices', 'Notices'], ['assistance', 'Assistance'], ['report', 'Report']] as const;
+  // Private notices and reports show only where the database has them.
+  const tabs = ([['farm', 'My farm'], ['assistance', 'Assistance'], ['notices', 'Notices'], ['report', 'Report']] as const).filter(([value]) => value === 'notices' ? home?.notices : value !== 'report' || home?.reports);
   return <div className="min-h-screen bg-gov-canvas text-base text-gov-ink">
     <header className="bg-gov-forest text-white"><div className="mx-auto flex max-w-3xl flex-wrap items-center justify-between gap-3 px-4 py-4"><div><h1 className="text-xl font-bold">{t('My farm')}</h1><p className="text-sm text-white/80">Municipal Agriculture Office, Silago</p></div>
       <div className="flex items-center gap-2 text-sm" role="group" aria-label="Language">{(['CEB', 'EN'] as const).map((value) => <button key={value} type="button" aria-pressed={language === value} className={`min-h-10 cursor-pointer rounded px-3 font-semibold ${language === value ? 'bg-white text-gov-ink' : 'border border-white/50'}`} onClick={() => choose(value)}>{value === 'CEB' ? 'Bisaya' : 'English'}</button>)}</div></div></header>
     <main className="mx-auto max-w-3xl space-y-5 px-4 py-6">
       {error && <p role="alert" className="rounded-lg border border-red-300 bg-red-50 p-4 font-semibold text-red-900">{t(error)}</p>}
       {!token && !cards ? cards === false && <p className="rounded-lg border border-gov-line bg-white p-4">{t('Read the programs, news and farming guides of the MAO here. To see your own farm record or what you received, visit the Municipal Agriculture Office.')}</p> :
-      !token ? <form onSubmit={signIn} className="space-y-4 rounded-lg border border-gov-line bg-white p-5"><h2 className="text-xl font-bold">{t('Sign in with your farmer card')}</h2>
-        <label className="block font-semibold">{t('Card number')}<input required value={card} onChange={(event) => setCard(event.target.value)} autoComplete="off" autoCapitalize="characters" placeholder="ABCDE-23456" className={`${field} uppercase`} /></label>
+      !token ? <form onSubmit={signIn} className="space-y-4 rounded-lg border border-gov-line bg-white p-5"><h2 className="text-xl font-bold">{t('See your farm with your access code')}</h2>
+        <label className="block font-semibold">{t('Access code')}<input required value={card} onChange={(event) => setCard(event.target.value)} autoComplete="off" autoCapitalize="characters" placeholder="ABCDE-23456" className={`${field} uppercase`} /></label>
         <label className="block font-semibold">{t('PIN')}<input name="pin" type="password" inputMode="numeric" required minLength={6} maxLength={6} autoComplete="off" className={field} /></label>
         <button className="gov-btn gov-btn-primary min-h-12 w-full text-base" disabled={busy}>{t(busy ? 'Opening…' : 'Open my record')}</button>
-        <p>{t('The card number is on your card. The PIN is on the paper given with it. No card yet? Ask your field technician or visit the Municipal Agriculture Office.')}</p><p className="font-semibold">{t('Never tell anyone your PIN. The office will never ask for it.')}</p></form> :
+        <p>{t('The office gives you the access code and the PIN. None yet? Ask your field technician or visit the Municipal Agriculture Office.')}</p><p className="font-semibold">{t('Never tell anyone your PIN. The office will never ask for it.')}</p></form> :
       !home ? !error && <p role="status">{t('Loading…')}</p> : <>
         <p className="text-2xl font-bold">{home.farms[0].name}</p>
         <nav aria-label="My record" className="grid grid-cols-2 gap-2 sm:grid-cols-4">{tabs.map(([value, name]) => <button key={value} type="button" aria-pressed={part === value} className={`gov-btn min-h-12 justify-center text-base ${part === value ? 'gov-btn-primary' : 'gov-btn-secondary'}`} onClick={() => openPart(value)}>{t(name)}{value === 'notices' && unread > 0 && ` (${unread})`}</button>)}</nav>
         {part === 'farm' && home.farms.map((farm) => <FarmBox key={farm.id} farm={farm} t={t} language={language} />)}
-        {part === 'farm' && <p>{t('Something wrong? Send a complaint under Report.')}</p>}
-        {part === 'notices' && <ul aria-label={t('Notices')} className="space-y-3">{!home.notices.length && <li>{t('No notice yet.')}</li>}{home.notices.map((notice) => <li key={notice.id} className="rounded-lg border border-gov-line bg-white p-4"><strong className="text-lg">{notice.title}</strong>{!notice.read && <span className="ml-2 rounded bg-amber-100 px-2 py-0.5 text-sm font-semibold text-amber-950">{t('New')}</span>}<p className="mt-1 whitespace-pre-wrap">{notice.body}</p><NoticeExtras notice={notice} language={language} /><p className="mt-2 text-sm text-gov-muted">{day(notice.created_at)}{notice.source && `. ${t('From')}: ${notice.source}`}{notice.valid_until && `. ${t('Good until')} ${day(notice.valid_until)}`}</p></li>)}</ul>}
+        {part === 'farm' && <p>{t(home.reports ? 'Something wrong? Send a complaint under Report.' : 'Something wrong? Tell the Municipal Agriculture Office.')}</p>}
+        {part === 'notices' && home.notices && <ul aria-label={t('Notices')} className="space-y-3">{!home.notices.length && <li>{t('No notice yet.')}</li>}{home.notices.map((notice) => <li key={notice.id} className="rounded-lg border border-gov-line bg-white p-4"><strong className="text-lg">{notice.title}</strong>{!notice.read && <span className="ml-2 rounded bg-amber-100 px-2 py-0.5 text-sm font-semibold text-amber-950">{t('New')}</span>}<p className="mt-1 whitespace-pre-wrap">{notice.body}</p><NoticeExtras notice={notice} language={language} /><p className="mt-2 text-sm text-gov-muted">{day(notice.created_at)}{notice.source && `. ${t('From')}: ${notice.source}`}{notice.valid_until && `. ${t('Good until')} ${day(notice.valid_until)}`}</p></li>)}</ul>}
         {part === 'assistance' && <section aria-label={t('Assistance')} className="rounded-lg border border-gov-line bg-white p-4">{!home.assistance.length ? <p>{t('No assistance is recorded yet.')}</p> : <ul className="divide-y divide-gov-line">{home.assistance.map((row, index) => <li key={index} className="py-3"><strong>{row.item || t('Assistance')}{row.amount && `, ${row.amount}`}</strong><span className="block text-sm text-gov-muted">{row.date ? day(row.date) : t('Not recorded')}{row.season && `, ${row.season}`}{row.receipt && `. ${t('Receipt')} ${row.receipt}`}</span></li>)}</ul>}<p className="mt-3 text-sm">{t('Tell the office if an item here was not received or the amount is wrong.')}</p></section>}
-        {part === 'report' && <SendReport farms={home.farms} token={token} t={t} explain={explain} onSent={() => load(token)} reports={home.reports} />}
+        {part === 'report' && home.reports && <SendReport farms={home.farms} token={token} t={t} explain={explain} onSent={() => load(token)} reports={home.reports} />}
         <button type="button" className="gov-btn gov-btn-secondary min-h-11" onClick={signOut}>{t('Sign out')}</button></>}
       {!token && <OpenPrograms value={office?.programs} language={language} inPage />}
-      {!token && <PublicNotices language={language} />}
+      {(!token || home && !home.notices) && <PublicNotices language={language} />}
       <PublicGuides language={language} inPage />
       {contacts.length > 0 && <section aria-labelledby="contact-title"><h2 id="contact-title" className="text-xl font-bold">{t('Contact the office')}</h2><dl className="mt-3 grid gap-3 rounded-lg border border-gov-line bg-white p-4 sm:grid-cols-3">{contacts.map(([name, value]) => <div key={name}><dt className="text-sm text-gov-muted">{t(name)}</dt><dd className="font-semibold">{value}</dd></div>)}</dl></section>}
       <p><a href="/" className="font-semibold text-gov-green underline">{t('Back to the main page')}</a></p></main></div>;
@@ -104,7 +105,7 @@ function FarmBox({ farm, t, language }: { farm: Farm; t: (text: string) => strin
       {state && state !== 'Checking…' && <p role="alert" className="mt-2">{t(state)}</p>}<p className="mt-2 text-sm text-gov-muted">{t('This is a computer forecast from Open-Meteo, not a PAGASA warning. Follow PAGASA and the MDRRMO during storms.')}</p></div>}</section>;
 }
 
-function SendReport({ farms, token, t, explain, onSent, reports }: { farms: Farm[]; token: string; t: (text: string) => string; explain: (failed: { code?: string; message?: string }) => string; onSent: () => Promise<void>; reports: Home['reports'] }) {
+function SendReport({ farms, token, t, explain, onSent, reports }: { farms: Farm[]; token: string; t: (text: string) => string; explain: (failed: { code?: string; message?: string }) => string; onSent: () => Promise<void>; reports: NonNullable<Home['reports']> }) {
   const [kind, setKind] = useState<ReportKind>('Pest or disease');
   const [photo, setPhoto] = useState('');
   const [busy, setBusy] = useState(false);

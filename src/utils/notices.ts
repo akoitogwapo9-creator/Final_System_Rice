@@ -54,9 +54,15 @@ export async function deleteNotice(notice: { id: number | string; attachment_pat
   if (!data?.length) throw new Error('This notice cannot be deleted. Only the administrator can delete it.');
   await dropNoticeFile(notice.attachment_path);
 }
-/** Notices for one farmer can be read only with a farmer card. */
+/** Farmers have access codes only where the database can make them. */
 export async function cardsInstalled() {
   const { error } = await supabaseClient.rpc('farmer_by_card', { card: '-' });
+  return !absent(error?.code);
+}
+
+/** Notices for one farmer can be read only on the full farmer page. */
+export async function farmerNoticesInstalled() {
+  const { error } = await supabaseClient.rpc('farmer_read_notices', { token: '' });
   return !absent(error?.code);
 }
 

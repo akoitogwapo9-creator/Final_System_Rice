@@ -72,7 +72,7 @@ flowchart TD
   C --> D --> E{Boundary overlaps another farm?}
   E -->|Yes| F[Review with both farmers] --> G
   E -->|No| G[Save, waiting for the MAO] --> H[Field inspection]
-  H --> I{MAO verifies?} -->|Yes| J[Verified, farmer card can be made]
+  H --> I{MAO verifies?} -->|Yes| J[Verified, access code can be made]
   I -->|Needs revision| A
 ```
 
