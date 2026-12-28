@@ -5,6 +5,7 @@ import { PublicGuides } from '../components/PublicGuides';
 import { NoticeExtras, PublicNotices } from '../components/PublicNotices';
 import type { PublicNotice } from '../utils/notices';
 import { cardCode, showCode } from '../data/farmerCard';
+import { openRecord } from '../data/farmerCode';
 import { KINDS } from '../data/fieldReports';
 import type { ReportKind } from '../data/fieldReports';
 import { harvestAdvice } from '../data/harvestAdvice';
@@ -46,21 +47,32 @@ export function FarmerPage() {
   const choose = (value: 'EN' | 'CEB') => { setLanguage(value); try { localStorage.setItem('silago_farmer_language', value); } catch {} };
   const explain = (failed: { code?: string; message?: string }) => !navigator.onLine || /failed to fetch|networkerror/i.test(failed.message || '') ? 'You are offline. Connect to the internet, then try again.' : ['PGRST202', '42883'].includes(failed.code || '') ? 'The farmer page is not open yet. Please visit the office.' : failed.message || 'Try again.';
   const load = useCallback(async (key: string) => {
+    // Without the database part, the code itself opens the locked copy on the public page.
+    if (cards === null) return;
+    if (!cards) {
+      try {
+        const found = await openRecord<Home>(cardCode(key), (await carriedPosts(true)).farmers);
+        if (found) { keep(cardCode(key)); setHome(found); setToken(cardCode(key)); setError(''); } else { keep(''); setToken(''); setHome(null); setError('The access code is wrong or was replaced. Ask the office for a new one.'); }
+      } catch { setError(navigator.onLine ? 'The record could not be opened. Try again.' : 'You are offline. Connect to the internet, then try again.'); }
+      return;
+    }
     const { data, error: failed } = await supabaseClient.rpc('farmer_home', { token: key });
     if (failed) { setError(explain(failed)); if (failed.code === '42501') { keep(''); setToken(''); setHome(null); } } else { setHome(data); setError(''); }
-  }, []);
+  }, [cards]);
   useEffect(() => { document.title = 'My farm, Silago Rice Registry'; }, []);
-  useEffect(() => { if (token) void load(token); }, [token, load]);
+  useEffect(() => { if (token && !home) void load(token); }, [token, load]); // A code that was just typed has already opened its record.
   // The card number is taken out of the address bar once it is read.
   useEffect(() => { if (window.location.hash) window.history.replaceState({}, '', window.location.pathname); }, []);
   const signIn = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault(); const pin = String(new FormData(event.currentTarget).get('pin') || '').trim();
+    event.preventDefault();
+    if (!cards) { setBusy(true); setError(''); await load(card); setBusy(false); return; }
+    const pin = String(new FormData(event.currentTarget).get('pin') || '').trim();
     setBusy(true); setError('');
     const { data, error: failed } = await supabaseClient.rpc('farmer_sign_in', { card, pin });
     setBusy(false);
     if (failed) setError(explain(failed)); else if (!data?.token) setError(data?.error || 'The access code or PIN is wrong.'); else { keep(data.token); setToken(data.token); }
   };
-  const signOut = () => { void supabaseClient.rpc('farmer_sign_out', { token }).then(() => {}); keep(''); setToken(''); setHome(null); setPart('farm'); setCard(''); };
+  const signOut = () => { if (cards) void supabaseClient.rpc('farmer_sign_out', { token }).then(() => {}); keep(''); setToken(''); setHome(null); setPart('farm'); setCard(''); };
   const unread = home?.notices?.filter((notice) => !notice.read).length || 0;
   const openPart = (value: typeof part) => { setPart(value); if (value === 'notices' && unread) void supabaseClient.rpc('farmer_read_notices', { token }).then(() => {}); };
   // Private notices and reports show only where the database has them.
@@ -70,12 +82,12 @@ export function FarmerPage() {
       <div className="flex items-center gap-2 text-sm" role="group" aria-label="Language">{(['CEB', 'EN'] as const).map((value) => <button key={value} type="button" aria-pressed={language === value} className={`min-h-10 cursor-pointer rounded px-3 font-semibold ${language === value ? 'bg-white text-gov-ink' : 'border border-white/50'}`} onClick={() => choose(value)}>{value === 'CEB' ? 'Bisaya' : 'English'}</button>)}</div></div></header>
     <main className="mx-auto max-w-3xl space-y-5 px-4 py-6">
       {error && <p role="alert" className="rounded-lg border border-red-300 bg-red-50 p-4 font-semibold text-red-900">{t(error)}</p>}
-      {!token && !cards ? cards === false && <p className="rounded-lg border border-gov-line bg-white p-4">{t('Read the programs, news and farming guides of the MAO here. To see your own farm record or what you received, visit the Municipal Agriculture Office.')}</p> :
+      {!token && !cards && !office?.farmers.length ? cards === false && office && <p className="rounded-lg border border-gov-line bg-white p-4">{t('Read the programs, news and farming guides of the MAO here. To see your own farm record or what you received, visit the Municipal Agriculture Office.')}</p> :
       !token ? <form onSubmit={signIn} className="space-y-4 rounded-lg border border-gov-line bg-white p-5"><h2 className="text-xl font-bold">{t('See your farm with your access code')}</h2>
-        <label className="block font-semibold">{t('Access code')}<input required value={card} onChange={(event) => setCard(event.target.value)} autoComplete="off" autoCapitalize="characters" placeholder="ABCDE-23456" className={`${field} uppercase`} /></label>
-        <label className="block font-semibold">{t('PIN')}<input name="pin" type="password" inputMode="numeric" required minLength={6} maxLength={6} autoComplete="off" className={field} /></label>
+        <label className="block font-semibold">{t('Access code')}<input required value={card} onChange={(event) => setCard(event.target.value)} autoComplete="off" autoCapitalize="characters" placeholder={cards ? 'ABCDE-23456' : 'ABCD-2345-WXYZ'} className={`${field} uppercase`} /></label>
+        {cards && <label className="block font-semibold">{t('PIN')}<input name="pin" type="password" inputMode="numeric" required minLength={6} maxLength={6} autoComplete="off" className={field} /></label>}
         <button className="gov-btn gov-btn-primary min-h-12 w-full text-base" disabled={busy}>{t(busy ? 'Opening…' : 'Open my record')}</button>
-        <p>{t('The office gives you the access code and the PIN. None yet? Ask your field technician or visit the Municipal Agriculture Office.')}</p><p className="font-semibold">{t('Never tell anyone your PIN. The office will never ask for it.')}</p></form> :
+        <p>{t(cards ? 'The office gives you the access code and the PIN. None yet? Ask your field technician or visit the Municipal Agriculture Office.' : 'The office gives you the access code. None yet? Ask your field technician or visit the Municipal Agriculture Office.')}</p><p className="font-semibold">{t(cards ? 'Never tell anyone your PIN. The office will never ask for it.' : 'Keep your code like a key. Anyone who has it can open your record.')}</p></form> :
       !home ? !error && <p role="status">{t('Loading…')}</p> : <>
         <p className="text-2xl font-bold">{home.farms[0].name}</p>
         <nav aria-label="My record" className="grid grid-cols-2 gap-2 sm:grid-cols-4">{tabs.map(([value, name]) => <button key={value} type="button" aria-pressed={part === value} className={`gov-btn min-h-12 justify-center text-base ${part === value ? 'gov-btn-primary' : 'gov-btn-secondary'}`} onClick={() => openPart(value)}>{t(name)}{value === 'notices' && unread > 0 && ` (${unread})`}</button>)}</nav>

@@ -4,7 +4,7 @@ import { photoView } from './photoView.ts';
 import { blockOrder, landingBoard, LANDING_SECTIONS, landingPhotos, landingSteps, landingVideos, photoUrl, showsSection } from './landingContent.ts';
 
 /** Public content that no version of the database function names. It always travels in the unused field described below. */
-const NEWEST_KEYS = ['board', 'aboutView', 'heroView', 'officeNotices', 'officeGuides', 'officePrograms', 'officeDecrees'] as const satisfies readonly (keyof LandingPageConfig)[];
+const NEWEST_KEYS = ['board', 'aboutView', 'heroView', 'officeNotices', 'officeGuides', 'officePrograms', 'officeDecrees', 'officeFarmers'] as const satisfies readonly (keyof LandingPageConfig)[];
 /** Public content that the first version of the database function leaves out. */
 const LATER_KEYS = ['announcements', 'sections', 'sectionOrder', 'assistanceIntro', 'assistanceSteps', 'priorityNote', 'mandateCards', 'aboutTitle', 'aboutText', 'aboutImage',
   'galleryTitle', 'galleryText', 'gallery', 'videosTitle', 'videosText', 'videos', 'coverageTitle', 'footerOfficeAddress', 'footerCopyright', ...NEWEST_KEYS] as const satisfies readonly (keyof LandingPageConfig)[];

@@ -394,6 +394,8 @@ export interface LandingPageConfig {
   /** Programs and laws for visitors, carried here while the public page function does not send them. */
   officePrograms?: unknown[];
   officeDecrees?: unknown[];
+  /** Farmer records locked with each farmer's own access code. */
+  officeFarmers?: import('./data/farmerCode').LockedRecord[];
   sections?: import('./data/landingContent').LandingSections;
   sectionOrder?: import('./data/landingContent').LandingBlock[];
   assistanceIntro?: string;

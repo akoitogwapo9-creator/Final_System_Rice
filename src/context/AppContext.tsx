@@ -3,6 +3,7 @@ import {StaffSecurity,pendingFactor} from '../components/StaffSecurity';
 import { cameFromGoogle, notStaff, tellGoogle } from '../utils/googleReturn';
 import { changeStaffPassword } from '../utils/staffAccounts';
 import { publishPosts } from '../utils/publicPosts';
+import { refreshFarmerCodes } from '../utils/farmerCodes';
 import { distributionQueueKey, readDistributionQueue, syncDistributionQueue } from '../utils/officeDistribution';
 import { boundaryKey, farmerKey, farmLabel } from '../data/officeRegistry';
 import { RegistryPreferences, REGISTRY_PREFERENCES_KEY, normalizeRegistryPreferences, readRegistryPreferences } from '../data/registryPreferences';
@@ -1878,8 +1879,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode; syncPortalNaviga
 
   // Open programs and laws reach visitors when they are saved, and after sign-in if an earlier try failed.
   const showOnPublicPage = useRef(() => {});
-  showOnPublicPage.current = () => { if (currentUser?.role === 'Central Admin' && navigator.onLine) void publishPosts(updateLandingPageConfig, flushAdminSettings).catch(() => {}); };
-  useEffect(() => { const timer = window.setTimeout(() => showOnPublicPage.current(), 8000); return () => window.clearTimeout(timer); }, [currentUser?.id, currentUser?.role]);
+  showOnPublicPage.current = () => { if (currentUser?.role === 'Central Admin' && navigator.onLine) void refreshFarmerCodes(parcels).catch(() => false).then(() => publishPosts(updateLandingPageConfig, flushAdminSettings)).catch(() => {}); };
+  useEffect(() => { const timer = window.setTimeout(() => showOnPublicPage.current(), 8000); return () => window.clearTimeout(timer); }, [currentUser?.id, currentUser?.role, parcels]);
+  // Releases are saved outside this file, so the farmers' own pages are also checked every five minutes.
+  useEffect(() => { const timer = window.setInterval(() => { if (document.visibilityState === 'visible') showOnPublicPage.current(); }, 5 * 60 * 1000); return () => window.clearInterval(timer); }, []);
 
   const resetLandingPageConfig = () => {
     if (currentUser?.role !== 'Central Admin') return;

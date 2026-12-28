@@ -1172,7 +1172,8 @@ try {
     assert.deepEqual(await film.evaluate(video => [video.videoWidth, video.videoHeight, video.error]), [180, 320, null], 'The uploaded video does not play');
     await page.keyboard.press('Escape');
     await watching.waitFor({ state: 'hidden' });
-    assert.equal(await page.locator('#videos dialog video, #videos dialog iframe').count(), 0, 'A closed video keeps playing');
+    // The browser reports the close a moment after the window hides.
+    await page.locator('#videos dialog video, #videos dialog iframe').waitFor({ state: 'detached' });
     // Every video has the same frame, upright or wide, and cards in a row line up.
     const videoCards = await page.locator('#videos > ul > li').evaluateAll(list => list.map(item => { const card = item.getBoundingClientRect(), frame = item.querySelector('button').getBoundingClientRect(); return [card.top, card.height, frame.width, frame.height].map(Math.round); }));
     assert.equal(videoCards.length, 3);
