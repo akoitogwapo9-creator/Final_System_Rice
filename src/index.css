@@ -1010,11 +1010,11 @@ textarea:focus {
   background: #f0f4f0;
   padding: 15px 16px;
   color: #44403c;
-  font-size: 11px;
+  font-size: 13px;
   font-weight: 650;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
 }
+.records-table.is-short td { padding: 12px; white-space: normal; }
+.records-table.is-short td span { white-space: normal; }
 .records-th button { font: inherit; letter-spacing: inherit; }
 .records-table td { padding: 15px 16px; vertical-align: middle; }
 .records-fixed { background: #ffffff; }

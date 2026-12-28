@@ -6,7 +6,7 @@ import { DEFAULT_ABOUT_TEXT, DEFAULT_ABOUT_TITLE, DEFAULT_GALLERY_TEXT, DEFAULT_
 import { isCropped, photoView, ratioOf, shapeOf } from '../data/photoView';
 import type { PhotoSize } from '../data/photoView';
 import { PhotoFrame } from './PhotoFrame';
-import { VideoPlayer } from './VideoPlayer';
+import { VideoLarge, VideoTile } from './VideoPlayer';
 import { landingText } from '../locales/landing';
 import type { Language, LandingPageConfig } from '../types';
 
@@ -81,25 +81,42 @@ export function PhotoGallery({ config, language }: Props) {
   </section>;
 }
 
-function VideoCard({ video, language }: { video: LandingVideo; language: Language }) {
+/** The video in large. Closing it stops the video. */
+function VideoViewer({ videos, at, onAt, language }: { videos: LandingVideo[]; at: number; onAt: (at: number) => void; language: Language }) {
   const t = (text: string) => landingText(language, text);
-  const name = video.title || t('Rice farming video');
-  return <li className={`flex min-w-0 flex-col overflow-hidden rounded-xl bg-white ${SPAN[video.size || 'medium']}`}>
-    <VideoPlayer url={video.url} name={name} language={language} />
-    <div className="p-5"><h3 className="font-bold leading-snug">{name}</h3>{video.text && <p className="mt-1 text-sm leading-relaxed">{video.text}</p>}
-      {videoSource(video.url)?.kind === 'frame' && <a href={video.url} target="_blank" rel="noopener noreferrer" className="mt-2 inline-block text-sm font-semibold text-gov-green underline">{t('Open the original video')}</a>}</div>
-  </li>;
+  const viewer = useRef<HTMLDialogElement>(null);
+  const open = videos[at];
+  useEffect(() => { if (open && !viewer.current?.open) viewer.current?.showModal(); }, [open]);
+  const step = (move: number) => onAt((at + move + videos.length) % videos.length);
+  const name = open?.title || t('Rice farming video');
+  const button = 'cursor-pointer rounded-md border border-gov-line p-2 hover:bg-gov-canvas';
+  return <dialog ref={viewer} aria-label={name} onClose={() => onAt(-1)} onClick={(event) => { if (event.target === viewer.current) viewer.current?.close(); }}
+    className="m-auto max-h-[94vh] w-fit max-w-[94vw] overflow-auto rounded-xl bg-white p-0 text-gov-ink backdrop:bg-black/80">
+    {open && <div><VideoLarge key={open.url} url={open.url} name={name} />
+      <div className="flex items-start justify-between gap-4 p-4"><div className="min-w-0"><p className="font-bold">{name}</p>{open.text && <p className="max-w-[60ch] text-sm">{open.text}</p>}
+        {videoSource(open.url)?.kind === 'frame' && <a href={open.url} target="_blank" rel="noopener noreferrer" className="mt-1 inline-block text-sm font-semibold text-gov-green underline">{t('Open the original video')}</a>}</div>
+        <div className="flex shrink-0 gap-2">{videos.length > 1 && <><button type="button" onClick={() => step(-1)} aria-label={t('Previous video')} className={button}><ChevronLeft className="h-5 w-5" /></button>
+          <button type="button" onClick={() => step(1)} aria-label={t('Next video')} className={button}><ChevronRight className="h-5 w-5" /></button></>}
+          <button type="button" onClick={() => viewer.current?.close()} aria-label={t('Close')} className={button}><X className="h-5 w-5" /></button></div></div></div>}
+  </dialog>;
 }
 
 export function VideoList({ config, language }: Props) {
   const t = (text: string) => landingText(language, text);
   const videos = landingVideos(config.videos);
+  const [at, setAt] = useState(-1);
+  const playable = videos.filter((video) => videoSource(video.url)?.kind !== 'link');
   const title = t(config.videosTitle?.trim() || DEFAULT_VIDEOS_TITLE);
   if (!videos.length) return null;
   return <section id="videos" aria-labelledby="videos-title" className={wrap}>
     <div className="flex flex-wrap items-end justify-between gap-4"><div>
       <h2 id="videos-title" className="text-2xl font-bold sm:text-3xl">{title}</h2>
       <p className="mt-1 leading-relaxed">{t(config.videosText?.trim() || DEFAULT_VIDEOS_TEXT)}</p></div></div>
-    <ul className={GRID}>{videos.map((video) => <VideoCard key={video.id + video.url} video={video} language={language} />)}</ul>
+    <ul className={GRID.replace('items-start', 'items-stretch')}>{videos.map((video) => { const name = video.title || t('Rice farming video');
+      return <li key={video.id + video.url} className={`flex min-w-0 flex-col overflow-hidden rounded-xl bg-white ${SPAN[video.size || 'medium']}`}>
+        <VideoTile url={video.url} name={name} language={language} onOpen={() => setAt(playable.indexOf(video))} />
+        <div className="p-5"><h3 className="font-bold leading-snug">{name}</h3>{video.text && <p className="mt-1 text-sm leading-relaxed">{video.text}</p>}</div>
+      </li>; })}</ul>
+    <VideoViewer videos={playable} at={at} onAt={setAt} language={language} />
   </section>;
 }

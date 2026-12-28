@@ -763,15 +763,6 @@ export function BarangaysView({ onNavigate, onMeasureBarangay }: { onNavigate: (
                   <td className="px-4 py-3.5 font-semibold text-slate-900">
                     {getBarangayLabel(b.name, barangayProfiles)}
                     <div className="mt-1 font-normal text-slate-600">{getPublicSectorLabel(getBarangayPublicSector(b.name, barangayProfiles), landingPageConfig)}</div>
-                      <button
-                        type="button"
-                        onClick={() => setEditingBarangayModal(b)}
-                        className="mt-2 inline-flex items-center gap-1 text-[11px] font-semibold text-gov-green bg-gov-green-soft hover:bg-gov-green-soft border border-gov-line rounded-lg px-2.5 py-1 transition cursor-pointer"
-                        title="Edit barangay details"
-                      >
-                        <Pencil className="w-3 h-3 text-gov-green" />
-                        <span>Edit name &amp; zone</span>
-                      </button>
                   </td>
                   <td className="px-4 py-3.5">
                     <span className={`inline-flex rounded-full border px-2.5 py-0.5 text-xs font-semibold ${zoneColors[getBarangayZone(b.name, barangayProfiles)] || 'border-slate-200 bg-slate-50 text-slate-700'}`}>
@@ -781,22 +772,16 @@ export function BarangaysView({ onNavigate, onMeasureBarangay }: { onNavigate: (
                   </td>
                   <td className="px-4 py-3.5">
                     <div className="font-semibold text-slate-800">{b.totalAreaHa == null ? '—' : `${b.totalAreaHa.toLocaleString()} ha`}</div>
-                    <div className="mt-1 font-mono text-[11px] text-slate-600">{b.lat.toFixed(5)}, {b.lng.toFixed(5)}</div>
+                    <div className="mt-1 text-slate-600">{b.lat.toFixed(5)}, {b.lng.toFixed(5)}</div>
                   </td>
                   <td className="px-4 py-3.5">
                     <div className="font-medium text-slate-800">{b.focalPerson || 'No focal person'}</div>
                     <div className="mt-1 text-slate-600">{b.contactNumber || 'No contact number'}</div>
                   </td>
                   <td className="px-4 py-3.5 text-right">
-                    <div className="inline-flex items-center gap-1">
-                      <button
-                        type="button"
-                        onClick={() => handleSelectBarangay(b)}
-                        className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 rounded-lg px-2.5 py-1 transition cursor-pointer"
-                      >
-                        <Compass className="w-3 h-3 text-emerald-700" />
-                        <span>Boundary</span>
-                      </button>
+                    <div className="inline-flex flex-wrap items-center justify-end gap-2">
+                      <button type="button" aria-label={`Edit ${getBarangayLabel(b.name, barangayProfiles)}`} onClick={() => setEditingBarangayModal(b)} className="gov-btn gov-btn-secondary"><Pencil className="h-4 w-4" /> Edit</button>
+                      <button type="button" aria-label={`Boundary of ${getBarangayLabel(b.name, barangayProfiles)}`} onClick={() => handleSelectBarangay(b)} className="gov-btn gov-btn-secondary"><Compass className="h-4 w-4" /> Boundary</button>
                     </div>
                   </td>
                 </tr>

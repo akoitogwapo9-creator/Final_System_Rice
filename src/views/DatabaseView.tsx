@@ -62,6 +62,9 @@ const PRINT_DEFAULT = ['rsbsa', 'barangay', 'variety', 'ecosystem', 'area', 'pro
 const savedList = (key: string, fallback: string[]) => {
   try { const saved = JSON.parse(localStorage.getItem(key) || 'null'); return Array.isArray(saved) ? saved.filter((item): item is string => typeof item === 'string') : fallback; } catch { return fallback; }
 };
+/** What the office looks for first. The rest of the columns open with one button. */
+const MAIN_COLUMNS = ['variety', 'barangay', 'area', 'planted', 'status'];
+const OTHERS = ['others'];
 const remember = (key: string, value: string[]) => { try { localStorage.setItem(key, JSON.stringify(value)); } catch {} };
 const chip = 'inline-flex items-center gap-1 whitespace-nowrap rounded-full border px-2 py-0.5 text-[10px] font-bold';
 const tones: Record<string, string> = {
@@ -90,7 +93,7 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
   const [currentPage, setCurrentPage] = useState(1);
   const [expanded, setExpanded] = useState<string[]>([]);
   const [selectedTags, setSelectedTags] = useState<string[]>([]);
-  const [hiddenColumns, setHiddenColumns] = useState(() => savedList('silago_records_hidden', []));
+  const [hiddenColumns, setHiddenColumns] = useState(() => savedList('silago_records_hidden', OTHERS));
   const [printColumns, setPrintColumns] = useState(() => savedList('silago_records_print', PRINT_DEFAULT));
   const [choosing, setChoosing] = useState<'view' | 'print' | null>(null);
   const [actionNotice, setActionNotice] = useState<string | null>(null);
@@ -158,7 +161,8 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
     };
   };
   const columns = useMemo(() => recordColumns({ parcels, crop: cropFacts, date: (value) => formatRegistryDate(value, registryPreferences.dateFormat), precision: registryPreferences.areaPrecision }), [parcels, selectedSeason, registryPreferences]);
-  const visibleColumns = columns.filter((column) => !hiddenColumns.includes(column.id));
+  const visibleColumns = hiddenColumns.includes('others') ? columns.filter((column) => MAIN_COLUMNS.includes(column.id)) : columns.filter((column) => !hiddenColumns.includes(column.id));
+  const showColumns = (hidden: string[]) => { setHiddenColumns(hidden); remember('silago_records_hidden', hidden); };
   const readyTags = useMemo(() => new Set(harvestBoard(parcels).filter((row) => row.status !== 'Ripening').map((row) => row.parcel.tagNumber)), [parcels]);
 
   const filteredParcels = useMemo(() => {
@@ -346,7 +350,7 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
     if (column.id === 'map') return <span className={`${chip} !rounded ${value === 'Not mapped' ? tones.amber : tones.green}`}>{value}</span>;
     if (column.id === 'verification') return <span className={`${chip} ${/verified by/i.test(value) ? tones.green : /flagged|rejected/i.test(value) ? tones.red : tones.amber}`}>{value}</span>;
     if (column.id === 'status') return <span className={`${chip} ${/damaged|failure/i.test(value) ? tones.red : /no crop/i.test(value) ? tones.gray : tones.green}`}>{value}</span>;
-    return <span className={`inline-block max-w-[260px] whitespace-normal break-words ${['variety', 'barangay', 'production'].includes(column.id) ? 'font-semibold' : 'font-medium'}`}>{column.id === 'barangay' ? `Brgy. ${barangayName(parcel)}` : value}</span>;
+    return <span className={`inline-block max-w-[260px] whitespace-normal break-words ${['variety', 'barangay', 'production'].includes(column.id) ? 'font-semibold' : 'font-medium'}`}>{column.id === 'barangay' ? barangayName(parcel) : value}</span>;
   };
   const synced = (parcel: FarmParcel) => parcel.is_pending_sync || parcel.isPendingSync
     ? <span className={`${chip} ${tones.amber}`} title="Saved on this device. It will be sent when the connection returns.">Waiting to sync</span>
@@ -368,7 +372,7 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
       {actions(parcel, onPhone)}
     </div></article>;
   const header = (id: string, label: string, className = '') => <th key={id} scope="col" aria-sort={sort.id === id ? sort.descending ? 'descending' : 'ascending' : undefined} className={`records-th border-r border-stone-200 !p-0 ${className}`}>
-    <button type="button" onClick={() => { setSort({ id, descending: sort.id === id && !sort.descending }); setCurrentPage(1); }} className="flex w-full cursor-pointer items-center gap-1.5 px-4 py-[15px] text-left uppercase hover:bg-stone-200/50">
+    <button type="button" onClick={() => { setSort({ id, descending: sort.id === id && !sort.descending }); setCurrentPage(1); }} className="flex w-full cursor-pointer items-center gap-1.5 px-3 py-3.5 text-left hover:bg-stone-200/50">
       {label}{sort.id === id && (sort.descending ? <ArrowDown className="h-3 w-3" /> : <ArrowUp className="h-3 w-3" />)}</button></th>;
   const searching = Boolean(searchQuery.trim());
 
@@ -385,7 +389,7 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
 
       {importing && <ImportRecords kind={importing.kind} file={importing.file} accept={importing.accept} onClose={() => setImporting(null)} />}
       {choosing && <ColumnDialog title={choosing === 'view' ? 'Choose visible columns' : 'Select print columns'} columns={columns} chosen={choosing === 'view' ? visibleColumns.map((column) => column.id) : printColumns}
-        onChange={(ids) => { if (choosing === 'print') { setPrintColumns(ids); remember('silago_records_print', ids); } else { const hidden = columns.filter((column) => !ids.includes(column.id)).map((column) => column.id); setHiddenColumns(hidden); remember('silago_records_hidden', hidden); } }} onClose={() => setChoosing(null)} />}
+        onChange={(ids) => { if (choosing === 'print') { setPrintColumns(ids); remember('silago_records_print', ids); } else { const hidden = columns.filter((column) => !ids.includes(column.id)).map((column) => column.id); showColumns(hidden); } }} onClose={() => setChoosing(null)} />}
 
       <section aria-label="Search and filters" className="records-card space-y-4 p-5">
         <div className="grid items-end gap-3 text-sm font-semibold md:grid-cols-2 lg:grid-cols-[2fr_1fr_1fr]">
@@ -408,6 +412,7 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
             Showing {farmsHere ? `${farmsBefore + 1}–${farmsBefore + farmsHere}` : '0'} of {filteredParcels.length} {searching ? 'matching farms' : 'farms'}
             {filterCount > 0 && <button type="button" onClick={resetFilters} className="cursor-pointer font-bold text-emerald-800 underline">Reset</button>}</p>
           <p className="sm:ml-auto">Total area shown: {totalArea.toFixed(registryPreferences.areaPrecision)} ha</p>
+          <button type="button" className="hidden min-h-11 cursor-pointer text-sm font-semibold text-emerald-800 md:block" onClick={() => showColumns(visibleColumns.length > MAIN_COLUMNS.length ? OTHERS : [])}>{visibleColumns.length > MAIN_COLUMNS.length ? 'Show fewer columns' : 'Show all columns'}</button>
           <button type="button" aria-expanded={showAdvancedFilters} onClick={() => setShowAdvancedFilters(!showAdvancedFilters)} className="flex min-h-11 cursor-pointer items-center gap-2 text-sm font-semibold text-emerald-800"><ChevronDown className={`h-4 w-4 transition-transform ${showAdvancedFilters ? 'rotate-180' : ''}`} /> More filters {advancedCount > 0 && <span className={`${chip} ${tones.gray}`}>{advancedCount} active</span>}</button>
         </div>
       </section>
@@ -422,10 +427,10 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
         {!pageGroups.length ? <div className="px-5 py-14 text-center text-sm"><p className="font-semibold">No farm matches your search and filters.</p>
           {filterCount > 0 && <button type="button" onClick={resetFilters} className="records-btn mt-4">Clear all filters</button>}</div> : <>
         <div ref={tableRef} className="records-scroll hidden overflow-x-auto md:block">
-          <table className="records-table w-full min-w-[1250px] whitespace-nowrap text-left text-xs">
+          <table className={`records-table w-full ${visibleColumns.length > MAIN_COLUMNS.length ? 'min-w-[1250px]' : 'is-short'} whitespace-nowrap text-left text-xs`}>
             <thead className="border-b border-stone-200"><tr>
               <th scope="col" className="records-th sticky left-0 z-20 w-10 min-w-10 border-r border-stone-200 !px-3 text-center"><input ref={headerCheckboxRef} type="checkbox" aria-label="Select all farms" checked={allSelected} onChange={() => select(filteredParcels.map((p) => p.tagNumber), !allSelected)} className="h-4 w-4 cursor-pointer accent-emerald-700" /></th>
-              {header('tag', 'Farm ID Tag', 'sticky left-[39px] z-20 w-48 min-w-48')}{header('farmer', 'Farmer Name', 'min-w-[230px]')}
+              {header('tag', 'Farm ID', 'sticky left-[39px] z-20 w-44 min-w-44')}{header('farmer', 'Farmer', 'min-w-[190px]')}
               {visibleColumns.map((column) => header(column.id, column.label))}
               <th scope="col" className="records-th sticky right-0 z-30 w-[120px] min-w-[120px] border-l border-stone-200 !px-2 text-center">Actions</th></tr></thead>
             <tbody>{pageGroups.map((group) => { const parcel = group[0]; const key = farmerKey(parcel); const open = expanded.includes(key); const tags = group.map((item) => item.tagNumber); const picked = tags.filter((tag) => selectedTags.includes(tag)).length;
@@ -436,7 +441,7 @@ export const DatabaseView: React.FC<DatabaseViewProps> = ({
                   <td className="border-r border-stone-200"><div className="flex items-start gap-1.5"><button type="button" aria-label={`${open ? 'Hide' : 'Show'} farms of ${getFarmerDisplayName(parcel)}`} aria-expanded={open} onClick={() => toggleGroup(key)} className="mt-0.5 cursor-pointer rounded-sm text-stone-600 hover:text-emerald-800"><ChevronRight className={`h-4 w-4 transition-transform ${open ? 'rotate-90' : ''}`} /></button>
                     <div className="min-w-0 space-y-0.5"><button type="button" onClick={() => onSelectParcel(parcel)} className="cursor-pointer text-left text-sm font-bold hover:text-emerald-800">{getFarmerDisplayName(parcel)}</button>
                       <span className="block text-emerald-800">Farm: {farmPlace(parcel)}</span>{getRecordedCropValue(parcel.contactNumber) && <span className="block font-mono text-stone-600">{parcel.contactNumber}</span>}
-                      <span className={`${chip} ${tones.gray} !rounded`}>{group.length} {group.length === 1 ? 'farm' : 'farms'}</span></div></div></td>
+                      {group.length > 1 && <span className={`${chip} ${tones.gray} !rounded`}>{group.length} farms</span>}</div></div></td>
                   {visibleColumns.map((column) => <td key={column.id} className="border-r border-stone-200">{cell(column, parcel)}</td>)}
                   <td className="records-fixed sticky right-0 z-20 border-l border-stone-200 !px-2 text-center">{actions(parcel)}</td></tr>
                 {open && <tr className="records-open border-b border-stone-200"><td colSpan={visibleColumns.length + 4} className="bg-stone-50"><div className="sticky left-4 w-[min(64rem,calc(100vw-24rem))] space-y-2"><h3 className="text-xs font-bold text-stone-700">Farms of {getFarmerDisplayName(parcel)}, {group.reduce((sum, item) => sum + farmArea(item), 0).toFixed(2)} ha in all</h3>{group.map((item) => farmCard(item))}</div></td></tr>}

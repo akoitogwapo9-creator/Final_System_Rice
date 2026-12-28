@@ -267,6 +267,8 @@ export const CEBUANO: Record<string, string> = {
   'Live': 'Buhi nga ihap',
   'Rice farming video': 'Video sa pagpananom og humay',
   'Play video': 'Ipadagan ang video',
+  'Previous video': 'Miaging bidyo',
+  'Next video': 'Sunod nga bidyo',
   'Watch on another site': 'Tan-awa sa laing site',
   'Open the original video': 'Ablihi ang orihinal nga bidyo',
 
