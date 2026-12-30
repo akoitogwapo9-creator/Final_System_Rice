@@ -2,7 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { codeId, makeLock, newAccessCode, openRecord, sealRecord } from '../src/data/farmerCode.ts';
 import { cardCode, cardLink, showCode } from '../src/data/farmerCard.ts';
-import { farmerRecord } from '../src/data/farmerRecord.ts';
+import { registerHooks } from 'node:module';
+registerHooks({ resolve: (name, context, next) => { try { return next(name, context); } catch (error) { if (name.startsWith('.')) return next(name + '.ts', context); throw error; } } });
+const { farmerRecord } = await import('../src/data/farmerRecord.ts');
 
 test('only the right code opens a record, and an updated record opens with the same code', async () => {
   const code = newAccessCode(), other = newAccessCode();

@@ -47,13 +47,14 @@ export async function newReportCount(): Promise<number> {
   return (error ? 0 : count || 0) + stored.filter((row) => row.status === 'New').length;
 }
 type StoredReport = FieldReport & { steps: ReportStep[] };
-export async function addReport(report: Record<string, unknown>, photo: string, farmer = '') {
+export async function addReport(report: Record<string, unknown>, photo: string, farmer = '', fromFarmer = false) {
   const { error } = await supabaseClient.from('registry_reports').insert(report);
-  if (absent(error?.code)) {
+  // A database without the newer kinds refuses them, so those are kept with the settings too.
+  if (absent(error?.code) || error?.code === '23514') {
     // The same form always makes the same id, so pressing Save twice never makes two reports.
     const id = `s-${report.id}`, name = await staffName(), time = new Date().toISOString();
     if (photo) await putStored('report_photo', id, { image: photo });
-    await putStored('registry_reports', id, { ...report, id, farmer_name: farmer, has_photo: Boolean(photo), status: 'New', assigned_to: '', source: 'Office', created_name: name, created_at: time, steps: [{ id: 1, status: 'New', note: '', by_name: name, at: time }] });
+    await putStored('registry_reports', id, { ...report, id, farmer_name: farmer, has_photo: Boolean(photo), status: 'New', assigned_to: '', source: fromFarmer ? 'Farmer' : 'Office', created_name: fromFarmer ? farmer : name, created_at: time, steps: [{ id: 1, status: 'New', note: '', by_name: name, at: time }] });
     return '';
   }
   if (error && error.code !== '23505') throw plainError(error);

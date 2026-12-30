@@ -2,9 +2,11 @@ import { useMemo, useState } from 'react';
 import { dayText } from '../data/aidPriority';
 import { useApp } from '../context/AppContext';
 import { BARANGAYS, isUserAuthorizedForBarangay } from '../data/barangays';
-import { filterReports, isOpen, KIND_NAMES, KINDS, REPORT_HEADS, reportCells, reportTotals } from '../data/fieldReports';
+import { filterReports, isOpen, KIND_NAMES, KINDS, REPORT_HEADS, reportCells, reportTotals, statusName } from '../data/fieldReports';
 import type { FieldReport, ReportFilter } from '../data/fieldReports';
-import { ReportDetails, ReportForm, STATUS_TONE } from '../components/ReportParts';
+import { refreshFarmerCodes } from '../utils/farmerCodes';
+import { publishPosts } from '../utils/publicPosts';
+import { FarmerTextForm, ReportDetails, ReportForm, STATUS_TONE } from '../components/ReportParts';
 import { OFFICE_INPUT_CLASS } from '../components/OfficeFormPrimitives';
 import { saveCsv } from '../utils/download';
 import { useRows } from '../utils/fieldService';
@@ -16,12 +18,18 @@ import { Download, Printer } from 'lucide-react';
 const empty: ReportFilter = { kind: '', status: 'open', barangay: '', from: '', to: '', query: '' };
 /** Inspections, pests, floods, losses after harvest and complaints, in one list. */
 export function FieldReportsView() {
-  const { parcels, currentUser, lftAccounts } = useApp();
+  const { parcels, currentUser, lftAccounts, updateLandingPageConfig, flushAdminSettings } = useApp();
   const { rows: all, loaded, kept, error, reload } = useRows<FieldReport>('registry_reports');
   const rows = useMemo(() => all.filter((row) => isUserAuthorizedForBarangay(currentUser, row.barangay)), [all, currentUser]);
   const canWrite = !kept || currentUser?.role === 'Central Admin';
   const [filter, setFilter] = useState(empty);
   const [adding, setAdding] = useState(false);
+  const [pasting, setPasting] = useState(false);
+  /** Shows the new list, and puts the answer on the farmer's own page. */
+  const saved = () => {
+    void reload();
+    if (currentUser?.role === 'Central Admin') void refreshFarmerCodes(parcels).then((changed) => changed ? publishPosts(updateLandingPageConfig, flushAdminSettings) : undefined).catch(() => setNote('Saved. Farmers do not see it yet. Keep this page open with internet for a few minutes.'));
+  };
   const [open, setOpen] = useState<FieldReport | null>(null);
   const [note, setNote] = useState('');
   const [shown, setShown] = useState(30);
@@ -38,6 +46,7 @@ export function FieldReportsView() {
   return <div className="mx-auto max-w-7xl space-y-6">
     <PageHead title="Field Reports" text="What staff and farmers reported from the field. Click a report to check it.">
       {visible.length > 0 && <ActionMenu label="Print and export" className="gov-btn gov-btn-secondary" groups={[{ items: [{ label: 'Export to Excel (CSV)', icon: Download, onSelect: () => saveCsv('silago-field-reports', [REPORT_HEADS, ...visible.map(reportCells)]) }, { label: 'Print or save as PDF', icon: Printer, onSelect: print }] }]}>Print and export</ActionMenu>}
+      <button type="button" className="gov-btn gov-btn-secondary" disabled={!loaded || !canWrite} onClick={() => { setNote(''); setPasting(true); }}>Add a farmer's text</button>
       <button type="button" className="gov-btn gov-btn-primary" disabled={!loaded || !canWrite} onClick={() => { setNote(''); setAdding(true); }}>New report</button></PageHead>
     {loaded && !canWrite && <p className="rounded-lg border border-gov-line bg-white p-4 text-sm">You can read reports here. The administrator records new ones, so tell the office what you saw in the field.</p>}
     {(error || note) && <p role="alert" className="rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950">{error || note}</p>}
@@ -52,9 +61,10 @@ export function FieldReportsView() {
       {!loaded ? <p role="status" className="p-4 text-sm">Loading reports…</p> : !visible.length ? <p className="p-4 text-sm">{rows.length ? 'No report matches. Try Everything under Show.' : 'No report yet.'}</p> :
         <ul className="divide-y divide-gov-line">{visible.slice(0, shown).map((row) => <li key={row.id}><button type="button" className="flex w-full cursor-pointer flex-wrap items-start justify-between gap-3 p-4 text-left text-sm hover:bg-gov-green-soft" onClick={() => setOpen(row)}>
           <span className="min-w-0 flex-1"><strong className="block text-base">{row.topic}</strong>{row.farmer_name || 'Whole barangay'}, {row.barangay}<span className="block text-gov-muted">{row.kind}, {dayText(row.happened_on)}{row.area_ha ? `, ${row.area_ha} ha` : ''}{row.source === 'Farmer' ? ', sent by the farmer' : ''}{row.has_photo ? ', with photo' : ''}</span></span>
-          <span className={`rounded px-2 py-1 font-semibold ${STATUS_TONE[row.status]}`}>{row.status}</span></button></li>)}</ul>}
+          <span className={`rounded px-2 py-1 font-semibold ${STATUS_TONE[row.status]}`}>{statusName(row.kind, row.status)}</span></button></li>)}</ul>}
       {visible.length > shown && <button type="button" className="gov-btn gov-btn-secondary m-4" onClick={() => setShown(shown + 30)}>Show more ({visible.length - shown} left)</button>}</section>
-    {adding && <ReportForm first={filter.kind || 'Farm inspection'} parcels={own} barangays={barangays} onClose={() => setAdding(false)} onSaved={(warning) => { setAdding(false); setNote(warning); void reload(); }} />}
-    {open && <ReportDetails readOnly={!canWrite} report={open} staff={staff} onClose={() => setOpen(null)} onSaved={() => { setOpen(null); void reload(); }} />}
+    {adding && <ReportForm first={filter.kind || 'Farm inspection'} parcels={own} barangays={barangays} onClose={() => setAdding(false)} onSaved={(warning) => { setAdding(false); setNote(warning); saved(); }} />}
+    {pasting && <FarmerTextForm parcels={own} reports={rows} onClose={() => setPasting(false)} onSaved={() => { setPasting(false); saved(); }} />}
+    {open && <ReportDetails readOnly={!canWrite} report={open} staff={staff} onClose={() => setOpen(null)} onSaved={() => { setOpen(null); saved(); }} />}
   </div>;
 }

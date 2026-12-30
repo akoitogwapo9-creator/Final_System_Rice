@@ -2,6 +2,7 @@ import { fingerprint, makeLock, newAccessCode, codeId, sealRecord } from '../dat
 import type { LockedRecord } from '../data/farmerCode';
 import { farmerRecord } from '../data/farmerRecord';
 import { farmerKey } from '../data/officeRegistry';
+import type { FieldReport, ReportStep } from '../data/fieldReports';
 import type { FarmParcel } from '../types';
 import { loadDistribution } from './officeDistribution';
 import { changeStored, dropStored, listStored, newStoredId, putStored, staffName } from './settingsStore';
@@ -14,14 +15,14 @@ export const publicCodeRows = (rows: FarmerCode[]): LockedRecord[] => rows.map((
 
 /** Everything a farmer can have received: the office ledger and the older lists. */
 async function given() {
-  const [ledger, older] = await Promise.all([loadDistribution(true), supabaseClient.from('system_settings').select('value').in('key', ['silago_subsidy_claims', 'silago_subsidy_history'])]);
+  const [ledger, reports, older] = await Promise.all([loadDistribution(true), listStored<FieldReport & { steps?: ReportStep[] }>('registry_reports'), supabaseClient.from('system_settings').select('value').in('key', ['silago_subsidy_claims', 'silago_subsidy_history'])]);
   if (older.error) throw older.error;
-  return { ledger, older: (older.data || []).flatMap((row) => Array.isArray(row.value) ? row.value : []) };
+  return { ledger, reports, older: (older.data || []).flatMap((row) => Array.isArray(row.value) ? row.value : []) };
 }
 async function seal(code: FarmerCode, parcels: FarmParcel[], got: Awaited<ReturnType<typeof given>>): Promise<FarmerCode | null> {
   const farms = parcels.filter((parcel) => farmerKey(parcel) === code.farmer);
   if (!farms.length) return null;
-  const record = farmerRecord(farms, got.ledger, got.older, code.farmer), print = await fingerprint(record);
+  const record = farmerRecord(farms, got.ledger, got.older, code.farmer, got.reports), print = await fingerprint(record);
   return print === code.print ? null : { ...code, print, seal: await sealRecord(code.pub, record) };
 }
 

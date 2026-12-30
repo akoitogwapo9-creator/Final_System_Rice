@@ -189,7 +189,7 @@ export const UnifiedSidebarNav: React.FC<UnifiedSidebarNavProps> = ({
 
   // One short line for pages whose names alone are easy to mix up.
   const uses: Partial<Record<PortalTab, string>> = {
-    crop_advisor: 'What to plant, apply and treat', harvest: 'Set the harvest day', crop_health: 'Where crops have problems', field_reports: 'Pests, floods, checks, complaints', notices: 'Write to farmers',
+    crop_advisor: 'What to plant, apply and treat', harvest: 'Set the harvest day', crop_health: 'Where crops have problems', field_reports: 'Requests, pests, floods, complaints', notices: 'Write to farmers',
     subsidies: isCentralAdmin ? 'Give, programs, stock, history' : 'Give and check the stock'
   };
 
