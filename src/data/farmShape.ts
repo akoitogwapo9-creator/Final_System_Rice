@@ -57,6 +57,22 @@ export function linesCross(shape: Point[] = []) {
   return false;
 }
 
+/** Adds a corner on the side of the boundary that is nearest to the point. Unchanged when every place would make the lines cross. */
+export function addCorner(shape: Point[], point: Point): Point[] {
+  if (shape.length < 3 || shape.some(([lat, lng]) => lat === point[0] && lng === point[1])) return shape;
+  const [[py, px], ...corners] = meters([point, ...shape]);
+  const away = corners.map(([y, x], i) => {
+    const [y2, x2] = corners[(i + 1) % corners.length], dy = y2 - y, dx = x2 - x;
+    const along = Math.max(0, Math.min(1, ((py - y) * dy + (px - x) * dx) / (dy * dy + dx * dx || 1)));
+    return { i, far: Math.hypot(y + along * dy - py, x + along * dx - px) };
+  }).sort((a, b) => a.far - b.far);
+  for (const { i } of away) {
+    const next = [...shape.slice(0, i + 1), point, ...shape.slice(i + 1)];
+    if (!linesCross(next)) return next;
+  }
+  return shape;
+}
+
 /** Whether a point lies in a GeoJSON Polygon or MultiPolygon, whose corners are [lng, lat]. */
 export function insideGeometry(geometry: { type: string; coordinates: any }, [lat, lng]: Point) {
   const polygons: Point[][][] = geometry.type === 'Polygon' ? [geometry.coordinates] : geometry.coordinates;

@@ -2,10 +2,13 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { getBarangayLabel, getDisplayBarangay, TOTAL_SILAGO_STATS } from '../data/barangays';
-import { boxAt, insideGeometry, linesCross, moveTo, shapeCenter, shapeHectares, sizeTo, validHectares } from '../data/farmShape';
+import { addCorner, boxAt, insideGeometry, linesCross, moveTo, shapeCenter, shapeHectares, sizeTo, validHectares } from '../data/farmShape';
 import { applyBarangayMapProfile, findSilagoBarangayFeature } from '../data/silagoGeoJson';
 import { useApp } from '../context/AppContext';
 import { OFFICE_LABEL_CLASS } from './OfficeFormPrimitives';
+
+/** Another farm of the same farmer, shown for reference only. */
+export interface OtherFarm { id: string; label: string; place: string; hectares: number; lat?: number; lng?: number; boundary?: [number, number][] }
 
 interface RegistrationLocationMapProps {
   required?: boolean;
@@ -21,15 +24,17 @@ interface RegistrationLocationMapProps {
   disabled: boolean;
   boundary?: [number, number][];
   onBoundaryChange?: (boundary: [number, number][]) => void;
+  others?: OtherFarm[];
 }
+const NO_FARMS: OtherFarm[] = [];
 
-export function RegistrationLocationMap({ required, barangay, hectares, keepArea = false, latitude, longitude, onPick, disabled, boundary, onBoundaryChange }: RegistrationLocationMapProps) {
+export function RegistrationLocationMap({ required, barangay, hectares, keepArea = false, latitude, longitude, onPick, disabled, boundary, onBoundaryChange, others = NO_FARMS }: RegistrationLocationMapProps) {
   const pointCount = new Set((boundary || []).map(([x,y])=>x.toFixed(6)+','+y.toFixed(6))).size;
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<L.Map | null>(null);
   const markerRef = useRef<L.Marker | null>(null);
-  const [mode, setMode] = useState<'pin' | 'box' | 'corners'>('pin');
-  const drawing = mode === 'corners';
+  const [mode, setMode] = useState<'pin' | 'box' | 'corners' | 'add'>('pin');
+  const drawing = mode === 'corners', adding = mode === 'add' && (boundary?.length || 0) >= 3;
   const [problem, setProblem] = useState('');
   const { barangayProfiles } = useApp();
   const profile = barangayProfiles[getDisplayBarangay(barangay)];
@@ -42,7 +47,7 @@ export function RegistrationLocationMap({ required, barangay, hectares, keepArea
   const drawn = shapeHectares(boundary);
   const place = getBarangayLabel(getDisplayBarangay(barangay), barangayProfiles);
   const outside = Boolean(feature && latitude && longitude && !insideGeometry(feature.geometry, [Number(latitude), Number(longitude)]));
-  const layersRef = useRef<{ border?: L.GeoJSON; corners?: L.LayerGroup }>({});
+  const layersRef = useRef<{ border?: L.GeoJSON; corners?: L.LayerGroup; others?: L.LayerGroup }>({});
   const openedRef = useRef('');
   /** Save a shape with its pin in the middle, at the typed hectares unless corners are still being added. */
   const save = (shape: [number, number][], fit = keepArea) => {
@@ -57,13 +62,18 @@ export function RegistrationLocationMap({ required, barangay, hectares, keepArea
     if (bounds?.isValid()) mapRef.current?.fitBounds(bounds, { padding: [20, 20], animate: false });
   };
   const [expanded, setExpanded] = useState(false);
-  const pickRef = useRef(onPick);
+  const pickRef = useRef<(lat: number, lng: number, dragged?: boolean) => void>(onPick);
   const polygonRef = useRef<L.Polygon | null>(null);
   const disabledRef = useRef(disabled);
 
   useEffect(() => {
-    pickRef.current = (lat, lng) => {
+    pickRef.current = (lat, lng, dragged) => {
       setProblem('');
+      if (adding && !dragged) {
+        const next = addCorner(boundary!, [lat, lng]);
+        if (next === boundary) setProblem('A pin there would make the lines cross. Tap closer to a line.'); else save(next);
+        return;
+      }
       if (mode === 'corners' && onBoundaryChange) save([...(boundary || []), [lat, lng]], false);
       else if (mode === 'box' && typed) {
         const box = boxAt([lat, lng], area);
@@ -147,7 +157,7 @@ export function RegistrationLocationMap({ required, barangay, hectares, keepArea
       if (disabledRef.current) marker.dragging?.disable();
       marker.on('dragend', () => {
         const { lat, lng } = marker.getLatLng();
-        pickRef.current(Number(lat.toFixed(6)), Number(L.Util.wrapNum(lng, [-180, 180], true).toFixed(6)));
+        pickRef.current(Number(lat.toFixed(6)), Number(L.Util.wrapNum(lng, [-180, 180], true).toFixed(6)), true);
       });
       markerRef.current = marker;
     }
@@ -182,6 +192,12 @@ export function RegistrationLocationMap({ required, barangay, hectares, keepArea
       const corner = L.marker(point, { draggable: !disabled, keyboard: false, title: 'Corner ' + (index + 1),
         icon: L.divIcon({ className: 'farm-corner rounded-full border-2 border-emerald-700 bg-white shadow', iconSize: [16, 16], iconAnchor: [8, 8] }) }).addTo(corners);
       const moved = () => { const { lat, lng } = corner.getLatLng(); return boundary.map((item, at) => at === index ? [Number(lat.toFixed(6)), Number(lng.toFixed(6))] as [number, number] : item); };
+      if (adding && !disabled) corner.on('click', () => {
+        const left = boundary.filter((_, at) => at !== index);
+        if (left.length < 3) setProblem('A farm needs at least 3 pins.');
+        else if (linesCross(left)) setProblem('The lines would cross without that pin, so it was kept.');
+        else { setProblem(''); saveRef.current(left); }
+      });
       corner.on('drag', () => polygonRef.current?.setLatLngs(moved()));
       corner.on('dragend', () => {
         const next = moved();
@@ -190,7 +206,29 @@ export function RegistrationLocationMap({ required, barangay, hectares, keepArea
         saveRef.current(next, drawing ? false : undefined);
       });
     });
-  }, [boundary, disabled, drawing]);
+  }, [boundary, disabled, drawing, adding]);
+
+  // The farmer's other farms, small and only to look at. Taps go through them.
+  const othersKey = JSON.stringify(others);
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    layersRef.current.others?.remove();
+    const group = layersRef.current.others = L.layerGroup().addTo(map);
+    for (const farm of others) {
+      const style = { color: '#38bdf8', weight: 2, dashArray: '5 4', fillOpacity: 0.12, interactive: false };
+      const shape = (farm.boundary?.length || 0) >= 3 ? L.polygon(farm.boundary!, style) : farm.lat && farm.lng ? L.circleMarker([farm.lat, farm.lng], { ...style, dashArray: undefined, radius: 5 }) : null;
+      if (shape) { const name = document.createElement('span'); name.textContent = farm.label; shape.bindTooltip(name, { permanent: true, direction: 'top', offset: [0, -5], className: 'other-farm' }).addTo(group); }
+    }
+  }, [othersKey]);
+  const showFarm = (farm: OtherFarm) => {
+    if ((farm.boundary?.length || 0) >= 3) mapRef.current?.fitBounds(L.latLngBounds(farm.boundary!), { padding: [40, 40], maxZoom: 17, animate: false });
+    else mapRef.current?.setView([farm.lat!, farm.lng!], 17, { animate: false });
+  };
+  const showThis = () => {
+    if (boundary && boundary.length >= 3) mapRef.current?.fitBounds(L.latLngBounds(boundary), { padding: [40, 40], maxZoom: 18, animate: false });
+    else showBarangay();
+  };
 
   // A new number of hectares resizes the shape that is already drawn.
   useEffect(() => {
@@ -212,6 +250,7 @@ export function RegistrationLocationMap({ required, barangay, hectares, keepArea
     setMode('pin');
   };
   const hint = mode === 'box' ? `Tap the middle of the farm. A box of ${area} ha will appear.`
+    : adding ? 'Tap beside a line to add a pin. Tap a pin to remove it.'
     : drawing ? 'Tap each corner of the farm in order, then press Finish boundary.'
     : pointCount >= 3 ? 'Drag the white corners to match the farm.' + (keepArea ? ' Drag the blue pin to move the whole farm.' : '')
     : !typed && keepArea ? 'Type the farm area above first, so the drawing follows the hectares.'
@@ -223,10 +262,12 @@ export function RegistrationLocationMap({ required, barangay, hectares, keepArea
       <p className={OFFICE_LABEL_CLASS}>Farm location map {required ? '· Boundary required *' : '(optional)'}</p>
       <p className="text-sm">Brgy. {place}, yellow border. {hint}</p>
       <div className="flex flex-wrap gap-2 py-1">
-        {onBoundaryChange && <>
+        {onBoundaryChange && adding && <button type="button" className={tool + 'gov-btn-primary'} onClick={() => { setProblem(''); setMode('pin'); }}>Finish pins</button>}
+        {onBoundaryChange && !adding && <>
           <button type="button" aria-pressed={mode === 'box'} disabled={disabled || !typed || drawing} className={tool + (mode === 'box' ? 'gov-btn-primary' : 'gov-btn-secondary')} onClick={() => setMode(mode === 'box' ? 'pin' : 'box')}>{typed ? `Place a ${area} ha box` : 'Place a box'}</button>
           <button type="button" disabled={disabled} className={tool + (drawing ? 'gov-btn-primary' : 'gov-btn-secondary')} onClick={() => { if (drawing) finish(); else { setProblem(''); onBoundaryChange([]); setMode('corners'); } }}>{drawing ? 'Finish boundary' : boundary?.length ? 'Draw again' : 'Draw boundary'}</button>
           {drawing && <button type="button" disabled={!boundary?.length} className={tool + 'gov-btn-secondary'} onClick={() => { setProblem(''); save(boundary?.slice(0, -1) || [], false); }}>Undo corner</button>}
+          {!drawing && pointCount >= 3 && <button type="button" disabled={disabled} className={tool + 'gov-btn-secondary'} onClick={() => { setProblem(''); setMode('add'); }}>Add or remove pins</button>}
           {!drawing && Boolean(boundary?.length) && <button type="button" disabled={disabled} className={tool + 'gov-btn-secondary'} onClick={() => onBoundaryChange([])}>Clear boundary</button>}
         </>}
         <button type="button" className={tool + 'gov-btn-secondary'} onClick={showBarangay}>Show barangay</button>
@@ -238,6 +279,14 @@ export function RegistrationLocationMap({ required, barangay, hectares, keepArea
         aria-label="Farm location map"
         className={`relative isolate z-0 ${expanded ? 'h-[70vh]' : 'h-80'} overflow-hidden rounded-md border border-slate-300 bg-slate-100`}
       />
+      {others.length > 0 && <details className="rounded-md border border-slate-300 px-3 text-sm">
+        <summary className="min-h-11 cursor-pointer py-3 font-semibold">Existing farms of this farmer ({others.length}), blue on the map</summary>
+        <ul className="divide-y divide-slate-200 pb-2">{others.map((farm) => <li key={farm.id} className="flex flex-wrap items-center justify-between gap-2 py-1">
+          <span>{farm.label}, Brgy. {farm.place}, {farm.hectares} ha</span>
+          {(farm.boundary?.length || 0) >= 3 || farm.lat && farm.lng ? <button type="button" aria-label={'Show ' + farm.label + ' on the map'} className={tool + 'gov-btn-secondary'} onClick={() => showFarm(farm)}>Show</button> : <span>Not on the map yet</span>}
+        </li>)}</ul>
+        <button type="button" className={tool + 'gov-btn-secondary mb-3'} onClick={showThis}>Back to this farm</button>
+      </details>}
       {onBoundaryChange && <div aria-live="polite" className="space-y-1 pt-1 text-sm">
         {drawing && <p>{pointCount} {pointCount === 1 ? 'corner' : 'corners'}{pointCount < 3 && `, add ${3 - pointCount} more`}{drawn > 0 && `, ${drawn.toFixed(2)} ha so far`}.{keepArea && typed && ` It will be sized to ${area} ha when you finish.`}</p>}
         {!drawing && pointCount >= 3 && <p className="font-semibold text-emerald-900">Boundary: {drawn.toFixed(2)} ha{typed && ` of ${area} ha typed`}.</p>}

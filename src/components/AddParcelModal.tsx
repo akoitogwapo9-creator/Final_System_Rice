@@ -16,7 +16,7 @@ import {
   isUserAuthorizedForBarangay,
   matchBarangay
 } from '../data/barangays';
-import { RegistrationLocationMap } from './RegistrationLocationMap';
+import { RegistrationLocationMap, type OtherFarm } from './RegistrationLocationMap';
 import { linesCross, sizeTo } from '../data/farmShape';
 import { SafeImage } from './SafeImage';
 import { useApp } from '../context/AppContext';
@@ -1059,6 +1059,14 @@ export const AddParcelModal: React.FC<AddParcelModalProps> = ({
   },[error,activeStep]);
 
   useEffect(()=>{if(isOpen && !error) reviewScrollRef.current?.scrollTo(0,0)},[activeStep,isOpen]);
+  // The farmer's other farms, shown small on the map: the saved ones, then the ones drawn in this form.
+  const savedFarms: OtherFarm[] = (editingParcel ? accessible.filter(p => p.tagNumber !== editingParcel.tagNumber && farmerKey(p) === farmerKey(editingParcel)) : linkedFarms)
+    .map(p => ({ id: p.tagNumber, label: farmLabel(p), place: p.barangay, hectares: Number(p.areaHa ?? p.weightKg) || 0, lat: Number(p.lat) || undefined, lng: Number(p.lng) || undefined, boundary: p.boundaryCoords }));
+  const drawnFarms: OtherFarm[] = [
+    { id: 'first', label: nextFarmLabels[0], place: formData.barangay || effectiveDefaultBarangay, hectares: Number(formData.weightKg) || 0, boundary: formData.boundaryCoords },
+    ...extraParcels.map((entry, index) => ({ id: entry.id, label: nextFarmLabels[index + 1], place: entry.barangay, hectares: Number(entry.area) || 0, boundary: entry.boundary }))
+  ].filter(farm => (farm.boundary?.length || 0) >= 3);
+
   if (!isOpen) return null;
   const showOfficial=enterOfficial || formSchema.isRequired('reg-rsbsa');
   const autoReference=linkedFarmer ? displayFarmerReference(linkedFarmer) : editingParcel ? displayFarmerReference(editingParcel) : localReference;
@@ -1789,7 +1797,7 @@ export const AddParcelModal: React.FC<AddParcelModalProps> = ({
                       )}
                     </div>
 
-                    <RegistrationLocationMap required={!editingParcel} keepArea={!editingParcel}
+                    <RegistrationLocationMap required={!editingParcel} keepArea={!editingParcel} others={[...savedFarms, ...drawnFarms.filter(farm => farm.id !== 'first')]}
                       barangay={formData.barangay || effectiveDefaultBarangay} hectares={formData.weightKg}
                       latitude={formData.lat}
                       longitude={formData.lng}
@@ -1859,7 +1867,7 @@ export const AddParcelModal: React.FC<AddParcelModalProps> = ({
                               <option value="">Select ecosystem</option><option>Irrigated</option><option>Rainfed</option>
                             </select></label>
                           </div>
-                          <RegistrationLocationMap required keepArea barangay={entry.barangay} hectares={entry.area} latitude={entry.lat} longitude={entry.lng} boundary={entry.boundary} disabled={false}
+                          <RegistrationLocationMap required keepArea others={[...savedFarms, ...drawnFarms.filter(farm => farm.id !== entry.id)]} barangay={entry.barangay} hectares={entry.area} latitude={entry.lat} longitude={entry.lng} boundary={entry.boundary} disabled={false}
                             onPick={(lat, lng) => update({ lat, lng })} onBoundaryChange={boundary => {setError(null);update({ boundary })}} />
                           <button type="button" className="text-sm font-semibold text-red-700" onClick={() =>
                             setExtraParcels(before => before.filter(item => item.id !== entry.id))}>Remove {nextFarmLabels[index + 1]}</button>

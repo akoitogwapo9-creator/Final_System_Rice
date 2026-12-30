@@ -1100,3 +1100,7 @@ textarea:focus {
   .stack-table td[data-label] > span.block { width: 100%; text-align: right; }
   .stack-table .stack-action > .gov-btn { width: 100%; min-height: 2.75rem; }
 }
+
+/* Names of the farmer's other farms on the registration map: small, and never in the way of a tap. */
+.leaflet-tooltip.other-farm { padding: 0 5px !important; border: 0 !important; border-radius: 4px !important; background: #0c4a6e !important; line-height: 16px; box-shadow: none !important; }
+.leaflet-tooltip.other-farm::before { display: none; }

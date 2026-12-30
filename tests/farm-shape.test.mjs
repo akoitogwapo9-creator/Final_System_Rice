@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { boxAt, insideGeometry, linesCross, moveTo, shapeCenter, shapeHectares, sizeTo } from '../src/data/farmShape.ts';
+import { addCorner, boxAt, insideGeometry, linesCross, moveTo, shapeCenter, shapeHectares, sizeTo } from '../src/data/farmShape.ts';
 
 const near = (a, b, part = 0.01) => assert.ok(Math.abs(a - b) <= b * part, `${a} is not near ${b}`);
 const at = [10.53, 125.16];
@@ -49,4 +49,14 @@ test('a point is found in its own barangay only', () => {
   assert.equal(insideGeometry(box, [10.2, 125.2]), true);
   assert.equal(insideGeometry(box, [10.5, 125.5]), false, 'A hole counts as inside');
   for (const feature of features) assert.equal(insideGeometry(feature.geometry, [14.6, 121]), false);
+});
+
+test('a new pin goes on the nearest side, and never makes the lines cross', () => {
+  const box = boxAt([10.5, 125.1], 1), [topLeft, topRight] = box;
+  const above = [Number((topLeft[0] + 0.0001).toFixed(6)), 125.1];
+  assert.deepEqual(addCorner(box, above), [topLeft, above, ...box.slice(1)]);
+  const left = [10.5, Number((topLeft[1] - 0.0001).toFixed(6))];
+  assert.deepEqual(addCorner(box, left), [...box, left], 'The side from the last corner back to the first is skipped');
+  assert.equal(linesCross(addCorner(addCorner(box, above), [10.5, 125.1])), false);
+  assert.equal(addCorner(box, topRight), box); assert.deepEqual(addCorner([], above), []);
 });

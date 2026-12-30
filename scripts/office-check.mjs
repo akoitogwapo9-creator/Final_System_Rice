@@ -17,7 +17,7 @@ const borders = JSON.parse(readFileSync(new URL('../src/data/barangay_level_4.js
 const barangays = ['Catmon', 'Tubod', 'Imelda', 'Balagawan', 'Mercedes'];
 const farmers = Array.from({ length: 230 }, (_, i) => ({
   id: `TEST-${i + 1}`, farmer_group_id: `F${i + 1}`, farm_label: 'Farm 1', farmer_name: `SAMPLE${String(i + 1).padStart(3, '0')}, FARMER`, barangay: barangays[i % 5],
-  rsbsa_number: 'NO RSBSA', area_ha: [0.4, 0.9, 1.5, 2.5, 4][i % 5], lat: 10.4 + i / 1000, lng: 125.1, ecosystem: 'Irrigated Lowland (NIA)', variety: i % 2 ? 'NSIC Rc 222' : 'NSIC Rc 160',
+  rsbsa_number: 'NO RSBSA', area_ha: [0.4, 0.9, 1.5, 2.5, 4][i % 5], lat: 10.4 + i / 1000, lng: 125.1, boundary_coords: i ? null : [[10.4003, 125.0997], [10.4003, 125.1003], [10.3997, 125.1003], [10.3997, 125.0997]], ecosystem: 'Irrigated Lowland (NIA)', variety: i % 2 ? 'NSIC Rc 222' : 'NSIC Rc 160',
   seed_type: 'INBRED', farmer_verification_status: 'Verified by MAO', parcel_verification_status: 'Verified by MAO', is_archived: false, planting_date: i === 20 ? day(-130) : i === 21 ? day(-105) : '', created_at: day(-400), updated_at: day(-1),
   seasonal_records: i < 12 ? [{ id: 'S' + i, season: 'Wet Season (WS) 2026', seedVariety: i % 2 ? 'NSIC Rc 222' : 'NSIC Rc 160', seedType: 'INBRED', plantingDate: day(-240), actualHarvestDate: day(-125),
     harvestedAreaHa: 1, actualProductionVolumeMt: i % 2 ? 5.8 : 4.4, productionStatus: 'Harvest Completed', recordedAt: new Date(Date.now() - i * 3600000).toISOString(), lftOfficerName: 'Sample LFT' }] : []
@@ -419,6 +419,17 @@ try {
     await farmForm.getByText('Boundary: 2.00 ha of 2 ha typed.').waitFor();
     await fits('Registration map');
     await shot('register-farm');
+    // A pin can be added to one side of the boundary, or taken away, without drawing the farm again.
+    const pins = farmMap.locator('.farm-corner'); assert.equal(await pins.count(), 4); assert.equal(await farmForm.getByText('Existing farms of this farmer', { exact: false }).count(), 0, 'A new farmer has existing farms');
+    await farmForm.getByRole('button', { name: 'Add or remove pins' }).click(); await farmMap.scrollIntoViewIfNeeded();
+    const boxes = [await pins.nth(0).boundingBox(), await pins.nth(3).boundingBox()]; await page.mouse.click((boxes[0].x + boxes[1].x) / 2 - 4, (boxes[0].y + boxes[1].y) / 2 + 8);
+    await page.waitForFunction(() => document.querySelectorAll('form .farm-corner').length === 5); await farmForm.getByText('Boundary: 2.00 ha of 2 ha typed.').waitFor(); await shot('register-pin');
+    await pins.nth(4).click(); await page.waitForFunction(() => document.querySelectorAll('form .farm-corner').length === 4); await farmForm.getByRole('button', { name: 'Finish pins' }).click(); await farmForm.getByRole('button', { name: 'Clear boundary' }).waitFor();
+    // An existing farmer's other farms are on the map, with the list folded.
+    await page.locator('form').getByRole('button', { name: 'Back' }).click(); await page.getByRole('radio', { name: /Existing farmer/ }).check(); await page.getByPlaceholder('Name, RSBSA, parcel ID or barangay').fill('TEST-1'); await page.locator('form').getByRole('button', { name: /SAMPLE001/ }).first().click();
+    await page.getByRole('button', { name: 'Next: Farm location' }).click(); const oldFarms = farmForm.locator('details', { hasText: 'Existing farms of this farmer (1)' }); await oldFarms.waitFor(); assert.equal(await oldFarms.evaluate(node => node.open), false, 'The list of existing farms starts open');
+    await oldFarms.locator('summary').click(); await oldFarms.getByRole('button', { name: 'Show Farm 1 on the map' }).click(); await farmMap.scrollIntoViewIfNeeded(); await farmMap.locator('.other-farm').getByText('Farm 1').waitFor(); assert.ok(await farmMap.locator('path[stroke="#38bdf8"]').evaluate(node => node.getBoundingClientRect().width > 40), 'The existing farm is not drawn'); await fits('Existing farms'); await shot('register-existing');
+    await oldFarms.getByRole('button', { name: 'Back to this farm' }).click();
     await page.getByRole('button', { name: 'Close form' }).click();
     // Planting: one search, the farm's own details filled in, then a clear next step.
     await page.locator('details', { hasText: 'What do you want to do?' }).evaluate(node => { node.open = true; }); await page.getByRole('button', { name: 'Record what was planted' }).click();
