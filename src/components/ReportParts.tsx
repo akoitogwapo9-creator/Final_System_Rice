@@ -1,9 +1,8 @@
 import { useEffect, useState } from 'react';
 import { dayText } from '../data/aidPriority';
 import type { FormEvent } from 'react';
-import { farmerSees, KIND_NAMES, KINDS, STAGES, statusName } from '../data/fieldReports';
+import { farmerSees, isOpen, KIND_NAMES, KINDS, STAGES, statusName } from '../data/fieldReports';
 import type { FieldReport, ReportKind, ReportStep } from '../data/fieldReports';
-import { readMessage } from '../data/farmerMessage';
 import { addReport, answerReport, reportDetails } from '../utils/fieldService';
 import { smallPhoto } from '../utils/smallPhoto';
 import type { FarmParcel } from '../types';
@@ -54,31 +53,7 @@ export function ReportForm({ first, parcels, barangays, onClose, onSaved }: { fi
     <div className="flex justify-end gap-2"><button type="button" className="gov-btn gov-btn-secondary" onClick={onClose}>Cancel</button><button className="gov-btn gov-btn-primary" disabled={busy}>{busy ? 'Saving…' : 'Save report'}</button></div></form></OfficeDialog>;
 }
 
-/** Saves a text that a farmer made on the farmer page. */
-export function FarmerTextForm({ parcels, reports, onClose, onSaved }: { parcels: FarmParcel[]; reports: FieldReport[]; onClose: () => void; onSaved: () => void }) {
-  const [pasted, setPasted] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-  const [id] = useState(() => crypto.randomUUID());
-  const message = readMessage(pasted), farm = message && parcels.find((parcel) => parcel.tagNumber === message.farm);
-  const twice = message && reports.some((row) => row.parcel_id === message.farm && row.kind === message.kind && row.topic === message.topic && row.happened_on === message.date && row.notes === message.notes);
-  const problem = !pasted.trim() ? '' : !message ? 'This is not a complete message from the farmer page. Copy the whole text, or use New report.' : !farm ? `Farm ${message.farm} is not in the records.` : twice ? 'This message is already in the list.' : '';
-  const save = async (event: FormEvent) => {
-    event.preventDefault(); if (!message || !farm || problem) return;
-    setBusy(true); setError('');
-    try { await addReport({ id, kind: message.kind, parcel_id: farm.tagNumber, barangay: farm.barangay, topic: message.topic, happened_on: message.date, severity: 'Medium', area_ha: null, stage: '', amount: null, notes: message.notes }, '', farm.raiserName, true); onSaved(); }
-    catch (reason) { setError((reason as Error).message); } finally { setBusy(false); }
-  };
-  return <OfficeDialog title="Add a farmer's text" subtitle="For messages made on the farmer page" onClose={onClose}><form onSubmit={save} className="space-y-4 text-sm">
-    <label className="block font-semibold">Paste the whole text here<textarea required rows={7} value={pasted} onChange={(event) => setPasted(event.target.value)} className={field} /></label>
-    {problem && <p role="alert" className="rounded-md bg-amber-50 p-3 text-amber-950">{problem}</p>}
-    {message && farm && !problem && <div className="space-y-2 rounded-md bg-gov-green-soft p-3"><p><strong>{message.kind}, {message.topic}</strong><span className="block">{farm.raiserName}, {farm.barangay}, {dayText(message.date)}</span></p><p>{message.notes}</p>
-      <p>{farm.contactNumber ? <>Check that the text came from <strong>{farm.contactNumber}</strong>, the number on record.</> : 'This farmer has no number on record. Call or ask before you act on it.'}</p></div>}
-    {error && <p role="alert" className="text-red-800">{error}</p>}
-    <div className="flex justify-end gap-2"><button type="button" className="gov-btn gov-btn-secondary" onClick={onClose}>Cancel</button><button className="gov-btn gov-btn-primary" disabled={busy || !message || !farm || Boolean(problem)}>{busy ? 'Saving…' : 'Save message'}</button></div></form></OfficeDialog>;
-}
-
-export function ReportDetails({ report, staff, readOnly, onClose, onSaved }: { report: FieldReport; readOnly?: boolean; staff: string[]; onClose: () => void; onSaved: () => void }) {
+export function ReportDetails({ report, staff, readOnly, contact, onGive, onClose, onSaved }: { report: FieldReport; contact?: string; onGive?: () => void; readOnly?: boolean; staff: string[]; onClose: () => void; onSaved: () => void }) {
   const [more, setMore] = useState<{ steps: ReportStep[]; photo: string } | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -92,13 +67,14 @@ export function ReportDetails({ report, staff, readOnly, onClose, onSaved }: { r
     try { await answerReport(report.id, String(data.get('status')), String(data.get('note') || ''), String(data.get('person') || '')); onSaved(); }
     catch (reason) { setError((reason as Error).message); } finally { setBusy(false); }
   };
-  const facts = [['Farmer', report.farmer_name || 'Whole barangay'], ['Barangay', report.barangay], ['Date', dayText(report.happened_on)], [KINDS[report.kind].area, report.area_ha], ['Water depth', report.water_depth_cm == null ? null : `${report.water_depth_cm} cm`], ['Crop stage', report.stage], [KINDS[report.kind].amount, report.amount?.toLocaleString('en-PH')], ['Reported by', report.source === 'Farmer' ? `${report.created_name}, the farmer` : report.created_name], ['Assigned to', report.assigned_to]].filter(([name, value]) => name && value !== null && value !== undefined && value !== '');
+  const facts = [['Farmer', report.farmer_name || 'Whole barangay'], ['Farmer number', contact], ['Barangay', report.barangay], ['Date', dayText(report.happened_on)], [KINDS[report.kind].area, report.area_ha], ['Water depth', report.water_depth_cm == null ? null : `${report.water_depth_cm} cm`], ['Crop stage', report.stage], [KINDS[report.kind].amount, report.amount?.toLocaleString('en-PH')], ['Reported by', report.source === 'Farmer' ? `${report.created_name}, the farmer` : report.created_name], ['Assigned to', report.assigned_to]].filter(([name, value]) => name && value !== null && value !== undefined && value !== '');
   return <OfficeDialog title={report.topic} subtitle={report.kind} onClose={onClose}><div className="space-y-4 text-sm">
     <span className={`inline-block rounded px-2 py-1 font-semibold ${STATUS_TONE[report.status]}`}>{statusName(report.kind, report.status)}</span>
     <dl className="grid gap-x-6 gap-y-2 sm:grid-cols-2">{facts.map(([name, value]) => <div key={String(name)}><dt className="text-gov-muted">{name}</dt><dd className="font-semibold">{value}</dd></div>)}</dl>
     {report.notes && <p className="whitespace-pre-wrap rounded bg-gov-canvas p-3">{report.notes}</p>}
     {report.has_photo && (more ? more.photo && <img src={more.photo} alt={`Photo of ${report.topic}`} className="max-h-96 rounded border border-gov-line" /> : !error && <p role="status">Loading the photo…</p>)}
     {more && <div><h3 className="font-bold">What was done</h3><ol className="mt-1 divide-y divide-gov-line">{more.steps.map((step) => <li key={step.id} className="py-2"><strong>{statusName(report.kind, step.status)}</strong>{step.note && `. ${step.note}`}<span className="block text-gov-muted">{step.by_name}, {at(step.at)}</span></li>)}</ol></div>}
+    {onGive && report.kind === 'Request' && isOpen(report) && ['Rice seed', 'Fertilizer', 'Pesticide'].includes(report.topic) && <p className="flex flex-wrap items-center justify-between gap-3 rounded-md bg-gov-green-soft p-3"><span>Check the program list and stock before you approve.</span><button type="button" className="gov-btn gov-btn-secondary" onClick={onGive}>Open in Give</button></p>}
     {!readOnly && <form onSubmit={save} className="space-y-3 border-t border-gov-line pt-4"><h3 className="font-bold">Add an answer</h3>
       <div className="grid gap-3 sm:grid-cols-2"><label className="block font-semibold">Result<select name="status" defaultValue={report.status === 'New' ? results[0][0] : report.status} className={field}>{results.map(([value, name]) => <option key={value} value={value}>{name}</option>)}</select></label>
         <label className="block font-semibold">Who will handle it?<input name="person" list="report-staff" maxLength={120} defaultValue={report.assigned_to} className={field} /><datalist id="report-staff">{staff.map((name) => <option key={name} value={name} />)}</datalist></label></div>

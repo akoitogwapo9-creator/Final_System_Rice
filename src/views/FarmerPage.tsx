@@ -7,13 +7,15 @@ import type { PublicNotice } from '../utils/notices';
 import { cardCode, showCode } from '../data/farmerCard';
 import { openRecord } from '../data/farmerCode';
 import { KINDS, statusName } from '../data/fieldReports';
-import { FARMER_KINDS, mobileDigits, NOTE_LIMIT, textLink, writeMessage } from '../data/farmerMessage';
+import { FARMER_KINDS, mobileDigits, NOTE_LIMIT, stillWaiting } from '../data/farmerMessage';
+import type { Kept } from '../data/farmerMessage';
 import type { ReportKind } from '../data/fieldReports';
 import { harvestAdvice } from '../data/harvestAdvice';
 import { outlook } from '../data/outlook';
 import type { Day } from '../data/outlook';
 import { calculateCropGrowthStage } from '../data/riceVarieties';
 import { farmerText } from '../locales/farmer';
+import { sendMessage } from '../utils/farmerInbox';
 import { carriedPosts } from '../utils/publicPosts';
 import { supabaseClient } from '../utils/supabaseClient';
 import { absent } from '../utils/settingsStore';
@@ -80,7 +82,7 @@ export function FarmerPage() {
   const openPart = (value: typeof part) => { setPart(value); setAbout('Request'); if (value === 'notices' && unread) void supabaseClient.rpc('farmer_read_notices', { token }).then(() => {}); };
   // Private notices and reports show only where the database has them.
   const tabs = ([['farm', 'My farm'], ['assistance', 'Assistance'], ['notices', 'Notices'], ['report', cards ? 'Report' : 'Message the office']] as const).filter(([value]) => value === 'notices' ? home?.notices : value !== 'report' || !cards || home?.reports);
-  const mobile = mobileDigits(office?.contact.mobile), facebook = /^https:\/\/(www\.|m\.)?facebook\.com\//.test(office?.contact.facebook || '') ? office!.contact.facebook! : '';
+  const mobile = mobileDigits(office?.contact.mobile);
   return <div className="min-h-screen bg-gov-canvas text-base text-gov-ink">
     <header className="bg-gov-forest text-white"><div className="mx-auto flex max-w-3xl flex-wrap items-center justify-between gap-3 px-4 py-4"><div><h1 className="text-xl font-bold">{t('My farm')}</h1><p className="text-sm text-white/80">Municipal Agriculture Office, Silago</p></div>
       <div className="flex items-center gap-2 text-sm" role="group" aria-label="Language">{(['CEB', 'EN'] as const).map((value) => <button key={value} type="button" aria-pressed={language === value} className={`min-h-10 cursor-pointer rounded px-3 font-semibold ${language === value ? 'bg-white text-gov-ink' : 'border border-white/50'}`} onClick={() => choose(value)}>{value === 'CEB' ? 'Bisaya' : 'English'}</button>)}</div></div></header>
@@ -99,7 +101,7 @@ export function FarmerPage() {
         {part === 'farm' && <p>{t(cards ? home.reports ? 'Something wrong? Send a complaint under Report.' : 'Something wrong? Tell the Municipal Agriculture Office.' : 'Need seed, a farm visit or a correction? Press Message the office.')}</p>}
         {part === 'notices' && home.notices && <ul aria-label={t('Notices')} className="space-y-3">{!home.notices.length && <li>{t('No notice yet.')}</li>}{home.notices.map((notice) => <li key={notice.id} className="rounded-lg border border-gov-line bg-white p-4"><strong className="text-lg">{notice.title}</strong>{!notice.read && <span className="ml-2 rounded bg-amber-100 px-2 py-0.5 text-sm font-semibold text-amber-950">{t('New')}</span>}<p className="mt-1 whitespace-pre-wrap">{notice.body}</p><NoticeExtras notice={notice} language={language} /><p className="mt-2 text-sm text-gov-muted">{day(notice.created_at)}{notice.source && `. ${t('From')}: ${notice.source}`}{notice.valid_until && `. ${t('Good until')} ${day(notice.valid_until)}`}</p></li>)}</ul>}
         {part === 'assistance' && <section aria-label={t('Assistance')} className="rounded-lg border border-gov-line bg-white p-4">{!home.assistance.length ? <p>{t('No assistance is recorded yet.')}</p> : <><h2 className="text-lg font-bold">{t('What I received')} ({home.assistance.length})</h2><ul className="divide-y divide-gov-line">{home.assistance.slice(0, all ? undefined : 5).map((row, index) => <li key={index} className="py-3"><strong>{row.item || t('Assistance')}{row.amount && `, ${row.amount}`}</strong><span className="block text-sm text-gov-muted">{row.date ? day(row.date) : t('Not recorded')}{row.season && `, ${row.season}`}{row.receipt && `. ${t('Receipt')} ${row.receipt}`}</span></li>)}</ul>{home.assistance.length > 5 && <button type="button" className="gov-btn gov-btn-secondary min-h-11" onClick={() => setAll(!all)}>{t(all ? 'Show less' : 'Show all')}</button>}</>}<p className="mt-3 text-sm">{t('Tell the office if an item here was not received or the amount is wrong.')}</p>{!cards && <button type="button" className="gov-btn gov-btn-secondary mt-2 min-h-11" onClick={() => { setAbout('Complaint'); setPart('report'); }}>{t('Something is wrong here')}</button>}</section>}
-        {part === 'report' && !cards && <MessageOffice home={home} first={about} mobile={mobile} facebook={facebook} t={t} />}
+        {part === 'report' && !cards && <MessageOffice home={home} code={token} first={about} t={t} onCheck={() => load(token)} />}
         {part === 'report' && cards && home.reports && <SendReport farms={home.farms} token={token} t={t} explain={explain} onSent={() => load(token)} reports={home.reports} />}
         <button type="button" className="gov-btn gov-btn-secondary min-h-11" onClick={signOut}>{t('Sign out')}</button></>}
       {!token && <OpenPrograms value={office?.programs} language={language} inPage />}
@@ -151,32 +153,43 @@ function SendReport({ farms, token, t, explain, onSent, reports }: { farms: Farm
 }
 
 function MyReports({ reports, t }: { reports: NonNullable<Home['reports']>; t: (text: string) => string }) {
-  return <section aria-label={t('Sent messages and answers')} className="rounded-lg border border-gov-line bg-white p-4 sm:p-5"><h2 className="text-lg font-bold">{t('Sent messages and answers')}</h2>{!reports.length ? <p className="mt-2">{t('Nothing yet. A message shows here after the office records it.')}</p> : <ul className="divide-y divide-gov-line">{reports.map((report) => <li key={report.id} className="py-3"><strong>{t(report.kind)}: {t(report.topic)}</strong>, {t(statusName(report.kind, report.status))}<span className="block text-sm text-gov-muted">{day(report.date)}. {report.notes}</span>{report.steps.filter((step) => step.note).map((step) => <p key={step.at} className="mt-1">{t('Answer of the office')}: {step.note}</p>)}</li>)}</ul>}</section>;
+  return <section aria-label={t('Sent messages and answers')} className="rounded-lg border border-gov-line bg-white p-4 sm:p-5"><h2 className="text-lg font-bold">{t('Sent messages and answers')}</h2>{!reports.length ? <p className="mt-2">{t('You have not sent a message yet.')}</p> : <ul className="divide-y divide-gov-line">{reports.map((report) => <li key={report.id} className="py-3"><strong>{t(report.kind)}: {t(report.topic)}</strong>, {t(report.status === 'New' ? 'Received by the office' : statusName(report.kind, report.status))}<span className="block text-sm text-gov-muted">{day(report.date)}. {report.notes}</span>{report.steps.filter((step) => step.note).map((step) => <p key={step.at} className="mt-1">{t('Answer of the office')}: {step.note}</p>)}</li>)}</ul>}</section>;
 }
 
-/** Writes the farmer's message and hands it to the phone's text app. This page never says that it was sent, because only the phone knows. */
-function MessageOffice({ home, first, mobile, facebook, t }: { home: Home; first: (typeof FARMER_KINDS)[number]; mobile: string; facebook: string; t: (text: string) => string }) {
+const boxKey = (home: Home) => 'silago_farmer_outbox:' + home.farms[0].id;
+const readBox = (home: Home): Kept[] => { try { const list = JSON.parse(localStorage.getItem(boxKey(home)) || '[]'); return Array.isArray(list) ? list : []; } catch { return []; } };
+const saveBox = (home: Home, list: Kept[]) => { try { localStorage.setItem(boxKey(home), JSON.stringify(list)); } catch {} };
+
+/** The farmer's message goes straight to the office. The phone keeps it until the office has saved it, and sends it again when this page opens. */
+function MessageOffice({ home, code, first, t, onCheck }: { home: Home; code: string; first: (typeof FARMER_KINDS)[number]; t: (text: string) => string; onCheck: () => Promise<void> }) {
   const [kind, setKind] = useState<(typeof FARMER_KINDS)[number]>(first);
+  const today = new Date(Date.now() + 28800000).toISOString().slice(0, 10), reports = home.reports || [];
+  const [box, setBox] = useState(() => stillWaiting(readBox(home), reports, today));
+  const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
-  const [copied, setCopied] = useState('');
-  const today = new Date(Date.now() + 28800000).toISOString().slice(0, 10);
-  const write = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault(); const data = new FormData(event.currentTarget);
-    setCopied(''); setMessage(writeMessage({ kind, topic: String(data.get('topic')), farm: String(data.get('farm')), date: today, notes: String(data.get('notes')) }, home.farms[0].name));
+  const [error, setError] = useState('');
+  const waiting = stillWaiting(box, reports, today);
+  const keepAll = (list: Kept[]) => { setBox(list); saveBox(home, list); };
+  useEffect(() => {
+    let active = true;
+    void (async () => { const list = [...waiting]; for (const [at, item] of list.entries()) { try { await sendMessage(code, item); list[at] = { ...item, sent: true }; } catch { /* It stays on the phone. */ } } if (active) keepAll(list); })();
+    const timer = window.setInterval(() => { if (document.visibilityState === 'visible') void onCheck(); }, 60000);
+    return () => { active = false; window.clearInterval(timer); };
+  }, []);
+  const send = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault(); const form = event.currentTarget, data = new FormData(form);
+    const item = { id: crypto.randomUUID(), kind, topic: String(data.get('topic')), farm: String(data.get('farm')), date: today, notes: String(data.get('notes')).trim() };
+    setBusy(true); setMessage(''); setError('');
+    try { await sendMessage(code, item); keepAll([{ ...item, sent: true }, ...waiting]); form.reset(); setMessage('Sent to the office. The answer will show below.'); }
+    catch (reason) { if (navigator.onLine) setError((reason as Error).message); else { keepAll([{ ...item, sent: false }, ...waiting]); form.reset(); setError('No internet. The message is kept on this phone and will be sent when you open this page again.'); } }
+    finally { setBusy(false); }
   };
-  const copy = async () => { try { await navigator.clipboard.writeText(message); setCopied('Copied. Paste it in your message to the office.'); } catch { setCopied('Press and hold the message above to copy it.'); } };
-  return <><section aria-label={t('Message the office')} className="space-y-4 rounded-lg border border-gov-line bg-white p-4 sm:p-5">
-    <form hidden={Boolean(message)} onSubmit={write} className="space-y-4">
+  return <><form aria-label={t('Message the office')} onSubmit={send} className="space-y-4 rounded-lg border border-gov-line bg-white p-4 sm:p-5">
       <fieldset><legend className="font-semibold">{t('What do you want to tell the office?')}</legend><div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3">{FARMER_KINDS.map((value) => <button key={value} type="button" aria-pressed={kind === value} className={`gov-btn min-h-12 justify-center ${kind === value ? 'gov-btn-primary' : 'gov-btn-secondary'}`} onClick={() => setKind(value)}>{t(value)}</button>)}</div></fieldset>
       {home.farms.length > 1 ? <label className="block font-semibold">{t('Which farm?')}<select name="farm" className={field}>{home.farms.map((farm) => <option key={farm.id} value={farm.id}>{farm.label}, {farm.barangay}</option>)}</select></label> : <input type="hidden" name="farm" value={home.farms[0].id} />}
       <label className="block font-semibold">{t('About')}<select key={kind} name="topic" className={field}>{KINDS[kind].topics.map((name) => <option key={name} value={name}>{t(name)}</option>)}</select></label>
       <label className="block font-semibold">{t('Your message')}<textarea name="notes" required minLength={5} maxLength={NOTE_LIMIT} rows={4} className={field} /></label>
-      <button className="gov-btn gov-btn-primary min-h-12 w-full text-base">{t('Next: send it')}</button></form>
-    {message && <div className="space-y-3"><h2 className="text-lg font-bold">{t('Send this to the office')}</h2><p className="whitespace-pre-wrap break-words rounded bg-gov-canvas p-3">{message}</p>
-      {mobile && <><a href={textLink(mobile, message)} className="gov-btn gov-btn-primary min-h-12 w-full justify-center text-base">{t('Text the office')}, {mobile}</a><p className="text-sm">{t('Your text app will open. Press send there. Normal text charges apply.')}</p></>}
-      <div className="flex flex-wrap gap-2"><button type="button" className="gov-btn gov-btn-secondary min-h-11" onClick={() => void copy()}>{t('Copy the message')}</button>
-        {facebook && <a href={facebook} target="_blank" rel="noopener noreferrer" className="gov-btn gov-btn-secondary min-h-11">{t('Open the office Facebook page')}</a>}
-        <button type="button" className="gov-btn gov-btn-secondary min-h-11" onClick={() => { setMessage(''); setCopied(''); }}>{t('Change it')}</button></div>
-      {copied && <p role="status" className="font-semibold text-emerald-900">{t(copied)}</p>}</div>}</section>
-    <MyReports reports={home.reports || []} t={t} /></>;
+      {error && <p role="alert" className="font-semibold text-red-800">{t(error)}</p>}{message && <p role="status" className="font-semibold text-emerald-900">{t(message)}</p>}
+      <button className="gov-btn gov-btn-primary min-h-12 w-full text-base" disabled={busy}>{t(busy ? 'Sending…' : 'Send to the office')}</button></form>
+    <MyReports t={t} reports={[...waiting.map((item) => ({ ...item, status: item.sent ? 'Sent, not opened yet' : 'Not sent yet', steps: [] })), ...reports]} /></>;
 }

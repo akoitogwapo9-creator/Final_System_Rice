@@ -873,7 +873,7 @@ const AppContent: React.FC = () => {
 
               {activeTab === 'harvest' && currentUser && <HarvestReadyView onSelectParcel={(parcel) => setSelectedParcel(parcel)} />}
               {activeTab === 'crop_health' && currentUser && <CropHealthView onOpenHarvest={() => setActiveTab('harvest')} />}
-              {activeTab === 'field_reports' && currentUser && <FieldReportsView key={currentUser.id || currentUser.username} />}
+              {activeTab === 'field_reports' && currentUser && <FieldReportsView key={currentUser.id || currentUser.username} onGive={giveTo} />}
               {activeTab === 'notices' && currentUser && <NoticesView key={currentUser.id || currentUser.username} />}
               {activeTab === 'crop_advisor' && currentUser && <CropAdvisorView key={currentUser.id || currentUser.username} farm={adviceFarm} />}
               {activeTab === 'activity' && currentUser && <div className="space-y-6"><ActivityLogView />{isCentralAdmin && <OfficeAuditView />}</div>}

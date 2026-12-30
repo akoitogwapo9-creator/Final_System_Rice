@@ -6,6 +6,7 @@ import { fileURLToPath } from 'url';
 import chat from './api/gemini/chat.ts';
 import cropPhoto from './api/crop-photo.ts';
 import cropSummary from './api/crop-summary.ts';
+import farmerMessage from './api/farmer-message.ts';
 
 dotenv.config();
 
@@ -32,6 +33,7 @@ app.post('/api/staff-accounts', staffAccounts);
 app.post('/api/gemini/chat', chat);
 app.post('/api/crop-photo', cropPhoto);
 app.post('/api/crop-summary', cropSummary);
+app.post('/api/farmer-message', farmerMessage);
 
 // Health check API
 app.get('/api/health', (req, res) => {

@@ -4,6 +4,7 @@ import { cameFromGoogle, notStaff, tellGoogle } from '../utils/googleReturn';
 import { changeStaffPassword } from '../utils/staffAccounts';
 import { publishPosts } from '../utils/publicPosts';
 import { refreshFarmerCodes } from '../utils/farmerCodes';
+import { collectMessages } from '../utils/farmerInbox';
 import { distributionQueueKey, readDistributionQueue, syncDistributionQueue } from '../utils/officeDistribution';
 import { boundaryKey, farmerKey, farmLabel } from '../data/officeRegistry';
 import { RegistryPreferences, REGISTRY_PREFERENCES_KEY, normalizeRegistryPreferences, readRegistryPreferences } from '../data/registryPreferences';
@@ -1883,6 +1884,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode; syncPortalNaviga
   useEffect(() => { const timer = window.setTimeout(() => showOnPublicPage.current(), 8000); return () => window.clearTimeout(timer); }, [currentUser?.id, currentUser?.role, parcels]);
   // Releases are saved outside this file, so the farmers' own pages are also checked every five minutes.
   useEffect(() => { const timer = window.setInterval(() => { if (document.visibilityState === 'visible') showOnPublicPage.current(); }, 5 * 60 * 1000); return () => window.clearInterval(timer); }, []);
+
+  // Messages from farmers come in every minute, and the farmer then sees that the office has them.
+  const receiveMessages = useRef(() => {});
+  receiveMessages.current = () => { if (currentUser?.role === 'Central Admin' && navigator.onLine && document.visibilityState === 'visible') void collectMessages(parcels).then((added) => { if (added) showOnPublicPage.current(); }).catch(() => {}); };
+  useEffect(() => { const first = window.setTimeout(() => receiveMessages.current(), 3000), timer = window.setInterval(() => receiveMessages.current(), 60000); return () => { window.clearTimeout(first); window.clearInterval(timer); }; }, [currentUser?.id, currentUser?.role, parcels.length > 0]);
 
   const resetLandingPageConfig = () => {
     if (currentUser?.role !== 'Central Admin') return;

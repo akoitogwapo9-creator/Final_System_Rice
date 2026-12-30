@@ -31,10 +31,10 @@ export const statusName = (kind: string, status: string) => RESULTS[kind as Repo
 export const KIND_NAMES = Object.keys(KINDS) as ReportKind[];
 export const isOpen = (report: { status: ReportStatus }) => report.status === 'New' || report.status === 'Being checked';
 
-export interface ReportFilter { kind: ReportKind | ''; status: 'open' | 'done' | ''; barangay: string; from: string; to: string; query: string }
+export interface ReportFilter { kind: ReportKind | ''; status: 'open' | 'done' | ''; barangay: string; from: string; to: string; query: string; farmers?: boolean }
 export function filterReports(rows: FieldReport[], filter: ReportFilter) {
   const words = filter.query.toLowerCase().split(/\s+/).filter(Boolean);
-  return rows.filter((row) => (!filter.kind || row.kind === filter.kind) && (!filter.status || isOpen(row) === (filter.status === 'open')) && (!filter.barangay || row.barangay === filter.barangay) &&
+  return rows.filter((row) => (!filter.farmers || row.source === 'Farmer') && (!filter.kind || row.kind === filter.kind) && (!filter.status || isOpen(row) === (filter.status === 'open')) && (!filter.barangay || row.barangay === filter.barangay) &&
     (!filter.from || row.happened_on >= filter.from) && (!filter.to || row.happened_on <= filter.to) &&
     words.every((word) => `${row.farmer_name} ${row.barangay} ${row.topic} ${row.notes} ${row.assigned_to}`.toLowerCase().includes(word)));
 }

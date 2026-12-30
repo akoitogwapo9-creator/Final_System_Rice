@@ -1,3 +1,4 @@
+import { INBOX_EVENT } from '../utils/farmerInbox';
 import { newReportCount } from '../utils/fieldService';
 import React, { useState } from 'react';
 import { PortalTab } from '../types';
@@ -57,7 +58,7 @@ export const UnifiedSidebarNav: React.FC<UnifiedSidebarNavProps> = ({
 }) => {
   const { t, parcels } = useApp();
   const [newReports, setNewReports] = React.useState(0);
-  React.useEffect(() => { if (!isAuthenticated) return; const load = () => { if (!document.hidden) void newReportCount().then(setNewReports); }; load(); const timer = setInterval(load, 120000); return () => clearInterval(timer); }, [isAuthenticated, activeTab]);
+  React.useEffect(() => { if (!isAuthenticated) return; const load = () => { if (!document.hidden) void newReportCount().then(setNewReports); }; load(); const timer = setInterval(load, 120000); window.addEventListener(INBOX_EVENT, load); return () => { clearInterval(timer); window.removeEventListener(INBOX_EVENT, load); }; }, [isAuthenticated, activeTab]);
   const readyCount = React.useMemo(() => harvestBoard(parcels).filter((row) => row.status !== 'Ripening').length, [parcels]);
   const [navSearchQuery, setNavSearchQuery] = useState('');
   const [moreOpen, setMoreOpen] = useState(false);
