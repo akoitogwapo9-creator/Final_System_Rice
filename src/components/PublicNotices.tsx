@@ -15,8 +15,8 @@ export function NoticeExtras({ notice, language }: { notice: Partial<PublicNotic
     {notice.attachment_path && !isPhotoText(notice.attachment_path) && <p className="mt-2"><a className="font-semibold text-gov-green underline" href={noticeFileLink(notice.attachment_path)} target="_blank" rel="noreferrer">{t('Open the file')}{notice.attachment_name && `: ${notice.attachment_name}`}</a></p>}</>;
 }
 
-/** Published notices for everyone, or for one barangay. No card is needed. With onlyWithNews, nothing shows while there is no notice. */
-export function PublicNotices({ language, onlyWithNews = false }: { language: 'EN' | 'CEB'; onlyWithNews?: boolean }) {
+/** Published notices for everyone, or for one barangay. No card is needed. Nothing shows while there is no notice. */
+export function PublicNotices({ language }: { language: 'EN' | 'CEB' }) {
   const [rows, setRows] = useState<PublicNotice[] | null>(null);
   const [state, setState] = useState<'loading' | 'ready' | 'failed'>('loading');
   const [barangay, setBarangay] = useState('');
@@ -32,7 +32,7 @@ export function PublicNotices({ language, onlyWithNews = false }: { language: 'E
   useEffect(() => { void load(); }, [load]);
   const places = [...new Set((rows || []).map((row) => row.barangay).filter((name): name is string => Boolean(name)))].sort();
   const shown = (rows || []).filter((row) => !barangay || !row.barangay || row.barangay === barangay);
-  if (onlyWithNews && state === 'ready' && !rows?.length) return null;
+  if (state === 'ready' && !rows?.length) return null;
   return <section aria-label={t('Notices')} className="space-y-3"><h2 className="text-xl font-bold">{t('Notices')}</h2>
     {state === 'loading' ? <p role="status">{t('Loading…')}</p> : state === 'failed' ? <div role="alert" className="space-y-3"><p>{t('The notices could not be loaded. Check the internet.')}</p><button type="button" className="gov-btn gov-btn-secondary min-h-11" onClick={() => void load()}>{t('Try again')}</button></div> : <>
       {places.length > 0 && <label className="block font-semibold">{t('Your barangay')}<select value={barangay} onChange={(event) => setBarangay(event.target.value)} className="mt-1 block w-full rounded border border-gov-line-strong bg-white px-3 py-3 sm:max-w-xs"><option value="">{t('All barangays')}</option>{places.map((name) => <option key={name}>{name}</option>)}</select></label>}
