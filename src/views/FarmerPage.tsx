@@ -92,8 +92,8 @@ export function FarmerPage() {
   return <div className="min-h-screen bg-gov-canvas text-base text-gov-ink">
     {token ? <header className="bg-gov-forest text-white"><div className="mx-auto flex max-w-3xl flex-wrap items-center justify-between gap-3 px-4 py-4"><div><h1 className="text-xl font-bold">{t('My farm')}</h1><p className="text-sm text-white/80">Municipal Agriculture Office, Silago</p></div>{languages}</div></header> :
       <div className="flex flex-col bg-emerald-950 px-4 pb-10 pt-4 sm:min-h-[85vh]">
-        <div className="mx-auto flex w-full max-w-3xl flex-wrap items-center justify-between gap-3 text-white"><a href="/" className="inline-flex min-h-10 items-center font-semibold underline">{t('Back to the main page')}</a>{languages}</div>
-        <section aria-labelledby="sign-in-title" className="mx-auto mt-6 w-full max-w-[480px] overflow-hidden rounded-md border border-gov-line-strong bg-white shadow-2xl sm:my-auto">
+        <div className="mx-auto mb-6 flex w-full max-w-3xl flex-wrap items-center justify-between gap-3 text-white"><a href="/" className="inline-flex min-h-10 items-center font-semibold underline">{t('Back to the main page')}</a>{languages}</div>
+        <section aria-labelledby="sign-in-title" className="mx-auto w-full max-w-[480px] overflow-hidden rounded-md border border-gov-line-strong bg-white shadow-2xl sm:my-auto">
           <div className="flex items-center gap-3 border-b-2 border-gov-gold bg-gov-forest p-5 text-white sm:p-6"><LogoRow logos={office?.logos} className="max-w-[11rem] shrink-0" /><div><h1 id="sign-in-title" className="font-serif text-xl font-bold leading-tight">{t('Farmer Sign In')}</h1><p className="text-sm text-amber-200">Municipal Agriculture Office, Silago</p></div></div>
           <div className="space-y-4 p-5 sm:p-6">
             {error && <p role="alert" className="rounded-md border border-red-300 bg-red-50 p-3 font-semibold text-red-900">{t(error)}</p>}
