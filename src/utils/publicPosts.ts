@@ -21,7 +21,7 @@ type Carried = Pick<LandingPageConfig, 'officeNotices' | 'officeGuides' | 'offic
 /** The database keeps the parts of a record in its own order, so the order never counts as a difference. */
 const text = ({ officeNotices = [], officeGuides = [], officePrograms = [], officeDecrees, officeFarmers = [] }: Carried) => JSON.stringify([officeNotices, officeGuides, officePrograms, officeDecrees ?? null, officeFarmers], (_key, value) => value && typeof value === 'object' && !Array.isArray(value) ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => a < b ? -1 : 1)) : value);
 
-let last: { at: number; posts: Promise<{ notices: PublicNotice[]; guides: Guide[]; programs: unknown; farmers: LockedRecord[]; contact: Partial<OfficeContactInfo> }> } | null = null;
+let last: { at: number; posts: Promise<{ notices: PublicNotice[]; guides: Guide[]; programs: unknown; farmers: LockedRecord[]; contact: Partial<OfficeContactInfo>; logos?: string[] }> } | null = null;
 /** What the public page holds for farmers. One request serves every list. Programs stay out when the office hid that part of the page. */
 export function carriedPosts(fresh = false) {
   if (fresh || !last || Date.now() - last.at > 30000) {
@@ -29,7 +29,7 @@ export function carriedPosts(fresh = false) {
       if (error) throw error;
       const page = publishedLanding(data);
       return { notices: (Array.isArray(page.officeNotices) ? page.officeNotices : []).filter((row) => !(row.valid_until && row.valid_until < today())), guides: Array.isArray(page.officeGuides) ? page.officeGuides : [],
-        programs: showsSection(page.sections, 'programs') ? data?.programs ?? page.officePrograms : [], farmers: Array.isArray(page.officeFarmers) ? page.officeFarmers : [], contact: data?.contact || {} };
+        programs: showsSection(page.sections, 'programs') ? data?.programs ?? page.officePrograms : [], farmers: Array.isArray(page.officeFarmers) ? page.officeFarmers : [], contact: data?.contact || {}, logos: page.publicLogos };
     });
     posts.catch(() => { last = null; });
     last = { at: Date.now(), posts };

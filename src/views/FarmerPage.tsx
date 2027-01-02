@@ -1,6 +1,8 @@
+import { KeyRound, Lock } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import { OpenPrograms } from '../components/OpenPrograms';
+import { LogoRow } from '../components/RegistryMarks';
 import { PublicGuides } from '../components/PublicGuides';
 import { NoticeExtras, PublicNotices } from '../components/PublicNotices';
 import type { PublicNotice } from '../utils/notices';
@@ -43,10 +45,13 @@ export function FarmerPage() {
   const [busy, setBusy] = useState(false);
   /** Farmer cards need their own part of the database. Without it nobody can sign in, so the form is not shown. */
   const [cards, setCards] = useState<boolean | null>(null);
-  useEffect(() => { let active = true; Promise.resolve(supabaseClient.rpc('farmer_sign_out', { token: '' })).then(({ error: failed }) => { if (active) setCards(!absent(failed?.code)); }).catch(() => { if (active) setCards(true); }); return () => { active = false; }; }, []);
+  /** True when the page could not reach the office. The code already typed or scanned stays while trying again. */
+  const [lost, setLost] = useState(false);
+  const [tries, setTries] = useState(0);
+  useEffect(() => { let active = true; Promise.resolve(supabaseClient.rpc('farmer_sign_out', { token: '' })).then(({ error: failed }) => { if (active) setCards(!absent(failed?.code)); }).catch(() => { if (active) setCards(true); }); return () => { active = false; }; }, [tries]);
   /** Open programs and office contacts, as the office shows them on the public page. */
   const [office, setOffice] = useState<Awaited<ReturnType<typeof carriedPosts>> | null>(null);
-  useEffect(() => { let active = true; carriedPosts().then((posts) => { if (active) setOffice(posts); }).catch(() => {}); return () => { active = false; }; }, []);
+  useEffect(() => { let active = true; setLost(false); carriedPosts().then((posts) => { if (active) setOffice(posts); }).catch(() => { if (active) setLost(true); }); return () => { active = false; }; }, [tries]);
   const contacts = ([['Office hours', office?.contact.schedule], ['Mobile', office?.contact.mobile], ['Telephone', office?.contact.hotline]] as const).filter(([, value]) => typeof value === 'string' && value.trim());
   const t = (text: string) => farmerText(language, text);
   const choose = (value: 'EN' | 'CEB') => { setLanguage(value); try { localStorage.setItem('silago_farmer_language', value); } catch {} };
@@ -83,17 +88,27 @@ export function FarmerPage() {
   // Private notices and reports show only where the database has them.
   const tabs = ([['farm', 'My farm'], ['assistance', 'Assistance'], ['notices', 'Notices'], ['report', cards ? 'Report' : 'Message the office']] as const).filter(([value]) => value === 'notices' ? home?.notices : value !== 'report' || !cards || home?.reports);
   const mobile = mobileDigits(office?.contact.mobile);
+  const languages = <div className="flex items-center gap-2 text-sm" role="group" aria-label="Language">{(['CEB', 'EN'] as const).map((value) => <button key={value} type="button" aria-pressed={language === value} className={`min-h-10 cursor-pointer rounded px-3 font-semibold ${language === value ? 'bg-white text-gov-ink' : 'border border-white/50'}`} onClick={() => choose(value)}>{value === 'CEB' ? 'Bisaya' : 'English'}</button>)}</div>;
   return <div className="min-h-screen bg-gov-canvas text-base text-gov-ink">
-    <header className="bg-gov-forest text-white"><div className="mx-auto flex max-w-3xl flex-wrap items-center justify-between gap-3 px-4 py-4"><div><h1 className="text-xl font-bold">{t('My farm')}</h1><p className="text-sm text-white/80">Municipal Agriculture Office, Silago</p></div>
-      <div className="flex items-center gap-2 text-sm" role="group" aria-label="Language">{(['CEB', 'EN'] as const).map((value) => <button key={value} type="button" aria-pressed={language === value} className={`min-h-10 cursor-pointer rounded px-3 font-semibold ${language === value ? 'bg-white text-gov-ink' : 'border border-white/50'}`} onClick={() => choose(value)}>{value === 'CEB' ? 'Bisaya' : 'English'}</button>)}</div></div></header>
+    {token ? <header className="bg-gov-forest text-white"><div className="mx-auto flex max-w-3xl flex-wrap items-center justify-between gap-3 px-4 py-4"><div><h1 className="text-xl font-bold">{t('My farm')}</h1><p className="text-sm text-white/80">Municipal Agriculture Office, Silago</p></div>{languages}</div></header> :
+      <div className="flex flex-col bg-emerald-950 px-4 pb-10 pt-4 sm:min-h-[85vh]">
+        <div className="mx-auto flex w-full max-w-3xl flex-wrap items-center justify-between gap-3 text-white"><a href="/" className="inline-flex min-h-10 items-center font-semibold underline">{t('Back to the main page')}</a>{languages}</div>
+        <section aria-labelledby="sign-in-title" className="mx-auto mt-6 w-full max-w-[480px] overflow-hidden rounded-md border border-gov-line-strong bg-white shadow-2xl sm:my-auto">
+          <div className="flex items-center gap-3 border-b-2 border-gov-gold bg-gov-forest p-5 text-white sm:p-6"><LogoRow logos={office?.logos} className="max-w-[11rem] shrink-0" /><div><h1 id="sign-in-title" className="font-serif text-xl font-bold leading-tight">{t('Farmer Sign In')}</h1><p className="text-sm text-amber-200">Municipal Agriculture Office, Silago</p></div></div>
+          <div className="space-y-4 p-5 sm:p-6">
+            {error && <p role="alert" className="rounded-md border border-red-300 bg-red-50 p-3 font-semibold text-red-900">{t(error)}</p>}
+            {lost ? <><p role="alert">{t('You are offline. Connect to the internet, then try again.')}</p><button type="button" className="gov-btn gov-btn-primary min-h-12 w-full text-base" onClick={() => setTries(tries + 1)}>{t('Try again')}</button></> :
+            cards === null || !office ? <p role="status">{t('Loading…')}</p> :
+            !cards && !office.farmers.length ? <p>{t('Read the programs, news and farming guides of the MAO here. To see your own farm record or what you received, visit the Municipal Agriculture Office.')}</p> :
+            <form onSubmit={signIn} className="space-y-4">
+              <label className="block font-semibold">{t('Access code')}<span className="relative block"><KeyRound aria-hidden="true" className="absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-gov-muted" /><input required value={card} onChange={(event) => { setCard(event.target.value); setError(''); }} onBlur={() => { const code = cardCode(card); if (code) setCard(showCode(code)); }} autoComplete="off" autoCapitalize="characters" spellCheck={false} placeholder={cards ? 'ABCDE-23456' : 'ABCD-2345-WXYZ'} className={`${field} pl-11 uppercase tracking-wide`} /></span></label>
+              {cards && <label className="block font-semibold">{t('PIN')}<span className="relative block"><Lock aria-hidden="true" className="absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-gov-muted" /><input name="pin" type="password" inputMode="numeric" required minLength={6} maxLength={6} autoComplete="off" className={`${field} pl-11`} /></span></label>}
+              <button className="gov-btn gov-btn-primary min-h-12 w-full text-base" disabled={busy}>{t(busy ? 'Signing in…' : 'Sign in')}</button>
+              <div className="space-y-2 border-t border-gov-line pt-4 text-sm"><p>{t(cards ? 'The office gives you the access code and the PIN. None yet? Ask your field technician or visit the Municipal Agriculture Office.' : 'The office gives you the access code. None yet? Ask your field technician or visit the Municipal Agriculture Office.')}</p><p className="font-semibold">{t(cards ? 'Never tell anyone your PIN. The office will never ask for it.' : 'Keep your code like a key. Anyone who has it can open your record.')}</p></div></form>}
+          </div></section></div>}
     <main className="mx-auto max-w-3xl space-y-5 px-4 py-6">
-      {error && <p role="alert" className="rounded-lg border border-red-300 bg-red-50 p-4 font-semibold text-red-900">{t(error)}</p>}
-      {!token && !cards && !office?.farmers.length ? cards === false && office && <p className="rounded-lg border border-gov-line bg-white p-4">{t('Read the programs, news and farming guides of the MAO here. To see your own farm record or what you received, visit the Municipal Agriculture Office.')}</p> :
-      !token ? <form onSubmit={signIn} className="space-y-4 rounded-lg border border-gov-line bg-white p-5"><h2 className="text-xl font-bold">{t('See your farm with your access code')}</h2>
-        <label className="block font-semibold">{t('Access code')}<input required value={card} onChange={(event) => setCard(event.target.value)} autoComplete="off" autoCapitalize="characters" placeholder={cards ? 'ABCDE-23456' : 'ABCD-2345-WXYZ'} className={`${field} uppercase`} /></label>
-        {cards && <label className="block font-semibold">{t('PIN')}<input name="pin" type="password" inputMode="numeric" required minLength={6} maxLength={6} autoComplete="off" className={field} /></label>}
-        <button className="gov-btn gov-btn-primary min-h-12 w-full text-base" disabled={busy}>{t(busy ? 'Opening…' : 'Open my record')}</button>
-        <p>{t(cards ? 'The office gives you the access code and the PIN. None yet? Ask your field technician or visit the Municipal Agriculture Office.' : 'The office gives you the access code. None yet? Ask your field technician or visit the Municipal Agriculture Office.')}</p><p className="font-semibold">{t(cards ? 'Never tell anyone your PIN. The office will never ask for it.' : 'Keep your code like a key. Anyone who has it can open your record.')}</p></form> :
+      {token && error && <p role="alert" className="rounded-lg border border-red-300 bg-red-50 p-4 font-semibold text-red-900">{t(error)}</p>}
+      {!token ? null :
       !home ? !error && <p role="status">{t('Loading…')}</p> : <>
         <p className="text-2xl font-bold">{home.farms[0].name}</p>
         <nav aria-label="My record" className="grid grid-cols-2 gap-2 sm:grid-cols-3">{tabs.map(([value, name]) => <button key={value} type="button" aria-pressed={part === value} className={`gov-btn min-h-12 justify-center text-base max-sm:last:odd:col-span-2 ${part === value ? 'gov-btn-primary' : 'gov-btn-secondary'}`} onClick={() => openPart(value)}>{t(name)}{value === 'notices' && unread > 0 && ` (${unread})`}</button>)}</nav>
@@ -105,10 +120,10 @@ export function FarmerPage() {
         {part === 'report' && cards && home.reports && <SendReport farms={home.farms} token={token} t={t} explain={explain} onSent={() => load(token)} reports={home.reports} />}
         <button type="button" className="gov-btn gov-btn-secondary min-h-11" onClick={signOut}>{t('Sign out')}</button></>}
       {!token && <OpenPrograms value={office?.programs} language={language} inPage />}
-      {(!token || home && !home.notices) && <PublicNotices language={language} />}
+      {(!token || home && !home.notices) && <PublicNotices language={language} onlyWithNews={!token} />}
       <PublicGuides language={language} inPage />
       {contacts.length > 0 && <section aria-labelledby="contact-title"><h2 id="contact-title" className="text-xl font-bold">{t('Contact the office')}</h2><dl className="mt-3 grid gap-3 rounded-lg border border-gov-line bg-white p-4 sm:grid-cols-3">{contacts.map(([name, value]) => <div key={name}><dt className="text-sm text-gov-muted">{t(name)}</dt><dd className="font-semibold">{name === 'Mobile' && mobile ? <a href={'tel:+63' + mobile.slice(1)} className="text-gov-green underline">{t('Call')} {mobile}</a> : value}</dd></div>)}</dl></section>}
-      <p><a href="/" className="font-semibold text-gov-green underline">{t('Back to the main page')}</a></p></main></div>;
+      {token && <p><a href="/" className="font-semibold text-gov-green underline">{t('Back to the main page')}</a></p>}</main></div>;
 }
 
 function FarmBox({ farm, t, language }: { farm: Farm; t: (text: string) => string; language: 'EN' | 'CEB' }) {
